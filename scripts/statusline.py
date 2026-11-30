@@ -61,6 +61,7 @@ GATEWAY_QUOTAS = '/v1/magpie/quotas'  # Magpie's (`magpie quota --help`): each a
 GATEWAY_TIMEOUT = 0.3
 GATEWAY_LOG = '~/.config/magpie/usage.jsonl'  # Magpie's request log: each request's session, model, provider and status
 GATEWAY_LOG_TAIL = 262_144  # the bytes read from its end: a few hundred requests
+GATEWAY_GROUPS = ('auto', 'group')  # Magpie's routing-group prefixes; any other prefix names a provider
 PLAIN_WINDOWS = ('5 hours', '7 days')  # the gateway's names for Claude's 5-hour and 7-day windows: no label
 
 
@@ -261,14 +262,19 @@ def gateway_served(session, model, path=None):
 
 def gateway_account(entries, model, served=lambda: None):
     """The session's account: the provider `model` names (`codex/gpt-6`), Claude's for a model with no
-    provider; for a group, the one that served it in the session (`served`), else the one marked last;
-    of several, the last to answer. None when none fits."""
+    provider; for a routing group (`auto/…`, `group/…`), the one that served it in the session (`served`),
+    or the one marked last when the log names none; of several, the last to answer. None when none fits."""
     prefix, slash, _ = model.partition('/')
-    mine = [entry for entry in entries if entry.get('provider') == (prefix if slash else 'claude')]
-    if slash and not mine and entries:
+    if slash and prefix in GATEWAY_GROUPS:
+        if not entries:
+            return None
         provider = served()
-        mine = [entry for entry in entries if provider and entry.get('provider') == provider]
-        mine = mine or [entry for entry in entries if entry.get('last') is True]
+        if provider:
+            mine = [entry for entry in entries if entry.get('provider') == provider]
+        else:
+            mine = [entry for entry in entries if entry.get('last') is True]
+    else:
+        mine = [entry for entry in entries if entry.get('provider') == (prefix if slash else 'claude')]
     return max(mine, key=lambda entry: (entry.get('last') is True, epoch(entry.get('lastServedAt')) or 0), default=None)
 
 
