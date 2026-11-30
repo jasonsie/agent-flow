@@ -26,7 +26,7 @@ import features  # noqa: E402
 # and the install steps that no longer branch on a CLI (the rest join as the layout's install ticket reaches them).
 FEATURE_FILES = ('skills/daily-log', 'scripts/statusline.py', 'scripts/cloud_session.py',
                  'lib/install/settings.py', 'lib/install/mcp.py', 'lib/install/instructions.py',
-                 'lib/install/hooks.py')
+                 'lib/install/hooks.py', 'lib/install/skills.py')
 # (file, the string) -> why it may stay. A reason says what the string is, in a sentence.
 ALLOWED = {
     ('skills/herdr-title/scripts/herdr_title.py', 'claude'):
@@ -65,10 +65,11 @@ def names_a_cli(node):
 
 def is_fixed(node):
     """Whether an operand is a value written in the code, not looked up in data: a string, a tuple, list or
-    set of constants, or a bare name (a module constant such as `TOML_CLIS`)."""
+    set of constants, or an ALL_CAPS name (a module constant such as `TOML_CLIS`; any other bare name is a
+    parameter or a local holding data, such as `selected`)."""
     if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
         return all(isinstance(item, ast.Constant) for item in node.elts)
-    return isinstance(node, (ast.Constant, ast.Name))
+    return isinstance(node, ast.Constant) or (isinstance(node, ast.Name) and node.id.isupper())
 
 
 def branches_on_a_cli(node):
@@ -151,7 +152,7 @@ class RuleTest(unittest.TestCase):
                         return None
                     if cli in TOML_CLIS or event.cli in ('codex', 'pi'):
                         return None
-                    if cli in server.get('targets', [cli]):
+                    if cli in server.get('targets', [cli]) or cli in selected:
                         return None
                     if event.tool in names:
                         return 'bash' if event.tool == 'bash' else None
