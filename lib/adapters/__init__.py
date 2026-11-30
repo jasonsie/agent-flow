@@ -6,7 +6,8 @@
 A feature does not name a CLI: scripts/tests/test_cli_rule.py fails when one does. The Event a feature receives
 (scripts/agent_hooks.py) gives it the command, its folder and the files a call names; what else a CLI
 can do is a named capability of its adapter. An install step asks the adapter how the CLI's files are
-edited (their format, the `mcp add` command, a file that would shadow ours). Python 3.11+, stdlib only.
+edited (their format, the `mcp add` command, a file that would shadow ours, the hook file's shape, an extension
+file). Python 3.11+, stdlib only.
 """
 from .agy import Antigravity
 from .base import Adapter
