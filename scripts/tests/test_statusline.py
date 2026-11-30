@@ -349,6 +349,11 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(self.usage(prefixed), FULL_LINE)
         self.assertEqual(self.usage({**WITHOUT_LIMITS, 'model': None}), FULL_LINE)  # no model: Claude's
 
+    def test_a_named_provider_absent_from_quotas_does_not_fall_back_to_another(self):
+        agy = {**WITHOUT_LIMITS, 'model': {'id': 'agy-cli/gemini-4-neon[1m]'}}
+        self.assertEqual(self.usage(agy), '💰 $0.12')
+        self.assertEqual(self.usage(agy, QUOTAS['data'] + [AGY]), '⏳ Gemini · 5 hours 46% → 12:14  💰 $0.12')
+
     def test_a_group_takes_the_account_that_served_it_in_this_session(self):
         # Claude Code's background calls (Haiku) answer after the group's, so the account that answered
         # last is Claude's; the group's own figures are those of the account that served it.
@@ -361,14 +366,14 @@ class GatewayTest(unittest.TestCase):
     def test_the_log_is_read_only_for_a_group(self):
         def served(session, model):
             raise AssertionError('read the log')
-        for model in ('claude-opus-5-5', 'codex/gpt-6-luna', 'claude/claude-fable-5-2[1m]'):
+        for model in ('claude-opus-5-5', 'codex/gpt-6-luna', 'claude/claude-fable-5-2[1m]', 'agy-cli/gemini-4-neon'):
             self.assertNotEqual(self.usage({**WITHOUT_LIMITS, 'model': {'id': model}}, served=served), '', model)
         self.assertEqual(self.usage({**WITHOUT_LIMITS, 'model': {'id': 'auto/x'}}, [], served), '💰 $0.12')  # no gateway
 
     def test_a_group_the_log_does_not_name_takes_the_account_that_answered_last(self):
         group = {**WITHOUT_LIMITS, 'model': {'id': 'group/auto-claude-opus-5-5'}}
         self.assertEqual(self.usage(group), FULL_LINE)
-        self.assertEqual(self.usage(group, served=lambda session, model: 'gemini'), FULL_LINE)  # served by one with no account
+        self.assertEqual(self.usage(group, served=lambda session, model: 'gemini'), '💰 $0.12')  # served by one with no quota
         nobody_last = [{**entry, 'last': None} for entry in QUOTAS['data']]
         self.assertEqual(self.usage(group, nobody_last), '💰 $0.12')
 
