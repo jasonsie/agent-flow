@@ -1,7 +1,7 @@
 """Pi."""
 import fnmatch
 
-from .base import Adapter
+from .base import Adapter, Extension
 from .rows import args, items, obj, text, when
 
 
@@ -17,6 +17,7 @@ class Pi(Adapter):
     timeouts = {'pre': 60, 'end': 60}
     continuation_unflagged = True
     instructions_override = 'AGENTS.override.md'
+    extension = Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts', retired=('ai-dotfiles-daily-log.ts',))
 
     def check_settings(self, data, keys):
         if not keys.keys() & {'defaultProvider', 'defaultModel'}:
