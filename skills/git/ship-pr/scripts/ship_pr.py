@@ -48,21 +48,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'worktree-guard' / 
 import worktree_guard as guard  # noqa: E402  (the sidecar of a worktree, and its removal)
 
 HEADING = re.compile(r'^#{1,6}\s+(.*?)\s*$')
-FENCE = re.compile(r'^\s*```\s*(bash|sh|shell|zsh)?\s*$')
+FENCE = re.compile(r'^\s*```\s*(\S*)\s*$')
+SHELLS = {'', 'bash', 'sh', 'shell', 'zsh'}
 COMMENT = re.compile(r'\s+#.*$')
 
 
 def checks_of(text):
-    """The commands in the fenced blocks under AGENTS.md's "Verify" heading, comments dropped."""
-    commands, in_verify, in_fence = [], False, False
+    """The commands in the shell (or bare) fenced blocks under AGENTS.md's "Verify" heading, comments
+    dropped. A fence of any language opens and closes as a whole, so its lines are never a heading."""
+    commands, in_verify, fence = [], False, None  # fence: the open block's language, None outside one
     for line in text.splitlines():
-        if FENCE.match(line) or (in_fence and line.strip() == '```'):
-            in_fence = not in_fence
-        elif not in_fence:
+        if fence is None and FENCE.match(line):
+            fence = FENCE.match(line).group(1).lower()
+        elif fence is not None and line.strip() == '```':
+            fence = None
+        elif fence is None:
             heading = HEADING.match(line)
             if heading:
                 in_verify = heading.group(1).lower() == 'verify'
-        elif in_verify:
+        elif in_verify and fence in SHELLS:
             command = COMMENT.sub('', line).strip()
             if command and not command.startswith('#'):
                 commands.append(command)

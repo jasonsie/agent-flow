@@ -49,6 +49,14 @@ class ChecksTest(unittest.TestCase):
     def test_no_verify_section_means_no_checks(self):
         self.assertEqual(ship.checks_of('# Repo\n\n```bash\nrm -rf /\n```\n'), [])
 
+    def test_a_fence_of_another_language_before_the_verify_block_is_skipped_whole(self):
+        before = '# Repo\n\n```yaml\nDate: 2026-11-01\n## Verify\n```\n\n```text\nnot a check\n```\n\n'
+        self.assertEqual(ship.checks_of(before + VERIFY), CHECKS)
+
+    def test_a_fence_of_another_language_inside_the_verify_block_runs_nothing(self):
+        self.assertEqual(ship.checks_of('## Verify\n\n```yaml\nkey: value\n```\n\n```bash\nmake test\n```\n'),
+                         ['make test'])
+
 
 class ShipTest(unittest.TestCase):
     """A worktree `worktree new` made: <main>/.claude/worktrees/fix-x, detached, work fix/x."""
