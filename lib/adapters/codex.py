@@ -20,6 +20,7 @@ class Codex(Adapter):
     settings_format = 'toml'  # config.toml holds its settings and its MCP servers
     mcp_key = 'mcp_servers'
     instructions_override = 'AGENTS.override.md'
+    hooks_approval = 'Codex: approve the new hooks once with /hooks; Codex runs no unreviewed hook.'
 
     def mcp_add(self, server):
         return self.native_mcp_add(server)

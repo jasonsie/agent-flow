@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import adapters  # noqa: E402
 import agent_hooks  # noqa: E402
 import agent_sessions  # noqa: E402
+from adapters.base import Extension  # noqa: E402
 
 PATCH = '*** Begin Patch\n*** Update File: a/b.py\n@@\n-x\n+y\n*** Add File: c.py\n+z\n*** Move to: d.py\n*** End Patch'
 
@@ -199,6 +200,28 @@ class InstallSideTest(unittest.TestCase):
     def test_codex_and_pi_read_an_override_file_that_would_shadow_the_shared_instructions(self):
         self.assertEqual({cli: adapters.get(cli).instructions_override for cli in adapters.CLIS},
                          {'claude': None, 'codex': 'AGENTS.override.md', 'agy': None, 'pi': 'AGENTS.override.md'})
+
+    def test_only_pi_loads_an_extension_file_from_a_folder(self):
+        self.assertEqual({cli: adapters.get(cli).extension for cli in adapters.CLIS},
+                         {'claude': None, 'codex': None, 'agy': None,
+                          'pi': Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts',
+                                          ('ai-dotfiles-daily-log.ts',))})
+
+    def test_only_antigravity_keeps_its_hooks_as_named_entries(self):
+        self.assertEqual({cli: adapters.get(cli).hook_shape for cli in adapters.CLIS},
+                         {'claude': 'events', 'codex': 'events', 'agy': 'named', 'pi': 'events'})
+
+    def test_antigravity_names_an_entry_by_prefix_and_kind_and_retires_the_names_before_the_door(self):
+        agy = adapters.get('agy')
+        self.assertEqual(agy.hook_entry_prefix, 'ai-dotfiles-hook-')
+        self.assertEqual(agy.retired_hook_entries,
+                         ('ai-dotfiles-daily-log-tool', 'ai-dotfiles-daily-log-stop',
+                          'ai-dotfiles-worktree-guard-pre', 'ai-dotfiles-small-commits-pre'))
+
+    def test_only_codex_says_its_hooks_wait_for_approval(self):
+        self.assertEqual({cli: adapters.get(cli).hooks_approval for cli in adapters.CLIS},
+                         {'claude': None, 'codex': 'Codex: approve the new hooks once with /hooks; '
+                                                   'Codex runs no unreviewed hook.', 'agy': None, 'pi': None})
 
     def test_pi_refuses_a_default_model_its_enabled_models_would_hide(self):
         pi = adapters.get('pi')
