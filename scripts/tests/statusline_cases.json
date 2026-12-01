@@ -123,6 +123,136 @@
       "lines": ["📁 ~  🤖 Opus", "🧠 Context: 50% [=====-----]", "⏸ plan"]
     },
     {
+      "name": "Pi at 140 columns: everything fits",
+      "only": "pi", "width": 140,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
+        "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97,
+        "windows": [{"label": "", "used": 23, "resets": 1794205200}, {"label": "", "used": 36, "resets": 1794441600},
+                    {"label": "7 days · Fable", "used": 21, "resets": 1794441540}],
+        "cost": 0.14
+      },
+      "lines": [
+        "📁 ~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline  🌿 4d0a946  🤖 Claude Opus 5.5 · claude · high  📟 v1.7.0",
+        "🧠 Context: 97% [=========-]",
+        "⏳ 23% → 14:20  36% → Thu 08:00  7 days · Fable 21% → Thu 07:59  💰 $0.14"
+      ]
+    },
+    {
+      "name": "Pi at 100 columns: version and route go, the folder is shortened from the left",
+      "only": "pi", "width": 100,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
+        "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97,
+        "windows": [{"label": "", "used": 23, "resets": 1794205200}, {"label": "", "used": 36, "resets": 1794441600},
+                    {"label": "7 days · Fable", "used": 21, "resets": 1794441540}],
+        "cost": 0.14
+      },
+      "lines": [
+        "📁 …/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline  🌿 4d0a946  🤖 Claude Opus 5.5 · high",
+        "🧠 Context: 97% [=========-]",
+        "⏳ 23% → 14:20  36% → Thu 08:00  7 days · Fable 21% → Thu 07:59  💰 $0.14"
+      ]
+    },
+    {
+      "name": "Pi at 72 columns: the model and thinking level stay, the furthest reset goes",
+      "only": "pi", "width": 72,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
+        "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97,
+        "windows": [{"label": "", "used": 23, "resets": 1794205200}, {"label": "", "used": 36, "resets": 1794441600},
+                    {"label": "7 days · Fable", "used": 21, "resets": 1794441540}],
+        "cost": 0.14
+      },
+      "lines": [
+        "📁 …/worktrees/feat-pi-statusline  🌿 4d0a946  🤖 Claude Opus 5.5 · high",
+        "🧠 Context: 97% [=========-]",
+        "⏳ 23% → 14:20  7 days · Fable 21% → Thu 07:59  💰 $0.14"
+      ]
+    },
+    {
+      "name": "Pi at 72 columns in a guard worktree: a folder that repeats the work name shrinks to …",
+      "only": "pi", "width": 72,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "feat/pi-statusline", "worktree": "",
+        "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97
+      },
+      "lines": [
+        "📁 …  🌿 feat/pi-statusline  🤖 Claude Opus 5.5 · high",
+        "🧠 Context: 97% [=========-]"
+      ]
+    },
+    {
+      "name": "Pi at 85 columns: the version goes first",
+      "only": "pi", "width": 85,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/repo", "session": "fix-footer", "branch": "main", "worktree": "",
+        "model": "Claude Opus 5.5", "route": "agy-cli", "details": ["medium"], "version": "1.7.0", "context_left": 50
+      },
+      "lines": [
+        "📁 ~/Developer/repo • fix-footer  🌿 main  🤖 Claude Opus 5.5 · agy-cli · medium",
+        "🧠 Context: 50% [=====-----]"
+      ]
+    },
+    {
+      "name": "Pi at 70 columns: then the session name",
+      "only": "pi", "width": 70,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/repo", "session": "fix-footer", "branch": "main", "worktree": "",
+        "model": "Claude Opus 5.5", "route": "agy-cli", "details": ["medium"], "version": "1.7.0", "context_left": 50
+      },
+      "lines": [
+        "📁 ~/Developer/repo  🌿 main  🤖 Claude Opus 5.5 · agy-cli · medium",
+        "🧠 Context: 50% [=====-----]"
+      ]
+    },
+    {
+      "name": "Pi at 60 columns: then the route",
+      "only": "pi", "width": 60,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/repo", "session": "fix-footer", "branch": "main", "worktree": "",
+        "model": "Claude Opus 5.5", "route": "agy-cli", "details": ["medium"], "version": "1.7.0", "context_left": 50
+      },
+      "lines": [
+        "📁 ~/Developer/repo  🌿 main  🤖 Claude Opus 5.5 · medium",
+        "🧠 Context: 50% [=====-----]"
+      ]
+    },
+    {
+      "name": "Pi at 30 columns: an ellipsis only when nothing else fits",
+      "only": "pi", "width": 30,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/repo", "session": "fix-footer", "branch": "main", "worktree": "",
+        "model": "Claude Opus 5.5", "route": "agy-cli", "details": ["medium"], "version": "1.7.0", "context_left": 50
+      },
+      "lines": [
+        "📁 …/repo  🌿 main  🤖 Claude…",
+        "🧠 Context: 50% [=====-----]"
+      ]
+    },
+    {
+      "name": "Pi at 20 columns: the cost is the last to go from line 3",
+      "only": "pi", "width": 20,
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 50,
+        "windows": [{"label": "", "used": 41, "resets": 1794441600}], "cost": 1.5
+      },
+      "lines": [
+        "📁 ~  🤖 Opus",
+        "🧠 Context: 50% [==…",
+        "💰 $1.50"
+      ]
+    },
+    {
       "name": "a detached HEAD, no details, no version, context not known yet",
       "now": 1794195900, "tz_minutes": 0,
       "facts": {"folder": "~", "branch": "abc1234", "worktree": "", "model": "Opus", "details": [], "context_left": null},

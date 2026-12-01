@@ -321,7 +321,10 @@ change to the look fails the other's tests until it matches.
   **Pi**'s footer is ours (`scripts/statusline.ts`): line 1 shows the session's name after the
   folder, the model's name, its route through a gateway (`agy-cli`), the thinking level in place
   of an effort, `→ model` for the model a virtual one sent the last request to, and Pi's version;
-  other extensions' statuses get a fourth line. The hooks extension (`scripts/agent_hooks.ts`)
+  other extensions' statuses get a fourth line. A narrow pane drops, in order, the version, the
+  session name and the route, then shortens the folder from the left (`…/ai/ai_dotfiles`), down to
+  `…` when it only repeats the work name; line 3 drops the window that resets furthest away
+  first, the cost last; `…` cuts a line only when nothing else fits. The hooks extension (`scripts/agent_hooks.ts`)
   sets a footer status, `worktree`, with the work name, set and cleared by the same next-call
   answer; the footer shows it in place of the branch, as Antigravity's line does. A resumed Pi
   session shows it after its worktree next changes.
