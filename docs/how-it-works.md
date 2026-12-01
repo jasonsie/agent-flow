@@ -302,7 +302,11 @@ change to the look fails the other's tests until it matches.
   provider, the one that answered last for a routing group (`group/…`). Its `5 hours` and
   `7 days` show with no label; other windows keep the gateway's names
   (`7 days · Fable 45% → Thu 08:00`). A gateway on another machine is never asked, and one that
-  does not answer within 0.3 s shows nothing. Each refresh asks anew.
+  does not answer within 0.3 s shows nothing. Each refresh asks anew. Pi's footer asks through
+  `ai-dotfiles statusline limits --json` (its model's base URL as the gateway), in the background
+  at session start, on a model change, at each turn end and at the next reset; when no gateway
+  answers it keeps the windows it shows until they reset. Magpie logs Pi's requests with no
+  session id, so a routing group in Pi takes the account that answered last.
 - **Codex** runs no script: `tui.status_line` lists its own items (`current-dir`, `git-branch`,
   `model-with-reasoning`, `codex-version`, `context-remaining`, `five-hour-limit`,
   `weekly-limit`) and cannot follow a steered session, so its footer keeps showing the main checkout: **a gap, not emulated**. Instead
