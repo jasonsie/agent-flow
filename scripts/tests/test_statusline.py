@@ -117,6 +117,48 @@ class PiGoldenCasesTest(unittest.TestCase):
                     self.assertEqual(got['marked'], case['marked'])
 
 
+FOOTER_DRIVER = """
+import extension from %s;
+const on = {};
+await extension({ on: (name, handler) => { on[name] = handler; }, getThinkingLevel: () => "medium" });
+let factory;
+const ctx = {
+  model: { id: "agy-cli/claude-opus-5-5", name: "Claude Opus 5.5 · Antigravity", reasoning: true, api: "openai-completions" },
+  getContextUsage: () => ({ percent: 27.5 }),
+  sessionManager: { getCwd: () => %s, getSessionName: () => "fix-footer", getSessionId: () => "p1", getLeafId: () => "l1",
+                    getEntries: () => [{ type: "message", message: { role: "assistant", model: "x", usage: { cost: { total: 0.5 } } } }] },
+  ui: { setFooter: (f) => { factory = f; } },
+};
+on.session_start({ reason: "startup" }, ctx);
+const footer = { getGitBranch: () => null, onBranchChange: () => () => {},
+                 getExtensionStatuses: () => new Map([["worktree", "feat/x"], ["plan", "⏸ plan"], ["a-first", "one\\ntwo"]]) };
+const component = factory({ requestRender() {} }, { fg: (_token, text) => text }, footer);
+console.log(JSON.stringify(component.render(300)));
+process.exit(0);
+"""
+
+
+@unittest.skipUnless(shutil.which('node'), "Node runs Pi's footer here")
+class PiFooterExtensionTest(unittest.TestCase):
+    """scripts/statusline.ts as Pi loads it, with Pi's context faked: what it gathers reaches the lines."""
+
+    def test_the_footer_gathers_pi_s_facts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'work'
+            folder.mkdir()
+            driver = Path(temp) / 'driver.mjs'
+            driver.write_text(FOOTER_DRIVER % (json.dumps(str(ROOT / 'scripts/statusline.ts')), json.dumps(str(folder))))
+            done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)], capture_output=True,
+                                  text=True, timeout=60, env={**os.environ, 'HOME': temp})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            '📁 ~/work • fix-footer  🌿 feat/x  🤖 Claude Opus 5.5 · agy-cli · medium',  # the worktree status as the work name
+            '🧠 Context: 72% [=======---]',
+            '💰 $0.50',
+            'one two ⏸ plan',  # sorted by key, on one line; the worktree status is not repeated
+        ])
+
+
 class RenderTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -261,10 +303,12 @@ class WorkNameTest(unittest.TestCase):
         (self.linked / 'src').mkdir()
         self.assertIn('🌿 fix/x  🤖', self.first(data, ('abc1234', 'fix-x')))
 
-    def test_a_worktree_without_a_work_name_keeps_the_branch_and_folder(self):
+    def test_a_worktree_without_a_work_name_keeps_the_branch_and_names_the_folder_once(self):
         (self.main / '.claude/worktrees/fix-x.json').write_text(json.dumps({'branch': 'agent/fix-x'}))
         data = {**CLAUDE, 'cwd': str(self.linked), 'workspace': {'current_dir': str(self.linked)}}
-        self.assertIn('🌿 agent/fix-x ⎇ fix-x', self.first(data, ('agent/fix-x', 'fix-x')))
+        self.assertIn('/fix-x  🌿 agent/fix-x  🤖', self.first(data, ('agent/fix-x', 'fix-x')))  # the folder names it
+        inside = {**data, 'cwd': str(self.linked / 'src'), 'workspace': {'current_dir': str(self.linked / 'src')}}
+        self.assertIn('🌿 agent/fix-x ⎇ fix-x', self.first(inside, ('agent/fix-x', 'fix-x')))
 
     def test_the_branch_shows_when_the_session_has_no_worktree(self):
         self.assertIn('🌿 main  🤖', self.first(self.agy()))

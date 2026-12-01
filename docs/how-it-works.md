@@ -280,7 +280,7 @@ change to the look fails the other's tests until it matches.
 ```
 
 - **Line 1:** the folder; the branch, with the worktree's name when the session works in a
-  linked one; the model with its effort, `thinking off` and `⚡fast` only when so; the CLI's
+  linked one and the folder does not already end in it (`⎇ fix-x` shows from a subfolder only); the model with its effort, `thinking off` and `⚡fast` only when so; the CLI's
   version. While a session has a worktree of worktree-guard's the work name
   (`🌿 fix/prune-worktrees`) replaces the branch: Claude Code reads it from the record beside
   the worktree its folder is in, Antigravity (its folder stays the main checkout) from the
@@ -318,11 +318,13 @@ change to the look fails the other's tests until it matches.
   The two limit items are the share left of the account's primary and secondary usage limit,
   each omitted when there is none (a free plan has one 30-day window, shown by the first); they
   fill in behind a gateway too, since Codex reads them from its own responses.
-  **Pi**'s footer is ours (`scripts/statusline.ts`): line 1 shows the model's name, its route
-  through a gateway (`agy-cli`) and the thinking level in place of an effort, and Pi's version.
-  The hooks extension (`scripts/agent_hooks.ts`) sets a footer status, `worktree`, with the
-  work name, set and cleared by the same next-call answer. A resumed Pi session shows it after its
-  worktree next changes.
+  **Pi**'s footer is ours (`scripts/statusline.ts`): line 1 shows the session's name after the
+  folder, the model's name, its route through a gateway (`agy-cli`), the thinking level in place
+  of an effort, `→ model` for the model a virtual one sent the last request to, and Pi's version;
+  other extensions' statuses get a fourth line. The hooks extension (`scripts/agent_hooks.ts`)
+  sets a footer status, `worktree`, with the work name, set and cleared by the same next-call
+  answer; the footer shows it in place of the branch, as Antigravity's line does. A resumed Pi
+  session shows it after its worktree next changes.
 - The script never fails: bad input prints what it can and exits 0. `ai-dotfiles check` runs
   it once. An uninstall removes the two `statusLine` keys, which would otherwise run a command
   that is gone.

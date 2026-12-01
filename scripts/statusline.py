@@ -11,7 +11,7 @@ facts; both renderers pass the golden cases in scripts/tests/statusline_cases.js
   ⏳ 23% → 14:00  41% → Thu 08:00  💰 $0.12
 
 Line 1: the folder; the git branch (the short commit when detached) and, inside a linked
-worktree, its name; the model with its effort when the CLI sends one, "thinking off" and
+worktree, its name, unless the folder already ends in it; the model with its effort when the CLI sends one, "thinking off" and
 "⚡fast" only when so; the CLI's version. Line 2: the context window left, from the CLI's own
 percentage, "?" before the first reply. Line 3: the rate-limit windows and the cost, each when
 the CLI sends it; no line when it sends neither. A window shows how much of it is used and the
@@ -364,6 +364,8 @@ def place_line(facts, paint=paint):
     """Line 1: folder, branch and worktree, model and its details, version."""
     parts = ['📁 ' + paint('dir', facts['folder'])]
     branch, worktree = facts.get('branch'), facts.get('worktree')
+    if worktree and worktree.replace('/', '-') == facts['folder'].rstrip('/').rsplit('/', 1)[-1]:
+        worktree = ''  # the folder already ends in it
     if branch:
         parts.append('🌿 ' + paint('git', branch + (f' ⎇ {worktree}' if worktree else '')))
     route = [facts['route']] if facts.get('route') else []  # a gateway model's provider, before its details
