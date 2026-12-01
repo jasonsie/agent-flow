@@ -83,6 +83,46 @@
       ]
     },
     {
+      "name": "a linked worktree's name is not repeated when the folder is that worktree",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~/repo/.claude/worktrees/agent-2", "branch": "feat/x", "worktree": "agent-2",
+        "model": "Fable 5.1", "details": [], "context_left": 93
+      },
+      "lines": ["📁 ~/repo/.claude/worktrees/agent-2  🌿 feat/x  🤖 Fable 5.1", "🧠 Context: 93% [=========-]"]
+    },
+    {
+      "name": "Pi: the session name follows the folder, a virtual model its routed model",
+      "only": "pi",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~/repo", "session": "fix-footer", "branch": "main", "worktree": "",
+        "model": "auto", "details": ["high"], "routed": "gpt-5.6-luna", "version": "1.7.0", "context_left": 50
+      },
+      "lines": ["📁 ~/repo • fix-footer  🌿 main  🤖 auto · high → gpt-5.6-luna  📟 v1.7.0", "🧠 Context: 50% [=====-----]"],
+      "marked": [
+        "📁 <dir>~/repo</><detail> • fix-footer</>  🌿 <git>main</>  🤖 <model>auto</><detail> · high → gpt-5.6-luna</>  📟 <version>v1.7.0</>",
+        "🧠 <ctx>Context: 50% [=====-----]</>"
+      ]
+    },
+    {
+      "name": "Pi: other extensions' statuses on a fourth line, after the usage",
+      "only": "pi",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 50,
+        "windows": [], "cost": 1.5, "statuses": ["⏸ plan", "● Turn 2"]
+      },
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 50% [=====-----]", "💰 $1.50", "⏸ plan ● Turn 2"]
+    },
+    {
+      "name": "Pi: statuses with nothing on the usage line",
+      "only": "pi",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 50, "statuses": ["⏸ plan"]},
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 50% [=====-----]", "⏸ plan"]
+    },
+    {
       "name": "a detached HEAD, no details, no version, context not known yet",
       "now": 1794195900, "tz_minutes": 0,
       "facts": {"folder": "~", "branch": "abc1234", "worktree": "", "model": "Opus", "details": [], "context_left": null},

@@ -31,6 +31,9 @@ export type Facts = {
   context_left?: number | null;
   windows?: Window[];
   cost?: number | null;
+  session?: string; // Pi: the session's name
+  routed?: string; // Pi: the model a virtual model sent the last request to
+  statuses?: string[]; // Pi: other extensions' status texts, in key order
 };
 export type Paint = (role: string, text: string) => string;
 export type Options = { now: number; tzMinutes: number; width?: number; paint: Paint };
@@ -60,9 +63,12 @@ function clock(at: number, now: number, tzMinutes: number): string {
 }
 
 function placeLine(facts: Facts, paint: Paint): string {
-  const parts = ["📁 " + paint("dir", facts.folder)];
-  if (facts.branch) parts.push("🌿 " + paint("git", facts.branch + (facts.worktree ? ` ⎇ ${facts.worktree}` : "")));
-  const details = [...(facts.route ? [facts.route] : []), ...(facts.details ?? [])].map((d) => ` · ${d}`).join("");
+  const parts = ["📁 " + paint("dir", facts.folder) + (facts.session ? paint("detail", ` • ${facts.session}`) : "")];
+  const lastPart = facts.folder.replace(/\/+$/, "").split("/").pop();
+  const worktree = facts.worktree && facts.worktree.replaceAll("/", "-") !== lastPart ? facts.worktree : ""; // not when the folder ends in it
+  if (facts.branch) parts.push("🌿 " + paint("git", facts.branch + (worktree ? ` ⎇ ${worktree}` : "")));
+  const details = [...(facts.route ? [facts.route] : []), ...(facts.details ?? [])].map((d) => ` · ${d}`).join("")
+    + (facts.routed ? ` → ${facts.routed}` : "");
   parts.push("🤖 " + paint("model", facts.model || "?") + (details ? paint("detail", details) : ""));
   if (facts.version) parts.push("📟 " + paint("version", `v${facts.version}`));
   return parts.join("  ");
@@ -90,7 +96,9 @@ export function renderLines(facts: Facts, options: Options): string[] {
   const { now, tzMinutes, paint } = options;
   const lines = [placeLine(facts, paint), contextLine(facts.context_left, paint)];
   const usage = usageLine(facts, now, tzMinutes, paint);
-  return usage ? [...lines, usage] : lines;
+  if (usage) lines.push(usage);
+  if (facts.statuses?.length) lines.push(facts.statuses.join(" "));
+  return lines;
 }
 
 // --- The extension: gathering the facts in Pi ---
@@ -127,16 +135,32 @@ function folderWork(folder: string): string {
   return "";
 }
 
-// (branch, worktree) as statusline.py shows them: a worktree's work name in place of its branch, else
-// the branch (the short commit when detached) and a linked worktree's folder name.
-function placeFacts(cwd: string, branch: string | null): { branch: string; worktree: string } {
+type Place = { work: string; branch: string; worktree: string };
+
+// What git and the worktree record say of the folder, read once per session and branch change: the
+// record's work name, the branch (the short commit when detached) and a linked worktree's folder name.
+function placeFacts(cwd: string, branch: string | null): Place {
   const work = folderWork(cwd);
-  if (work) return { branch: work, worktree: "" };
-  if (!branch) return { branch: "", worktree: "" };
+  if (work || !branch) return { work, branch: "", worktree: "" };
   const [gitDir, commonDir, top] = git(cwd, ["rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"]);
   const linked = Boolean(gitDir && commonDir && resolve(cwd, gitDir) !== resolve(cwd, commonDir));
   const shown = branch === "detached" ? git(cwd, ["rev-parse", "--short", "HEAD"])[0] ?? "" : branch;
-  return { branch: shown, worktree: linked && top ? basename(top) : "" };
+  return { work, branch: shown, worktree: linked && top ? basename(top) : "" };
+}
+
+// (branch, worktree) as statusline.py shows them: a work name in place of the branch, the record's
+// beside the folder first, then the one the hooks extension's `worktree` status names (the session
+// was moved to a worktree its folder is not in).
+function shownPlace(place: Place, worktreeStatus: string | undefined): { branch: string; worktree: string } {
+  const work = place.work || worktreeStatus || "";
+  return work ? { branch: work, worktree: "" } : { branch: place.branch, worktree: place.worktree };
+}
+
+const WORKTREE_STATUS = "worktree"; // the key scripts/agent_hooks.ts sets
+
+function otherStatuses(statuses: ReadonlyMap<string, string>): string[] {
+  return [...statuses.entries()].filter(([key]) => key !== WORKTREE_STATUS).sort(([a], [b]) => a.localeCompare(b))
+    .map(([, text]) => String(text).replace(/[\r\n\t]/g, " ").replace(/ +/g, " ").trim());
 }
 
 function modelFacts(model: any, thinking: string): Pick<Facts, "model" | "route" | "details"> {
@@ -147,25 +171,32 @@ function modelFacts(model: any, thinking: string): Pick<Facts, "model" | "route"
   return { model: name, route, details };
 }
 
-// Cost and whether the model has replied yet, from the session's assistant messages.
-function sessionFacts(entries: any[]): { cost: number; replied: boolean } {
+// Cost, whether the model has replied yet, and the model that sent the last reply, from the session's
+// assistant messages (they name the physical model, also behind a virtual one).
+function sessionFacts(entries: any[]): { cost: number; replied: boolean; lastModel: string } {
   let cost = 0;
   let replied = false;
+  let lastModel = "";
   for (const entry of entries) {
     if (entry?.type === "message" && entry.message?.role === "assistant") {
       replied = true;
       cost += entry.message.usage?.cost?.total ?? 0;
+      lastModel = String(entry.message.model ?? "");
     }
   }
-  return { cost, replied };
+  return { cost, replied, lastModel };
 }
+
+const VIRTUAL_MODEL_API = "pi-virtual"; // Pi's api id of a virtual model (docs/virtual-models.md)
 
 const LIMITS_TIMEOUT = 5_000;
 const MAX_TIMER = 2 ** 31 - 1; // setTimeout's longest delay, in ms
 
 export default async function (pi: any) {
-  const { VERSION } = await import("@earendil-works/pi-coding-agent");
-  const { truncateToWidth } = await import("@earendil-works/pi-tui");
+  // Pi resolves its own packages for an extension; plain node (the tests) has neither, so each falls back.
+  const { VERSION } = await import("@earendil-works/pi-coding-agent").catch(() => ({ VERSION: "" }));
+  const { truncateToWidth } = await import("@earendil-works/pi-tui")
+    .catch(() => ({ truncateToWidth: (line: string, _width: number, _ellipsis?: string) => line }));
   const door = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "ai-dotfiles");
   let windows: Window[] = [];
   let rerender = () => {};
@@ -221,7 +252,7 @@ export default async function (pi: any) {
         place = placeFacts(ctx.sessionManager.getCwd(), footer.getGitBranch());
         tui.requestRender();
       });
-      let session = { leaf: undefined as unknown, cost: 0, replied: false };
+      let session = { leaf: undefined as unknown, cost: 0, replied: false, lastModel: "" };
       const paint: Paint = (role, text) => theme.fg(THEME_TOKENS[role] ?? "dim", text);
       return {
         dispose: unsubscribe,
@@ -230,10 +261,15 @@ export default async function (pi: any) {
           const leaf = ctx.sessionManager.getLeafId?.();
           if (leaf !== session.leaf) session = { leaf, ...sessionFacts(ctx.sessionManager.getEntries()) };
           const percent = ctx.getContextUsage?.()?.percent;
+          const statuses: ReadonlyMap<string, string> = footer.getExtensionStatuses?.() ?? new Map();
+          const virtual = ctx.model?.api === VIRTUAL_MODEL_API;
           const facts: Facts = {
             folder: tilde(ctx.sessionManager.getCwd()),
-            ...place,
+            session: ctx.sessionManager.getSessionName?.() || "",
+            ...shownPlace(place, statuses.get(WORKTREE_STATUS)),
             ...modelFacts(ctx.model, pi.getThinkingLevel?.() ?? ""),
+            routed: virtual && session.lastModel ? session.lastModel : "",
+            statuses: otherStatuses(statuses),
             version: VERSION,
             context_left: session.replied && typeof percent === "number" ? Math.max(0, Math.min(100, Math.floor(100 - percent))) : null,
             windows,
