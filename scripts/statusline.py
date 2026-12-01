@@ -355,7 +355,8 @@ def place_line(facts, paint=paint):
     branch, worktree = facts.get('branch'), facts.get('worktree')
     if branch:
         parts.append('🌿 ' + paint('git', branch + (f' ⎇ {worktree}' if worktree else '')))
-    details = ''.join(f' · {detail}' for detail in facts.get('details') or [])
+    route = [facts['route']] if facts.get('route') else []  # a gateway model's provider, before its details
+    details = ''.join(f' · {detail}' for detail in route + (facts.get('details') or []))
     parts.append('🤖 ' + paint('model', facts.get('model') or '?') + (paint('detail', details) if details else ''))
     version = facts.get('version')
     if version:
