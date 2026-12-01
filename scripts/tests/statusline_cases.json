@@ -1,0 +1,145 @@
+{
+  "about": "The status line's golden cases: facts in, lines out. Every renderer of the status line (statusline.py, Pi's statusline.ts) passes each case not marked for one CLI. `lines` is plain text; `marked`, when given, wraps each painted part as <role>text</> with the roles of statusline.py's COLORS. `now` and `resets` are epoch seconds; clocks show in the zone `tz_minutes` east of UTC. A `width`, when given, is the pane's.",
+  "cases": [
+    {
+      "name": "a Claude session in a repo",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~/Developer/repo", "branch": "main", "worktree": "",
+        "model": "Fable 5.1", "details": ["max"], "version": "2.1.318",
+        "context_left": 93,
+        "windows": [{"label": "", "used": 23.4, "resets": 1794204000}, {"label": "", "used": 41.2, "resets": 1794441600}],
+        "cost": 0.12345
+      },
+      "lines": [
+        "📁 ~/Developer/repo  🌿 main  🤖 Fable 5.1 · max  📟 v2.1.318",
+        "🧠 Context: 93% [=========-]",
+        "⏳ 23% → 06:00  41% → Thu 00:00  💰 $0.12"
+      ],
+      "marked": [
+        "📁 <dir>~/Developer/repo</>  🌿 <git>main</>  🤖 <model>Fable 5.1</><detail> · max</>  📟 <version>v2.1.318</>",
+        "🧠 <ctx>Context: 93% [=========-]</>",
+        "⏳ <limits>23%</><detail> → 06:00</>  <limits>41%</><detail> → Thu 00:00</>  💰 <cost>$0.12</>"
+      ]
+    },
+    {
+      "name": "reset times in the local zone, a weekday when not today",
+      "now": 1794195900, "tz_minutes": 480,
+      "facts": {
+        "folder": "~/Developer/repo", "branch": "main", "worktree": "", "model": "Fable 5.1", "details": [],
+        "context_left": 93,
+        "windows": [{"label": "", "used": 23.4, "resets": 1794204000}, {"label": "", "used": 41.2, "resets": 1794441600}]
+      },
+      "lines": [
+        "📁 ~/Developer/repo  🌿 main  🤖 Fable 5.1",
+        "🧠 Context: 93% [=========-]",
+        "⏳ 23% → 14:00  41% → Thu 08:00"
+      ]
+    },
+    {
+      "name": "an Antigravity session with a named quota bucket",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~/project", "branch": "main", "worktree": "",
+        "model": "Gemini 4 Argon", "details": ["medium"], "version": "1.4.5",
+        "context_left": 85,
+        "windows": [{"label": "gemini-weekly", "used": 6.22, "resets": 1794469832}],
+        "cost": 0.4213
+      },
+      "lines": [
+        "📁 ~/project  🌿 main  🤖 Gemini 4 Argon · medium  📟 v1.4.5",
+        "🧠 Context: 85% [========--]",
+        "⏳ gemini-weekly 6% → Thu 07:50  💰 $0.42"
+      ]
+    },
+    {
+      "name": "a linked worktree, thinking off and fast mode",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~/Developer/repo", "branch": "feat/x", "worktree": "agent-2",
+        "model": "Fable 5.1", "details": ["max", "thinking off", "⚡fast"], "version": "2.1.318",
+        "context_left": 93
+      },
+      "lines": [
+        "📁 ~/Developer/repo  🌿 feat/x ⎇ agent-2  🤖 Fable 5.1 · max · thinking off · ⚡fast  📟 v2.1.318",
+        "🧠 Context: 93% [=========-]"
+      ],
+      "marked": [
+        "📁 <dir>~/Developer/repo</>  🌿 <git>feat/x ⎇ agent-2</>  🤖 <model>Fable 5.1</><detail> · max · thinking off · ⚡fast</>  📟 <version>v2.1.318</>",
+        "🧠 <ctx>Context: 93% [=========-]</>"
+      ]
+    },
+    {
+      "name": "a detached HEAD, no details, no version, context not known yet",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "abc1234", "worktree": "", "model": "Opus", "details": [], "context_left": null},
+      "lines": ["📁 ~  🌿 abc1234  🤖 Opus", "🧠 Context: ? [----------]"],
+      "marked": ["📁 <dir>~</>  🌿 <git>abc1234</>  🤖 <model>Opus</>", "🧠 <ctx>Context: ? [----------]</>"]
+    },
+    {
+      "name": "no repo and no model",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "/srv/x", "branch": "", "worktree": "", "model": "?", "details": [], "context_left": null},
+      "lines": ["📁 /srv/x  🤖 ?", "🧠 Context: ? [----------]"]
+    },
+    {
+      "name": "context above 40% left is calm",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 41},
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 41% [====------]"],
+      "marked": ["📁 <dir>~</>  🤖 <model>Opus</>", "🧠 <ctx>Context: 41% [====------]</>"]
+    },
+    {
+      "name": "context at 40% left warns",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 40},
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 40% [====------]"],
+      "marked": ["📁 <dir>~</>  🤖 <model>Opus</>", "🧠 <ctx_warn>Context: 40% [====------]</>"]
+    },
+    {
+      "name": "context at 21% left still warns",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 21},
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 21% [==--------]"],
+      "marked": ["📁 <dir>~</>  🤖 <model>Opus</>", "🧠 <ctx_warn>Context: 21% [==--------]</>"]
+    },
+    {
+      "name": "context at 20% left is critical",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 20},
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 20% [==--------]"],
+      "marked": ["📁 <dir>~</>  🤖 <model>Opus</>", "🧠 <ctx_crit>Context: 20% [==--------]</>"]
+    },
+    {
+      "name": "a window whose reset has passed, or is now, is left out",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 50,
+        "windows": [{"label": "", "used": 90, "resets": 1794195899}, {"label": "spend", "used": 10, "resets": 1794195900},
+                    {"label": "", "used": 41.2, "resets": 1794441600}]
+      },
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 50% [=====-----]", "⏳ 41% → Thu 00:00"]
+    },
+    {
+      "name": "a window with no reset time shows no clock; a half rounds to even",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 50,
+        "windows": [{"label": "b", "used": 75.0, "resets": null}, {"label": "spend", "used": 12.5, "resets": null}]
+      },
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 50% [=====-----]", "⏳ b 75%  spend 12%"]
+    },
+    {
+      "name": "cost alone",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 50, "windows": [], "cost": 1.5},
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 50% [=====-----]", "💰 $1.50"]
+    },
+    {
+      "name": "neither windows nor cost: no third line",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {"folder": "~", "branch": "", "worktree": "", "model": "Opus", "details": [], "context_left": 50, "windows": [], "cost": 0},
+      "lines": ["📁 ~  🤖 Opus", "🧠 Context: 50% [=====-----]"]
+    }
+  ]
+}
