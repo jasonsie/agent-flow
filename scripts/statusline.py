@@ -164,7 +164,8 @@ def work_name(data, folder):
         return ''
 
 
-def model_segment(data):
+def model_facts(data):
+    """(name, details): the model's name and what follows it (effort, thinking off, fast mode)."""
     name = get(data, 'model', 'display_name') or get(data, 'model', 'id') or '?'
     effort = get(data, 'effort', 'level') or get(data, 'model', 'effort')
     if effort and name.lower().endswith(f'({effort.lower()})'):
@@ -174,7 +175,7 @@ def model_segment(data):
         details.append('thinking off')
     if get(data, 'fast_mode') is True:
         details.append('⚡fast')
-    return paint('model', name) + paint('detail', ''.join(f' · {d}' for d in details))
+    return name, details
 
 
 def remaining(data):
@@ -188,12 +189,16 @@ def remaining(data):
     return None if percent is None else int(max(0, min(100, percent)))
 
 
-def context_line(data):
-    left = remaining(data)
+def context_text(left, paint=paint):
+    """Line 2 for `left`, the percent of the context window left (None when not known yet)."""
     filled = 0 if left is None else left // 10
     color = 'ctx' if left is None or left > 40 else 'ctx_warn' if left > 20 else 'ctx_crit'
     label = '?' if left is None else f'{left}%'
     return '🧠 ' + paint(color, f'Context: {label} [{"=" * filled}{"-" * (10 - filled)}]')
+
+
+def context_line(data):
+    return context_text(remaining(data))
 
 
 def epoch(value):
@@ -315,27 +320,44 @@ def limits(data, now=None, ask=gateway_entries, served=gateway_served):
     return [(label, used, reset) for label, used, reset in found if reset is None or reset > now]
 
 
-def usage_line(data, now=None, tz=None, ask=gateway_entries, served=gateway_served):
-    now = time.time() if now is None else now
-    parts = []
-    windows = [paint('limits', f'{label} {round(used)}%'.lstrip()) + (paint('detail', f' → {clock(reset, now, tz)}') if reset else '')
-               for label, used, reset in limits(data, now, ask, served)]
-    if windows:
-        parts.append('⏳ ' + '  '.join(windows))
+def cost_of(data):
     cost = get(data, 'cost', 'total_cost_usd')
-    cost = get(data, 'cost', 'total_usd') if cost is None else cost
-    if isinstance(cost, (int, float)) and cost > 0:
+    return get(data, 'cost', 'total_usd') if cost is None else cost
+
+
+def usage_text(windows, cost, now=None, tz=None, paint=paint):
+    """Line 3 for `windows` ({label, used, resets}) and `cost`, '' when neither shows; a window whose
+    reset has passed is left out."""
+    now = time.time() if now is None else now
+    shown = []
+    for window in windows:
+        label, used, reset = window['label'], window['used'], window['resets']
+        if reset is None or reset > now:
+            clock_text = paint('detail', f' → {clock(reset, now, tz)}') if reset else ''
+            shown.append(paint('limits', f'{label} {round(used)}%'.lstrip()) + clock_text)
+    parts = ['⏳ ' + '  '.join(shown)] if shown else []
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
         parts.append('💰 ' + paint('cost', f'${cost:.2f}'))
     return '  '.join(parts)
 
 
-def first_line(data, folder, facts):
-    parts = ['📁 ' + paint('dir', tilde(folder))]
-    branch, worktree = facts
+def windows_of(data, now=None, ask=gateway_entries, served=gateway_served):
+    return [{'label': label, 'used': used, 'resets': reset} for label, used, reset in limits(data, now, ask, served)]
+
+
+def usage_line(data, now=None, tz=None, ask=gateway_entries, served=gateway_served):
+    return usage_text(windows_of(data, now, ask, served), cost_of(data), now, tz)
+
+
+def place_line(facts, paint=paint):
+    """Line 1: folder, branch and worktree, model and its details, version."""
+    parts = ['📁 ' + paint('dir', facts['folder'])]
+    branch, worktree = facts.get('branch'), facts.get('worktree')
     if branch:
         parts.append('🌿 ' + paint('git', branch + (f' ⎇ {worktree}' if worktree else '')))
-    parts.append('🤖 ' + model_segment(data))
-    version = get(data, 'version')
+    details = ''.join(f' · {detail}' for detail in facts.get('details') or [])
+    parts.append('🤖 ' + paint('model', facts.get('model') or '?') + (paint('detail', details) if details else ''))
+    version = facts.get('version')
     if version:
         parts.append('📟 ' + paint('version', f'v{version}'))
     return '  '.join(parts)
@@ -345,16 +367,34 @@ def folder_of(data):
     return get(data, 'workspace', 'current_dir') or get(data, 'cwd') or os.getcwd()
 
 
+def facts_of(data, git_info=None, now=None, ask=gateway_entries, served=gateway_served):
+    """The facts one CLI payload shows, as render_facts takes them; `git_info` is (branch, worktree),
+    looked up in git when not given; a session's worktree shows by its work name instead (the guard's
+    record of it)."""
+    folder = folder_of(data)
+    branch, worktree = git_facts(folder) if git_info is None else git_info
+    work = work_name(data, folder)
+    if work:
+        branch, worktree = work, ''
+    name, details = model_facts(data)
+    return {'folder': tilde(folder), 'branch': branch, 'worktree': worktree, 'model': name, 'details': details,
+            'version': get(data, 'version'), 'context_left': remaining(data),
+            'windows': windows_of(data, now, ask, served), 'cost': cost_of(data)}
+
+
+def render_facts(facts, now=None, tz=None, paint=paint):
+    """The lines for one set of facts (scripts/tests/statusline_cases.json holds their shape and the
+    cases every renderer passes); `now` and `tz` fix the clock and the zone reset times show in."""
+    lines = [place_line(facts, paint), context_text(facts.get('context_left'), paint)]
+    usage = usage_text(facts.get('windows') or [], facts.get('cost'), now, tz, paint)
+    return lines + [usage] if usage else lines
+
+
 def render(data, facts=None, now=None, tz=None, ask=gateway_entries, served=gateway_served):
     """The lines for one payload; `facts` is (branch, worktree), looked up in git when not given;
-    a session's worktree shows by its work name instead (the guard's record of it); `now` and `tz` fix the clock and zone the reset times are shown in (the system's when not given);
+    `now` and `tz` fix the clock and zone the reset times are shown in (the system's when not given);
     `ask` gives a gateway's accounts (this machine's, when not given), `served` the provider that served a group in the session."""
-    folder = folder_of(data)
-    facts = git_facts(folder) if facts is None else facts
-    work = work_name(data, folder)
-    lines = [first_line(data, folder, (work, '') if work else facts), context_line(data)]
-    usage = usage_line(data, now, tz, ask, served)
-    return lines + [usage] if usage else lines
+    return render_facts(facts_of(data, facts, now, ask, served), now, tz)
 
 
 def main(stdin=sys.stdin, stdout=sys.stdout):

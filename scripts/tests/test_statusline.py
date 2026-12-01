@@ -1,4 +1,4 @@
-from datetime import timezone
+from datetime import timedelta, timezone
 import io
 import json
 import os
@@ -55,6 +55,31 @@ ANTIGRAVITY = {
 def plain(text):
     """The text without its colors."""
     return re.sub(r'\x1b\[[0-9;]*m', '', text)
+
+
+CASES = json.loads((Path(__file__).parent / 'statusline_cases.json').read_text())['cases']
+
+
+def marker(role, text):
+    return f'<{role}>{text}</>'
+
+
+class GoldenCasesTest(unittest.TestCase):
+    """The shared cases every renderer of the status line passes (Pi's runs them under node)."""
+
+    def test_each_shared_case(self):
+        for case in CASES:
+            if case.get('only') or 'width' in case:  # one CLI's, or a pane width this renderer never gets
+                continue
+            with self.subTest(case['name']):
+                zone = timezone(timedelta(minutes=case['tz_minutes']))
+                render = lambda paint: statusline.render_facts(case['facts'], case['now'], zone, paint)  # noqa: E731
+                self.assertEqual([plain(line) for line in render(statusline.paint)], case['lines'])
+                if 'marked' in case:
+                    self.assertEqual(render(marker), case['marked'])
+
+    def test_the_cases_cover_both_calm_and_alarmed_lines(self):
+        self.assertGreaterEqual(len([case for case in CASES if 'marked' in case]), 5)
 
 
 class RenderTest(unittest.TestCase):
