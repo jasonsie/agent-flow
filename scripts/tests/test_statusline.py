@@ -84,14 +84,15 @@ class GoldenCasesTest(unittest.TestCase):
 
 
 PI_DRIVER = """
-import { renderLines } from %s;
+import { renderLines, displayWidth } from %s;
 import { readFileSync } from "node:fs";
 const cases = JSON.parse(readFileSync(%s, "utf8")).cases;
 const marker = (role, text) => `<${role}>${text}</>`;
 const none = (_role, text) => text;
 console.log(JSON.stringify(cases.map((c) => {
   const options = { now: c.now, tzMinutes: c.tz_minutes, width: c.width };
-  return { lines: renderLines(c.facts, { ...options, paint: none }), marked: renderLines(c.facts, { ...options, paint: marker }) };
+  const lines = renderLines(c.facts, { ...options, paint: none });
+  return { lines, widths: lines.map(displayWidth), marked: renderLines(c.facts, { ...options, paint: marker }) };
 })));
 """
 
@@ -113,6 +114,8 @@ class PiGoldenCasesTest(unittest.TestCase):
                 continue
             with self.subTest(case['name']):
                 self.assertEqual(got['lines'], case['lines'])
+                if 'width' in case:
+                    self.assertLessEqual(max(got['widths']), case['width'])
                 if 'marked' in case:
                     self.assertEqual(got['marked'], case['marked'])
 

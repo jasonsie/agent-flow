@@ -82,23 +82,98 @@ function contextLine(left: number | null | undefined, paint: Paint): string {
   return "🧠 " + paint(role, `Context: ${known ? `${left}%` : "?"} [${bar}]`);
 }
 
-function usageLine(facts: Facts, now: number, tzMinutes: number, paint: Paint): string {
-  const shown = (facts.windows ?? [])
-    .filter((w) => w.resets == null || w.resets > now)
-    .map((w) => paint("limits", `${w.label} ${roundHalfEven(w.used)}%`.trimStart())
-      + (w.resets ? paint("detail", ` → ${clock(w.resets, now, tzMinutes)}`) : ""));
+function usageLine(windows: Window[], cost: Facts["cost"], now: number, tzMinutes: number, paint: Paint): string {
+  const shown = windows.map((w) => paint("limits", `${w.label} ${roundHalfEven(w.used)}%`.trimStart())
+    + (w.resets ? paint("detail", ` → ${clock(w.resets, now, tzMinutes)}`) : ""));
   const parts = shown.length ? ["⏳ " + shown.join("  ")] : [];
-  if (typeof facts.cost === "number" && facts.cost > 0) parts.push("💰 " + paint("cost", `$${facts.cost.toFixed(2)}`));
+  if (typeof cost === "number" && cost > 0) parts.push("💰 " + paint("cost", `$${cost.toFixed(2)}`));
   return parts.join("  ");
 }
 
+const ANSI = /\x1b\[[0-9;]*m/y;
+const ZERO_WIDTH = /[\u0300-\u036F\u200B-\u200F\uFE00-\uFE0F]/u;
+const WIDE = /\p{Emoji_Presentation}|[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFF00-\uFF60\uFFE0-\uFFE6]/u;
+
+// Each character with the columns it takes, colour codes taking none; as Pi's visibleWidth counts the
+// footer's characters (emoji, and a character an emoji selector follows, take two).
+function* cells(text: string): Generator<[string, number]> {
+  const chars = [...text];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] === "\x1b") {
+      ANSI.lastIndex = 0;
+      const rest = chars.slice(i).join("");
+      const code = ANSI.exec(rest)?.[0];
+      if (code) {
+        yield [code, 0];
+        i += [...code].length - 1;
+        continue;
+      }
+    }
+    const char = chars[i];
+    const wide = WIDE.test(char) || chars[i + 1] === "\uFE0F";
+    yield [char, ZERO_WIDTH.test(char) ? 0 : wide ? 2 : 1];
+  }
+}
+
+export function displayWidth(text: string): number {
+  let width = 0;
+  for (const [, columns] of cells(text)) width += columns;
+  return width;
+}
+
+// The text cut to `width` columns with "…" at the end, colour codes kept.
+function truncate(text: string, width: number): string {
+  if (displayWidth(text) <= width) return text;
+  let out = "";
+  let used = 0;
+  for (const [char, columns] of cells(text)) {
+    if (used + columns > width - 1) break;
+    out += char;
+    used += columns;
+  }
+  return out + "…" + (out.includes("\x1b") ? "\x1b[0m" : "");
+}
+
+const plainPaint: Paint = (_role, text) => text;
+
+// Line 1, narrowed by dropping, in order: version, session name, route (and the routed model); then
+// the folder shortened from the left one segment at a time (spec #164, decision 7); then, when the
+// folder's last part is the branch's work name, the folder alone (decision 11: named once).
+function placeFits(facts: Facts, width: number): Facts {
+  let narrowed = { ...facts, version: "" };
+  const tries = [facts, narrowed];
+  narrowed = { ...narrowed, session: "" };
+  tries.push(narrowed);
+  narrowed = { ...narrowed, route: "", routed: "" };
+  tries.push(narrowed);
+  const segments = facts.folder.split("/");
+  for (let i = 1; i < segments.length; i++) tries.push({ ...narrowed, folder: `…/${segments.slice(i).join("/")}` });
+  // Last, a folder that only repeats the work name the branch shows (a guard worktree's) goes to "…".
+  if (facts.branch && segments[segments.length - 1] === facts.branch.replaceAll("/", "-")) tries.push({ ...narrowed, folder: "…" });
+  return tries.find((tried) => displayWidth(placeLine(tried, plainPaint)) <= width) ?? tries[tries.length - 1];
+}
+
+// Line 3's windows, narrowed by dropping the one that resets furthest away until the line fits.
+function windowsFit(windows: Window[], cost: Facts["cost"], now: number, tzMinutes: number, width: number): Window[] {
+  const kept = [...windows];
+  while (kept.length && displayWidth(usageLine(kept, cost, now, tzMinutes, plainPaint)) > width) {
+    const furthest = kept.reduce((far, w) => ((w.resets ?? Infinity) >= (far.resets ?? Infinity) ? w : far));
+    kept.splice(kept.indexOf(furthest), 1);
+  }
+  return kept;
+}
+
 export function renderLines(facts: Facts, options: Options): string[] {
-  const { now, tzMinutes, paint } = options;
-  const lines = [placeLine(facts, paint), contextLine(facts.context_left, paint)];
-  const usage = usageLine(facts, now, tzMinutes, paint);
+  const { now, tzMinutes, width, paint } = options;
+  const fits = typeof width === "number";
+  const windows = (facts.windows ?? []).filter((w) => w.resets == null || w.resets > now);
+  const place = fits ? placeFits(facts, width) : facts;
+  const shownWindows = fits ? windowsFit(windows, facts.cost, now, tzMinutes, width) : windows;
+  const lines = [placeLine(place, paint), contextLine(facts.context_left, paint)];
+  const usage = usageLine(shownWindows, facts.cost, now, tzMinutes, paint);
   if (usage) lines.push(usage);
   if (facts.statuses?.length) lines.push(facts.statuses.join(" "));
-  return lines;
+  return fits ? lines.map((line) => truncate(line, width)) : lines;
 }
 
 // --- The extension: gathering the facts in Pi ---
