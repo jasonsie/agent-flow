@@ -29,7 +29,8 @@ lib/                 features.py (each feature's feature.json, found by its fold
 scripts/             ai-dotfiles, install.sh, uninstall.sh, healthcheck.sh (entry points);
                      agent_hooks.py and agent_sessions.py (the CLIs' hook formats and
                      session stores behind one interface); agent_hooks.ts (Pi's extension);
-                     statusline.py (the status line Claude Code and Antigravity run);
+                     statusline.py (the status line Claude Code and Antigravity run) and
+                     statusline.ts (Pi's footer, the same lines drawn natively);
                      cloud_session.py (what a cloud session on this repo gets at start)
   cloud/               environment.sh (a cloud environment's setup script) and setup.sh (what it runs)
   upstream/            the weekly docs sync and its pull request report
@@ -49,6 +50,7 @@ config/ai-clis.json           ─►  every step: which CLIs, and their paths  �
 config/global-agents.md       ─►  instructions.py (symlinks)               ─►  each CLI's global instruction file
 config/cli-settings.json      ─►  settings.py (merges listed keys)         ─►  settings.json / config.toml
 scripts/statusline.py         ─►  settings.py (the statusLine keys run it) ─►  Claude Code's and Antigravity's status line
+scripts/statusline.ts         ─►  skills.py (links it as an extension)     ─►  Pi's footer
 config/mcp-servers.json       ─►  mcp.py (native `mcp add`, or a merge)    ─►  Claude Code, Codex, Pi, Antigravity
 config/plugins.json           ─►  plugins.py (each CLI's plugin manager)   ─►  each CLI's plugin store; ~/.local/bin/<command>
 skills/<name>/                ─►  skills.py (links)                        ─►  every CLI's skill folder
@@ -114,7 +116,7 @@ deleting the repo breaks nothing.
 | Settings file | `~/.claude/settings.json` | `~/.codex/config.toml` | `~/.pi/agent/settings.json` | `~/.gemini/antigravity-cli/settings.json` |
 | MCP servers | `~/.claude.json` via `claude mcp add` | `config.toml` via `codex mcp add` | `~/.pi/agent/mcp.json` via `pi mcp add` | `~/.gemini/config/mcp_config.json`, merged (no `mcp add`) |
 | Hooks | `~/.claude/settings.json` (`hooks`) | `~/.codex/hooks.json`, run after approval in `/hooks` | none; `~/.pi/agent/extensions/*.ts` | `~/.gemini/config/hooks.json` |
-| Status line | `statusLine` in `settings.json` runs `ai-dotfiles statusline` | `tui.status_line` in `config.toml`: Codex's own items | built-in footer; only an extension could replace it | `statusLine` in `settings.json` runs the same script |
+| Status line | `statusLine` in `settings.json` runs `ai-dotfiles statusline` | `tui.status_line` in `config.toml`: Codex's own items | `~/.pi/agent/extensions/ai-dotfiles-statusline.ts` replaces the footer, drawing the same lines | `statusLine` in `settings.json` runs the same script |
 | MCP server guidance | server instructions | server instructions | only the `description` in `mcp-servers.json` | not documented |
 | Explicit-only skill | `disable-model-invocation: true` | `agents/openai.yaml`: `policy.allow_implicit_invocation: false` | `disable-model-invocation: true` | none documented; may load implicitly |
 
@@ -265,7 +267,11 @@ refreshed by `scripts/vendor_daily_log.py` and checked by a test), and every
 
 One script, `scripts/statusline.py`, draws the status line in Claude Code and Antigravity: each
 runs `ai-dotfiles statusline` (the `statusLine` key `cli-settings.json` enforces) with the
-session as JSON on stdin and shows what it prints.
+session as JSON on stdin and shows what it prints. Pi runs no command for its footer: an
+extension, `scripts/statusline.ts`, replaces it and draws the same lines natively, in Pi's
+theme colours. Each payload, and Pi's session, is turned into one set of facts; the golden cases
+in `scripts/tests/statusline_cases.json` (facts in, lines out) are passed by both renderers, so a
+change to the look fails the other's tests until it matches.
 
 ```text
 📁 ~/repo  🌿 main ⎇ agent-2  🤖 Fable 5.1 · max · ⚡fast  📟 v2.1.318
@@ -274,7 +280,7 @@ session as JSON on stdin and shows what it prints.
 ```
 
 - **Line 1:** the folder; the branch, with the worktree's name when the session works in a
-  linked one; the model with its effort, `thinking off` and `⚡fast` only when so; the CLI's
+  linked one and the folder does not already end in it (`⎇ fix-x` shows from a subfolder only); the model with its effort, `thinking off` and `⚡fast` only when so; the CLI's
   version. While a session has a worktree of worktree-guard's the work name
   (`🌿 fix/prune-worktrees`) replaces the branch: Claude Code reads it from the record beside
   the worktree its folder is in, Antigravity (its folder stays the main checkout) from the
@@ -296,7 +302,11 @@ session as JSON on stdin and shows what it prints.
   provider, the one that answered last for a routing group (`group/…`). Its `5 hours` and
   `7 days` show with no label; other windows keep the gateway's names
   (`7 days · Fable 45% → Thu 08:00`). A gateway on another machine is never asked, and one that
-  does not answer within 0.3 s shows nothing. Each refresh asks anew.
+  does not answer within 0.3 s shows nothing. Each refresh asks anew. Pi's footer asks through
+  `ai-dotfiles statusline limits --json` (its model's base URL as the gateway), in the background
+  at session start, on a model change, at each turn end and at the next reset; when no gateway
+  answers it keeps the windows it shows until they reset. Magpie logs Pi's requests with no
+  session id, so a routing group in Pi takes the account that answered last.
 - **Codex** runs no script: `tui.status_line` lists its own items (`current-dir`, `git-branch`,
   `model-with-reasoning`, `codex-version`, `context-remaining`, `five-hour-limit`,
   `weekly-limit`) and cannot follow a steered session, so its footer keeps showing the main checkout: **a gap, not emulated**. Instead
@@ -308,10 +318,16 @@ session as JSON on stdin and shows what it prints.
   The two limit items are the share left of the account's primary and secondary usage limit,
   each omitted when there is none (a free plan has one 30-day window, shown by the first); they
   fill in behind a gateway too, since Codex reads them from its own responses.
-  **Pi**'s built-in footer already shows the folder, branch, model, thinking level, context and
-  cost; the Pi extension (`scripts/agent_hooks.ts`) adds a footer status, `worktree`, with the
-  work name, set and cleared by the same next-call answer. A resumed Pi session shows it after its
-  worktree next changes.
+  **Pi**'s footer is ours (`scripts/statusline.ts`): line 1 shows the session's name after the
+  folder, the model's name, its route through a gateway (`agy-cli`), the thinking level in place
+  of an effort, `→ model` for the model a virtual one sent the last request to, and Pi's version;
+  other extensions' statuses get a fourth line. A narrow pane drops, in order, the version, the
+  session name and the route, then shortens the folder from the left (`…/ai/ai_dotfiles`), down to
+  `…` when it only repeats the work name; line 3 drops the window that resets furthest away
+  first, the cost last; `…` cuts a line only when nothing else fits. The hooks extension (`scripts/agent_hooks.ts`)
+  sets a footer status, `worktree`, with the work name, set and cleared by the same next-call
+  answer; the footer shows it in place of the branch, as Antigravity's line does. A resumed Pi
+  session shows it after its worktree next changes.
 - The script never fails: bad input prints what it can and exits 0. `ai-dotfiles check` runs
   it once. An uninstall removes the two `statusLine` keys, which would otherwise run a command
   that is gone.

@@ -1,9 +1,10 @@
-from datetime import timezone
+from datetime import timedelta, timezone
 import io
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -55,6 +56,110 @@ ANTIGRAVITY = {
 def plain(text):
     """The text without its colors."""
     return re.sub(r'\x1b\[[0-9;]*m', '', text)
+
+
+CASES = json.loads((Path(__file__).parent / 'statusline_cases.json').read_text())['cases']
+
+
+def marker(role, text):
+    return f'<{role}>{text}</>'
+
+
+class GoldenCasesTest(unittest.TestCase):
+    """The shared cases every renderer of the status line passes (Pi's runs them under node)."""
+
+    def test_each_shared_case(self):
+        for case in CASES:
+            if case.get('only') or 'width' in case:  # one CLI's, or a pane width this renderer never gets
+                continue
+            with self.subTest(case['name']):
+                zone = timezone(timedelta(minutes=case['tz_minutes']))
+                render = lambda paint: statusline.render_facts(case['facts'], case['now'], zone, paint)  # noqa: E731
+                self.assertEqual([plain(line) for line in render(statusline.paint)], case['lines'])
+                if 'marked' in case:
+                    self.assertEqual(render(marker), case['marked'])
+
+    def test_the_cases_cover_both_calm_and_alarmed_lines(self):
+        self.assertGreaterEqual(len([case for case in CASES if 'marked' in case]), 5)
+
+
+PI_DRIVER = """
+import { renderLines, displayWidth } from %s;
+import { readFileSync } from "node:fs";
+const cases = JSON.parse(readFileSync(%s, "utf8")).cases;
+const marker = (role, text) => `<${role}>${text}</>`;
+const none = (_role, text) => text;
+console.log(JSON.stringify(cases.map((c) => {
+  const options = { now: c.now, tzMinutes: c.tz_minutes, width: c.width };
+  const lines = renderLines(c.facts, { ...options, paint: none });
+  return { lines, widths: lines.map(displayWidth), marked: renderLines(c.facts, { ...options, paint: marker }) };
+})));
+"""
+
+
+@unittest.skipUnless(shutil.which('node'), "Node runs Pi's renderer here")
+class PiGoldenCasesTest(unittest.TestCase):
+    """scripts/statusline.ts, the renderer of Pi's footer, passes the same cases (and Pi's own)."""
+
+    def test_each_case_for_pi(self):
+        with tempfile.TemporaryDirectory() as temp:
+            driver = Path(temp) / 'driver.mjs'
+            driver.write_text(PI_DRIVER % (json.dumps(str(ROOT / 'scripts/statusline.ts')),
+                                           json.dumps(str(Path(__file__).parent / 'statusline_cases.json'))))
+            done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)],
+                                  capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for case, got in zip(CASES, json.loads(done.stdout)):
+            if case.get('only', 'pi') != 'pi':
+                continue
+            with self.subTest(case['name']):
+                self.assertEqual(got['lines'], case['lines'])
+                if 'width' in case:
+                    self.assertLessEqual(max(got['widths']), case['width'])
+                if 'marked' in case:
+                    self.assertEqual(got['marked'], case['marked'])
+
+
+FOOTER_DRIVER = """
+import extension from %s;
+const on = {};
+await extension({ on: (name, handler) => { on[name] = handler; }, getThinkingLevel: () => "medium" });
+let factory;
+const ctx = {
+  model: { id: "agy-cli/claude-opus-5-5", name: "Claude Opus 5.5 · Antigravity", reasoning: true, api: "openai-completions" },
+  getContextUsage: () => ({ percent: 27.5 }),
+  sessionManager: { getCwd: () => %s, getSessionName: () => "fix-footer", getSessionId: () => "p1", getLeafId: () => "l1",
+                    getEntries: () => [{ type: "message", message: { role: "assistant", model: "x", usage: { cost: { total: 0.5 } } } }] },
+  ui: { setFooter: (f) => { factory = f; } },
+};
+on.session_start({ reason: "startup" }, ctx);
+const footer = { getGitBranch: () => null, onBranchChange: () => () => {},
+                 getExtensionStatuses: () => new Map([["worktree", "feat/x"], ["plan", "⏸ plan"], ["a-first", "one\\ntwo"]]) };
+const component = factory({ requestRender() {} }, { fg: (_token, text) => text }, footer);
+console.log(JSON.stringify(component.render(300)));
+process.exit(0);
+"""
+
+
+@unittest.skipUnless(shutil.which('node'), "Node runs Pi's footer here")
+class PiFooterExtensionTest(unittest.TestCase):
+    """scripts/statusline.ts as Pi loads it, with Pi's context faked: what it gathers reaches the lines."""
+
+    def test_the_footer_gathers_pi_s_facts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'work'
+            folder.mkdir()
+            driver = Path(temp) / 'driver.mjs'
+            driver.write_text(FOOTER_DRIVER % (json.dumps(str(ROOT / 'scripts/statusline.ts')), json.dumps(str(folder))))
+            done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)], capture_output=True,
+                                  text=True, timeout=60, env={**os.environ, 'HOME': temp})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), [
+            '📁 ~/work • fix-footer  🌿 feat/x  🤖 Claude Opus 5.5 · agy-cli · medium',  # the worktree status as the work name
+            '🧠 Context: 72% [=======---]',
+            '💰 $0.50',
+            'one two ⏸ plan',  # sorted by key, on one line; the worktree status is not repeated
+        ])
 
 
 class RenderTest(unittest.TestCase):
@@ -201,10 +306,12 @@ class WorkNameTest(unittest.TestCase):
         (self.linked / 'src').mkdir()
         self.assertIn('🌿 fix/x  🤖', self.first(data, ('abc1234', 'fix-x')))
 
-    def test_a_worktree_without_a_work_name_keeps_the_branch_and_folder(self):
+    def test_a_worktree_without_a_work_name_keeps_the_branch_and_names_the_folder_once(self):
         (self.main / '.claude/worktrees/fix-x.json').write_text(json.dumps({'branch': 'agent/fix-x'}))
         data = {**CLAUDE, 'cwd': str(self.linked), 'workspace': {'current_dir': str(self.linked)}}
-        self.assertIn('🌿 agent/fix-x ⎇ fix-x', self.first(data, ('agent/fix-x', 'fix-x')))
+        self.assertIn('/fix-x  🌿 agent/fix-x  🤖', self.first(data, ('agent/fix-x', 'fix-x')))  # the folder names it
+        inside = {**data, 'cwd': str(self.linked / 'src'), 'workspace': {'current_dir': str(self.linked / 'src')}}
+        self.assertIn('🌿 agent/fix-x ⎇ fix-x', self.first(inside, ('agent/fix-x', 'fix-x')))
 
     def test_the_branch_shows_when_the_session_has_no_worktree(self):
         self.assertIn('🌿 main  🤖', self.first(self.agy()))
@@ -465,6 +572,59 @@ class GatewayServedTest(unittest.TestCase):
         padding = b'x' * statusline.GATEWAY_LOG_TAIL + b'\n'
         self.assertIsNone(self.served([], head=old + padding))             # beyond the tail: not found
         self.assertEqual(self.served([served_line('abc', 'gemini-3.8-flash', 'agy-cli')], head=old + padding), 'agy-cli')
+
+
+class LimitsCommandTest(unittest.TestCase):
+    """`ai-dotfiles statusline limits --json`: the windows to show, for a renderer that asks no gateway itself (Pi's)."""
+
+    def limits(self, *args, entries=QUOTAS['data']):
+        asked = []
+        def fake(env=None, opener=None):
+            asked.append(env)
+            return entries
+        out = io.StringIO()
+        with patch.object(statusline, 'gateway_reply', fake), patch.object(statusline.time, 'time', return_value=NOW):
+            status = statusline.main(io.StringIO(''), out, ['limits', '--json', *args])
+        return status, json.loads(out.getvalue()), asked
+
+    def test_a_named_route_gets_its_account_s_windows(self):
+        status, found, asked = self.limits('--model', 'claude/claude-opus-5-5', '--gateway', 'http://127.0.0.1:3425/v1')
+        self.assertEqual(status, 0)
+        self.assertEqual(asked, [{statusline.GATEWAY_ENV: 'http://127.0.0.1:3425/v1'}])
+        self.assertEqual(found, {'answered': True, 'windows': [{'label': '', 'used': 63, 'resets': 1794204000.0},
+                                             {'label': '', 'used': 51, 'resets': 1794441600.0},
+                                             {'label': '7 days · Fable', 'used': 45, 'resets': 1794441600.0}]})
+        status, found, _ = self.limits('--model', 'codex/gpt-6-luna', '--gateway', 'http://127.0.0.1:3425/v1')
+        self.assertEqual([window['label'] for window in found['windows']], ['30 days'])
+
+    def test_a_route_the_gateway_does_not_list_gets_none(self):
+        self.assertEqual(self.limits('--model', 'agy-cli/claude-opus-5-5', '--gateway', 'http://127.0.0.1:3425/v1')[1],
+                         {'answered': True, 'windows': []})
+
+    def test_a_group_takes_the_account_that_served_it_in_the_session(self):
+        with patch.object(statusline, 'gateway_served', lambda session, model: 'codex' if session == 's1' else None):
+            found = self.limits('--model', 'auto/gpt-6-luna', '--gateway', 'http://127.0.0.1:3425/v1', '--session', 's1')[1]
+        self.assertEqual([window['label'] for window in found['windows']], ['30 days'])
+
+    def test_no_gateway_or_one_that_fails_gives_none_and_exit_0(self):
+        self.assertEqual(self.limits('--model', 'claude/x')[2], [{statusline.GATEWAY_ENV: ''}])
+        out = io.StringIO()
+        statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x'])  # the real lookup: no URL, no ask
+        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
+        refused = io.StringIO()
+        with patch.object(statusline.urllib.request, 'build_opener', return_value=Opener(OSError('refused'))):
+            statusline.main(io.StringIO(''), refused, ['limits', '--json', '--model', 'claude/x', '--gateway', 'http://127.0.0.1:1'])
+        self.assertEqual(json.loads(refused.getvalue()), {'answered': False, 'windows': []})
+        out = io.StringIO()
+        with patch.object(statusline, 'gateway_reply', side_effect=RuntimeError('boom')):
+            self.assertEqual(statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x']), 0)
+        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
+
+    def test_a_gateway_on_another_machine_is_never_asked(self):
+        out = io.StringIO()
+        with patch.object(statusline.urllib.request, 'build_opener', side_effect=AssertionError('asked')):
+            statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x', '--gateway', 'https://gw.example.com/v1'])
+        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
 
 
 class MainTest(unittest.TestCase):

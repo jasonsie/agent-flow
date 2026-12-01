@@ -3,14 +3,15 @@
 
 Both CLIs run `ai-dotfiles statusline` (the `statusLine` key config/cli-settings.json enforces)
 whenever the session changes and show what it prints. Codex renders the same items itself from
-its `tui.status_line` list, and Pi's own footer already shows them. Up to three lines:
+its `tui.status_line` list. Pi draws the same lines natively (scripts/statusline.ts), from the same
+facts; both renderers pass the golden cases in scripts/tests/statusline_cases.json. Up to three lines:
 
   📁 ~/repo  🌿 main ⎇ agent-2  🤖 Fable 5.1 · max · ⚡fast  📟 v2.1.318
   🧠 Context: 93% [=========-]
   ⏳ 23% → 14:00  41% → Thu 08:00  💰 $0.12
 
 Line 1: the folder; the git branch (the short commit when detached) and, inside a linked
-worktree, its name; the model with its effort when the CLI sends one, "thinking off" and
+worktree, its name, unless the folder already ends in it; the model with its effort when the CLI sends one, "thinking off" and
 "⚡fast" only when so; the CLI's version. Line 2: the context window left, from the CLI's own
 percentage, "?" before the first reply. Line 3: the rate-limit windows and the cost, each when
 the CLI sends it; no line when it sends neither. A window shows how much of it is used and the
@@ -34,6 +35,11 @@ answered last. Its "5 hours" and "7 days" show with no label, as Claude's own do
 keep its names. A gateway elsewhere is never asked. The script never fails: on bad input, or a
 gateway that does not answer, it prints what it can and exits 0, so a broken payload cannot
 blank the line. Runs on any python3 (3.9+).
+
+`statusline limits --json --model <id> --gateway <url> [--session <id>]` prints only the windows, as
+{"answered": bool, "windows": [{label, used, resets}]}, for Pi's footer, which renders natively and
+asks no gateway itself: its model's base URL stands in for ANTHROPIC_BASE_URL, the account is chosen
+the same way, and `answered` is false when no gateway answered, so Pi keeps the windows it shows.
 """
 from datetime import datetime
 import json
@@ -164,7 +170,8 @@ def work_name(data, folder):
         return ''
 
 
-def model_segment(data):
+def model_facts(data):
+    """(name, details): the model's name and what follows it (effort, thinking off, fast mode)."""
     name = get(data, 'model', 'display_name') or get(data, 'model', 'id') or '?'
     effort = get(data, 'effort', 'level') or get(data, 'model', 'effort')
     if effort and name.lower().endswith(f'({effort.lower()})'):
@@ -174,7 +181,7 @@ def model_segment(data):
         details.append('thinking off')
     if get(data, 'fast_mode') is True:
         details.append('⚡fast')
-    return paint('model', name) + paint('detail', ''.join(f' · {d}' for d in details))
+    return name, details
 
 
 def remaining(data):
@@ -188,12 +195,16 @@ def remaining(data):
     return None if percent is None else int(max(0, min(100, percent)))
 
 
-def context_line(data):
-    left = remaining(data)
+def context_text(left, paint=paint):
+    """Line 2 for `left`, the percent of the context window left (None when not known yet)."""
     filled = 0 if left is None else left // 10
     color = 'ctx' if left is None or left > 40 else 'ctx_warn' if left > 20 else 'ctx_crit'
     label = '?' if left is None else f'{left}%'
     return '🧠 ' + paint(color, f'Context: {label} [{"=" * filled}{"-" * (10 - filled)}]')
+
+
+def context_line(data):
+    return context_text(remaining(data))
 
 
 def epoch(value):
@@ -219,20 +230,25 @@ def clock(at, now, tz=None):
 def gateway_entries(env=None, opener=None):
     """The accounts a gateway on this machine reports (its quotas route), or [] when there is none, it
     is on another machine, or it does not answer in time. No key is sent, nor the URL's user part."""
+    return gateway_reply(env, opener) or []
+
+
+def gateway_reply(env=None, opener=None):
+    """gateway_entries, but None when no gateway answered (none, elsewhere, refused, not JSON)."""
     env = os.environ if env is None else env
     try:
         url = urlsplit(env.get(GATEWAY_ENV) or '')
         if url.scheme not in ('http', 'https') or url.hostname not in GATEWAY_HOSTS:
-            return []
+            return None
         host = f'[{url.hostname}]' if ':' in url.hostname else url.hostname
         port = f':{url.port}' if url.port else ''
         opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never via a proxy
         with opener.open(f'{url.scheme}://{host}{port}{GATEWAY_QUOTAS}', timeout=GATEWAY_TIMEOUT) as reply:
             found = json.loads(reply.read(1_000_000))
     except Exception:  # refused, timed out, not JSON: no figures, never a broken line
-        return []
+        return None
     entries = found.get('data') if isinstance(found, dict) else None
-    return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
+    return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else None
 
 
 def gateway_served(session, model, path=None):
@@ -315,27 +331,47 @@ def limits(data, now=None, ask=gateway_entries, served=gateway_served):
     return [(label, used, reset) for label, used, reset in found if reset is None or reset > now]
 
 
-def usage_line(data, now=None, tz=None, ask=gateway_entries, served=gateway_served):
-    now = time.time() if now is None else now
-    parts = []
-    windows = [paint('limits', f'{label} {round(used)}%'.lstrip()) + (paint('detail', f' → {clock(reset, now, tz)}') if reset else '')
-               for label, used, reset in limits(data, now, ask, served)]
-    if windows:
-        parts.append('⏳ ' + '  '.join(windows))
+def cost_of(data):
     cost = get(data, 'cost', 'total_cost_usd')
-    cost = get(data, 'cost', 'total_usd') if cost is None else cost
-    if isinstance(cost, (int, float)) and cost > 0:
+    return get(data, 'cost', 'total_usd') if cost is None else cost
+
+
+def usage_text(windows, cost, now=None, tz=None, paint=paint):
+    """Line 3 for `windows` ({label, used, resets}) and `cost`, '' when neither shows; a window whose
+    reset has passed is left out."""
+    now = time.time() if now is None else now
+    shown = []
+    for window in windows:
+        label, used, reset = window['label'], window['used'], window['resets']
+        if reset is None or reset > now:
+            clock_text = paint('detail', f' → {clock(reset, now, tz)}') if reset else ''
+            shown.append(paint('limits', f'{label} {round(used)}%'.lstrip()) + clock_text)
+    parts = ['⏳ ' + '  '.join(shown)] if shown else []
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost > 0:
         parts.append('💰 ' + paint('cost', f'${cost:.2f}'))
     return '  '.join(parts)
 
 
-def first_line(data, folder, facts):
-    parts = ['📁 ' + paint('dir', tilde(folder))]
-    branch, worktree = facts
+def windows_of(data, now=None, ask=gateway_entries, served=gateway_served):
+    return [{'label': label, 'used': used, 'resets': reset} for label, used, reset in limits(data, now, ask, served)]
+
+
+def usage_line(data, now=None, tz=None, ask=gateway_entries, served=gateway_served):
+    return usage_text(windows_of(data, now, ask, served), cost_of(data), now, tz)
+
+
+def place_line(facts, paint=paint):
+    """Line 1: folder, branch and worktree, model and its details, version."""
+    parts = ['📁 ' + paint('dir', facts['folder'])]
+    branch, worktree = facts.get('branch'), facts.get('worktree')
+    if worktree and worktree.replace('/', '-') == facts['folder'].rstrip('/').rsplit('/', 1)[-1]:
+        worktree = ''  # the folder already ends in it
     if branch:
         parts.append('🌿 ' + paint('git', branch + (f' ⎇ {worktree}' if worktree else '')))
-    parts.append('🤖 ' + model_segment(data))
-    version = get(data, 'version')
+    route = [facts['route']] if facts.get('route') else []  # a gateway model's provider, before its details
+    details = ''.join(f' · {detail}' for detail in route + (facts.get('details') or []))
+    parts.append('🤖 ' + paint('model', facts.get('model') or '?') + (paint('detail', details) if details else ''))
+    version = facts.get('version')
     if version:
         parts.append('📟 ' + paint('version', f'v{version}'))
     return '  '.join(parts)
@@ -345,19 +381,60 @@ def folder_of(data):
     return get(data, 'workspace', 'current_dir') or get(data, 'cwd') or os.getcwd()
 
 
-def render(data, facts=None, now=None, tz=None, ask=gateway_entries, served=gateway_served):
-    """The lines for one payload; `facts` is (branch, worktree), looked up in git when not given;
-    a session's worktree shows by its work name instead (the guard's record of it); `now` and `tz` fix the clock and zone the reset times are shown in (the system's when not given);
-    `ask` gives a gateway's accounts (this machine's, when not given), `served` the provider that served a group in the session."""
+def facts_of(data, git_info=None, now=None, ask=gateway_entries, served=gateway_served):
+    """The facts one CLI payload shows, as render_facts takes them; `git_info` is (branch, worktree),
+    looked up in git when not given; a session's worktree shows by its work name instead (the guard's
+    record of it)."""
     folder = folder_of(data)
-    facts = git_facts(folder) if facts is None else facts
+    branch, worktree = git_facts(folder) if git_info is None else git_info
     work = work_name(data, folder)
-    lines = [first_line(data, folder, (work, '') if work else facts), context_line(data)]
-    usage = usage_line(data, now, tz, ask, served)
+    if work:
+        branch, worktree = work, ''
+    name, details = model_facts(data)
+    return {'folder': tilde(folder), 'branch': branch, 'worktree': worktree, 'model': name, 'details': details,
+            'version': get(data, 'version'), 'context_left': remaining(data),
+            'windows': windows_of(data, now, ask, served), 'cost': cost_of(data)}
+
+
+def render_facts(facts, now=None, tz=None, paint=paint):
+    """The lines for one set of facts (scripts/tests/statusline_cases.json holds their shape and the
+    cases every renderer passes); `now` and `tz` fix the clock and the zone reset times show in."""
+    lines = [place_line(facts, paint), context_text(facts.get('context_left'), paint)]
+    usage = usage_text(facts.get('windows') or [], facts.get('cost'), now, tz, paint)
     return lines + [usage] if usage else lines
 
 
-def main(stdin=sys.stdin, stdout=sys.stdout):
+def render(data, facts=None, now=None, tz=None, ask=gateway_entries, served=gateway_served):
+    """The lines for one payload; `facts` is (branch, worktree), looked up in git when not given;
+    `now` and `tz` fix the clock and zone the reset times are shown in (the system's when not given);
+    `ask` gives a gateway's accounts (this machine's, when not given), `served` the provider that served a group in the session."""
+    return render_facts(facts_of(data, facts, now, ask, served), now, tz)
+
+
+def limits_of(model, gateway='', session=None, now=None):
+    """{'answered', 'windows': [{label, used, resets}]}: the windows a gateway on this machine
+    (`gateway`, its base URL) holds for `model`, the account chosen as for a payload. `answered` is
+    false when no gateway answered (none, elsewhere, failed), so a caller can keep what it showed."""
+    try:
+        entries = gateway_reply({GATEWAY_ENV: gateway})
+        data = {'model': {'id': model}, 'session_id': session}
+        windows = windows_of(data, now, lambda: entries or [], lambda session, model: gateway_served(session, model))
+        return {'answered': entries is not None, 'windows': windows}
+    except Exception:  # never fails: no windows rather than an error
+        return {'answered': False, 'windows': []}
+
+
+def limits_main(argv, stdout):
+    """`statusline limits --json --model <id> [--gateway <url>] [--session <id>]`, for Pi's footer."""
+    options = dict(zip(argv[::2], argv[1::2])) if len(argv) % 2 == 0 else {}
+    found = limits_of(options.get('--model', ''), options.get('--gateway', ''), options.get('--session'))
+    print(json.dumps(found), file=stdout)
+    return 0
+
+
+def main(stdin=sys.stdin, stdout=sys.stdout, argv=()):
+    if list(argv[:1]) == ['limits']:
+        return limits_main([arg for arg in argv[1:] if arg != '--json'], stdout)
     try:
         try:
             data = json.loads(stdin.read() or '{}')
@@ -372,4 +449,4 @@ def main(stdin=sys.stdin, stdout=sys.stdout):
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))
