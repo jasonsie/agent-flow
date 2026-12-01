@@ -35,6 +35,11 @@ answered last. Its "5 hours" and "7 days" show with no label, as Claude's own do
 keep its names. A gateway elsewhere is never asked. The script never fails: on bad input, or a
 gateway that does not answer, it prints what it can and exits 0, so a broken payload cannot
 blank the line. Runs on any python3 (3.9+).
+
+`statusline limits --json --model <id> --gateway <url> [--session <id>]` prints only the windows, as
+{"answered": bool, "windows": [{label, used, resets}]}, for Pi's footer, which renders natively and
+asks no gateway itself: its model's base URL stands in for ANTHROPIC_BASE_URL, the account is chosen
+the same way, and `answered` is false when no gateway answered, so Pi keeps the windows it shows.
 """
 from datetime import datetime
 import json
@@ -225,20 +230,25 @@ def clock(at, now, tz=None):
 def gateway_entries(env=None, opener=None):
     """The accounts a gateway on this machine reports (its quotas route), or [] when there is none, it
     is on another machine, or it does not answer in time. No key is sent, nor the URL's user part."""
+    return gateway_reply(env, opener) or []
+
+
+def gateway_reply(env=None, opener=None):
+    """gateway_entries, but None when no gateway answered (none, elsewhere, refused, not JSON)."""
     env = os.environ if env is None else env
     try:
         url = urlsplit(env.get(GATEWAY_ENV) or '')
         if url.scheme not in ('http', 'https') or url.hostname not in GATEWAY_HOSTS:
-            return []
+            return None
         host = f'[{url.hostname}]' if ':' in url.hostname else url.hostname
         port = f':{url.port}' if url.port else ''
         opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never via a proxy
         with opener.open(f'{url.scheme}://{host}{port}{GATEWAY_QUOTAS}', timeout=GATEWAY_TIMEOUT) as reply:
             found = json.loads(reply.read(1_000_000))
     except Exception:  # refused, timed out, not JSON: no figures, never a broken line
-        return []
+        return None
     entries = found.get('data') if isinstance(found, dict) else None
-    return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
+    return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else None
 
 
 def gateway_served(session, model, path=None):
@@ -399,7 +409,30 @@ def render(data, facts=None, now=None, tz=None, ask=gateway_entries, served=gate
     return render_facts(facts_of(data, facts, now, ask, served), now, tz)
 
 
-def main(stdin=sys.stdin, stdout=sys.stdout):
+def limits_of(model, gateway='', session=None, now=None):
+    """{'answered', 'windows': [{label, used, resets}]}: the windows a gateway on this machine
+    (`gateway`, its base URL) holds for `model`, the account chosen as for a payload. `answered` is
+    false when no gateway answered (none, elsewhere, failed), so a caller can keep what it showed."""
+    try:
+        entries = gateway_reply({GATEWAY_ENV: gateway})
+        data = {'model': {'id': model}, 'session_id': session}
+        windows = windows_of(data, now, lambda: entries or [], lambda session, model: gateway_served(session, model))
+        return {'answered': entries is not None, 'windows': windows}
+    except Exception:  # never fails: no windows rather than an error
+        return {'answered': False, 'windows': []}
+
+
+def limits_main(argv, stdout):
+    """`statusline limits --json --model <id> [--gateway <url>] [--session <id>]`, for Pi's footer."""
+    options = dict(zip(argv[::2], argv[1::2])) if len(argv) % 2 == 0 else {}
+    found = limits_of(options.get('--model', ''), options.get('--gateway', ''), options.get('--session'))
+    print(json.dumps(found), file=stdout)
+    return 0
+
+
+def main(stdin=sys.stdin, stdout=sys.stdout, argv=()):
+    if list(argv[:1]) == ['limits']:
+        return limits_main([arg for arg in argv[1:] if arg != '--json'], stdout)
     try:
         try:
             data = json.loads(stdin.read() or '{}')
@@ -414,4 +447,4 @@ def main(stdin=sys.stdin, stdout=sys.stdout):
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(argv=sys.argv[1:]))
