@@ -44,7 +44,7 @@ class Adapter:
     mcp_key = 'mcpServers'                 # the key of those files that holds the MCP servers
     mcp_lists = True                       # `<cli> mcp list` names its servers (else its file is read)
     instructions_override = None           # a file next to its instructions that it reads first and would shadow ours
-    extension: Extension | None = None     # the extension file it loads from a folder, where it has no hook file
+    extensions: tuple[Extension, ...] = ()  # the extension files it loads from a folder, where it has no hook file
     hook_shape = 'events'                  # its hook file: 'events' (event -> matcher groups) or 'named' (named entries)
     hook_entry_prefix = ''                 # 'named': an entry's name is this and the kind
     retired_hook_entries: tuple[str, ...] = ()  # 'named': entries of ours from before the door, taken out when found
