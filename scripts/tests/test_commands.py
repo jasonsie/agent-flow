@@ -99,6 +99,10 @@ class HelpTest(Fixture):
         self.assertRegex(out, r'ai-dotfiles tool push +pushes')
         self.assertRegex(out, r'ai-dotfiles tool reviewer +the reviewer')
 
+    def test_help_names_the_statusline_limits_subcommand(self):
+        _, out, _, _ = self.run_repo('--help')
+        self.assertRegex(out, r'ai-dotfiles statusline .*limits --json')
+
     def test_this_repos_help_lists_every_command_its_declarations_make(self):
         _, out, _, _ = self.run_repo('--help')
         declared = [name for feature in features.find() for name in feature.commands]
