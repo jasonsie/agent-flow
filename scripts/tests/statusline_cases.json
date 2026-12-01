@@ -70,6 +70,19 @@
       ]
     },
     {
+      "name": "a gateway model shows its route before the thinking level",
+      "now": 1794195900, "tz_minutes": 0,
+      "facts": {
+        "folder": "~/Developer/repo", "branch": "main", "worktree": "",
+        "model": "Claude Opus 5.5", "route": "agy-cli", "details": ["medium"], "version": "1.7.0", "context_left": null
+      },
+      "lines": ["📁 ~/Developer/repo  🌿 main  🤖 Claude Opus 5.5 · agy-cli · medium  📟 v1.7.0", "🧠 Context: ? [----------]"],
+      "marked": [
+        "📁 <dir>~/Developer/repo</>  🌿 <git>main</>  🤖 <model>Claude Opus 5.5</><detail> · agy-cli · medium</>  📟 <version>v1.7.0</>",
+        "🧠 <ctx>Context: ? [----------]</>"
+      ]
+    },
+    {
       "name": "a detached HEAD, no details, no version, context not known yet",
       "now": 1794195900, "tz_minutes": 0,
       "facts": {"folder": "~", "branch": "abc1234", "worktree": "", "model": "Opus", "details": [], "context_left": null},

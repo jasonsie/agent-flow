@@ -1,0 +1,195 @@
+// Pi's footer, replaced by the status line Claude Code and Antigravity show (scripts/statusline.py):
+//
+//   📁 ~/repo  🌿 main  🤖 Claude Opus 5.5 · agy-cli · medium  📟 v1.7.0
+//   🧠 Context: 72% [=======---]
+//   ⏳ 13% → 14:20  35% → Thu 08:00  💰 $0.14
+//
+// Pi draws it natively, in its theme's colours, on every frame. `renderLines` turns a set of facts into
+// the lines and holds no Pi import, so node runs it alone: it passes the golden cases in
+// scripts/tests/statusline_cases.json, as statusline.py does, which keeps the two renderers in step.
+// The extension gathers the facts: what is slow (git, the worktree record) once per session and per
+// branch change, the rest from Pi's context per frame. Linked into ~/.pi/agent/extensions/ by
+// lib/install/skills.py, beside the hooks extension (scripts/agent_hooks.ts); the two never import
+// each other.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { basename, join, relative, resolve, sep } from "node:path";
+
+export type Window = { label: string; used: number; resets: number | null };
+export type Facts = {
+  folder: string;
+  branch?: string;
+  worktree?: string;
+  model?: string;
+  route?: string;
+  details?: string[];
+  version?: string;
+  context_left?: number | null;
+  windows?: Window[];
+  cost?: number | null;
+};
+export type Paint = (role: string, text: string) => string;
+export type Options = { now: number; tzMinutes: number; width?: number; paint: Paint };
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// statusline.py's colour roles, in the theme's tokens (spec #164, decision 6).
+const THEME_TOKENS: Record<string, string> = {
+  dir: "mdLink", git: "success", model: "accent", detail: "muted", version: "dim",
+  ctx: "success", ctx_warn: "warning", ctx_crit: "error", limits: "warning", cost: "warning",
+};
+
+// Python's round(): a half goes to the even neighbour, so both renderers show the same figure.
+function roundHalfEven(value: number): number {
+  const floor = Math.floor(value);
+  const diff = value - floor;
+  if (diff !== 0.5) return Math.round(value);
+  return floor % 2 === 0 ? floor : floor + 1;
+}
+
+// '14:00' today, 'Thu 08:00' on another day, in the zone `tzMinutes` east of UTC.
+function clock(at: number, now: number, tzMinutes: number): string {
+  const when = new Date((at + tzMinutes * 60) * 1000);
+  const today = new Date((now + tzMinutes * 60) * 1000);
+  const hm = `${String(when.getUTCHours()).padStart(2, "0")}:${String(when.getUTCMinutes()).padStart(2, "0")}`;
+  const sameDay = when.toISOString().slice(0, 10) === today.toISOString().slice(0, 10);
+  return sameDay ? hm : `${WEEKDAYS[when.getUTCDay()]} ${hm}`;
+}
+
+function placeLine(facts: Facts, paint: Paint): string {
+  const parts = ["📁 " + paint("dir", facts.folder)];
+  if (facts.branch) parts.push("🌿 " + paint("git", facts.branch + (facts.worktree ? ` ⎇ ${facts.worktree}` : "")));
+  const details = [...(facts.route ? [facts.route] : []), ...(facts.details ?? [])].map((d) => ` · ${d}`).join("");
+  parts.push("🤖 " + paint("model", facts.model || "?") + (details ? paint("detail", details) : ""));
+  if (facts.version) parts.push("📟 " + paint("version", `v${facts.version}`));
+  return parts.join("  ");
+}
+
+function contextLine(left: number | null | undefined, paint: Paint): string {
+  const known = typeof left === "number";
+  const filled = known ? Math.floor(left / 10) : 0;
+  const role = !known || left > 40 ? "ctx" : left > 20 ? "ctx_warn" : "ctx_crit";
+  const bar = "=".repeat(filled) + "-".repeat(10 - filled);
+  return "🧠 " + paint(role, `Context: ${known ? `${left}%` : "?"} [${bar}]`);
+}
+
+function usageLine(facts: Facts, now: number, tzMinutes: number, paint: Paint): string {
+  const shown = (facts.windows ?? [])
+    .filter((w) => w.resets == null || w.resets > now)
+    .map((w) => paint("limits", `${w.label} ${roundHalfEven(w.used)}%`.trimStart())
+      + (w.resets ? paint("detail", ` → ${clock(w.resets, now, tzMinutes)}`) : ""));
+  const parts = shown.length ? ["⏳ " + shown.join("  ")] : [];
+  if (typeof facts.cost === "number" && facts.cost > 0) parts.push("💰 " + paint("cost", `$${facts.cost.toFixed(2)}`));
+  return parts.join("  ");
+}
+
+export function renderLines(facts: Facts, options: Options): string[] {
+  const { now, tzMinutes, paint } = options;
+  const lines = [placeLine(facts, paint), contextLine(facts.context_left, paint)];
+  const usage = usageLine(facts, now, tzMinutes, paint);
+  return usage ? [...lines, usage] : lines;
+}
+
+// --- The extension: gathering the facts in Pi ---
+
+function tilde(folder: string, home = process.env.HOME ?? ""): string {
+  if (!home) return folder;
+  const inside = relative(resolve(home), resolve(folder));
+  if (inside === "") return "~";
+  return inside.startsWith("..") || inside.startsWith(sep) ? folder : `~${sep}${inside}`;
+}
+
+function git(cwd: string, args: string[]): string[] {
+  try {
+    return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"],
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } }).trim().split("\n");
+  } catch {
+    return [];
+  }
+}
+
+// The work name in the record next to a worktree under <repo>/.claude/worktrees/<folder>, as statusline.py reads it.
+function folderWork(folder: string): string {
+  const parts = resolve(folder).split(sep);
+  for (let i = 0; i < parts.length - 2; i++) {
+    if (parts[i] === ".claude" && parts[i + 1] === "worktrees") {
+      try {
+        const work = JSON.parse(readFileSync(join(parts.slice(0, i + 2).join(sep), `${parts[i + 2]}.json`), "utf8"))?.work;
+        return typeof work === "string" ? work : "";
+      } catch {
+        return "";
+      }
+    }
+  }
+  return "";
+}
+
+// (branch, worktree) as statusline.py shows them: a worktree's work name in place of its branch, else
+// the branch (the short commit when detached) and a linked worktree's folder name.
+function placeFacts(cwd: string, branch: string | null): { branch: string; worktree: string } {
+  const work = folderWork(cwd);
+  if (work) return { branch: work, worktree: "" };
+  if (!branch) return { branch: "", worktree: "" };
+  const [gitDir, commonDir, top] = git(cwd, ["rev-parse", "--git-dir", "--git-common-dir", "--show-toplevel"]);
+  const linked = Boolean(gitDir && commonDir && resolve(cwd, gitDir) !== resolve(cwd, commonDir));
+  const shown = branch === "detached" ? git(cwd, ["rev-parse", "--short", "HEAD"])[0] ?? "" : branch;
+  return { branch: shown, worktree: linked && top ? basename(top) : "" };
+}
+
+function modelFacts(model: any, thinking: string): Pick<Facts, "model" | "route" | "details"> {
+  const id = String(model?.id ?? "");
+  const name = String(model?.name || id || "?").split(" · ")[0];
+  const route = id.includes("/") ? id.split("/")[0] : "";
+  const details = model?.reasoning ? [thinking && thinking !== "off" ? thinking : "thinking off"] : [];
+  return { model: name, route, details };
+}
+
+// Cost and whether the model has replied yet, from the session's assistant messages.
+function sessionFacts(entries: any[]): { cost: number; replied: boolean } {
+  let cost = 0;
+  let replied = false;
+  for (const entry of entries) {
+    if (entry?.type === "message" && entry.message?.role === "assistant") {
+      replied = true;
+      cost += entry.message.usage?.cost?.total ?? 0;
+    }
+  }
+  return { cost, replied };
+}
+
+export default async function (pi: any) {
+  const { VERSION } = await import("@earendil-works/pi-coding-agent");
+  const { truncateToWidth } = await import("@earendil-works/pi-tui");
+
+  pi.on("session_start", (_event: any, ctx: any) => {
+    ctx.ui?.setFooter?.((tui: any, theme: any, footer: any) => {
+      let place = placeFacts(ctx.sessionManager.getCwd(), footer.getGitBranch());
+      const unsubscribe = footer.onBranchChange(() => {
+        place = placeFacts(ctx.sessionManager.getCwd(), footer.getGitBranch());
+        tui.requestRender();
+      });
+      let session = { leaf: undefined as unknown, cost: 0, replied: false };
+      const paint: Paint = (role, text) => theme.fg(THEME_TOKENS[role] ?? "dim", text);
+      return {
+        dispose: unsubscribe,
+        invalidate() {},
+        render(width: number): string[] {
+          const leaf = ctx.sessionManager.getLeafId?.();
+          if (leaf !== session.leaf) session = { leaf, ...sessionFacts(ctx.sessionManager.getEntries()) };
+          const percent = ctx.getContextUsage?.()?.percent;
+          const facts: Facts = {
+            folder: tilde(ctx.sessionManager.getCwd()),
+            ...place,
+            ...modelFacts(ctx.model, pi.getThinkingLevel?.() ?? ""),
+            version: VERSION,
+            context_left: session.replied && typeof percent === "number" ? Math.max(0, Math.min(100, Math.floor(100 - percent))) : null,
+            windows: [],
+            cost: session.cost,
+          };
+          const now = Date.now() / 1000;
+          const tzMinutes = -new Date().getTimezoneOffset();
+          return renderLines(facts, { now, tzMinutes, width, paint }).map((line) => truncateToWidth(line, width, "…"));
+        },
+      };
+    });
+  });
+}

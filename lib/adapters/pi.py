@@ -11,13 +11,14 @@ class Pi(Adapter):
              'read': frozenset(('read', 'grep', 'find', 'ls'))}
     path_keys = ('path',)
     session_store = '.pi/agent/sessions'  # <store>/<cwd-slug>/<ts>_<id>.jsonl
-    shows_worktree_move = False  # its footer is set by the extension
+    shows_worktree_move = False  # its footer is drawn by an extension (scripts/statusline.ts)
     hook_file = False
     kinds = ('pre', 'stop', 'end', 'prompt', 'start')  # the events its extension (scripts/agent_hooks.ts) sends
     timeouts = {'pre': 60, 'end': 60}
     continuation_unflagged = True
     instructions_override = 'AGENTS.override.md'
-    extensions = (Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts', retired=('ai-dotfiles-daily-log.ts',)),)
+    extensions = (Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts', retired=('ai-dotfiles-daily-log.ts',)),
+                  Extension('ai-dotfiles-statusline.ts', 'scripts/statusline.ts'))
 
     def check_settings(self, data, keys):
         if not keys.keys() & {'defaultProvider', 'defaultModel'}:

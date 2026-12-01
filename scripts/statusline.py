@@ -3,7 +3,8 @@
 
 Both CLIs run `ai-dotfiles statusline` (the `statusLine` key config/cli-settings.json enforces)
 whenever the session changes and show what it prints. Codex renders the same items itself from
-its `tui.status_line` list, and Pi's own footer already shows them. Up to three lines:
+its `tui.status_line` list. Pi draws the same lines natively (scripts/statusline.ts), from the same
+facts; both renderers pass the golden cases in scripts/tests/statusline_cases.json. Up to three lines:
 
   📁 ~/repo  🌿 main ⎇ agent-2  🤖 Fable 5.1 · max · ⚡fast  📟 v2.1.318
   🧠 Context: 93% [=========-]
@@ -355,7 +356,8 @@ def place_line(facts, paint=paint):
     branch, worktree = facts.get('branch'), facts.get('worktree')
     if branch:
         parts.append('🌿 ' + paint('git', branch + (f' ⎇ {worktree}' if worktree else '')))
-    details = ''.join(f' · {detail}' for detail in facts.get('details') or [])
+    route = [facts['route']] if facts.get('route') else []  # a gateway model's provider, before its details
+    details = ''.join(f' · {detail}' for detail in route + (facts.get('details') or []))
     parts.append('🤖 ' + paint('model', facts.get('model') or '?') + (paint('detail', details) if details else ''))
     version = facts.get('version')
     if version:
