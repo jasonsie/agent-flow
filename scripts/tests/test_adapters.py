@@ -201,11 +201,11 @@ class InstallSideTest(unittest.TestCase):
         self.assertEqual({cli: adapters.get(cli).instructions_override for cli in adapters.CLIS},
                          {'claude': None, 'codex': 'AGENTS.override.md', 'agy': None, 'pi': 'AGENTS.override.md'})
 
-    def test_only_pi_loads_an_extension_file_from_a_folder(self):
-        self.assertEqual({cli: adapters.get(cli).extension for cli in adapters.CLIS},
-                         {'claude': None, 'codex': None, 'agy': None,
-                          'pi': Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts',
-                                          ('ai-dotfiles-daily-log.ts',))})
+    def test_only_pi_loads_extension_files_from_a_folder(self):
+        self.assertEqual({cli: adapters.get(cli).extensions for cli in adapters.CLIS},
+                         {'claude': (), 'codex': (), 'agy': (),
+                          'pi': (Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts',
+                                           ('ai-dotfiles-daily-log.ts',)),)})
 
     def test_only_antigravity_keeps_its_hooks_as_named_entries(self):
         self.assertEqual({cli: adapters.get(cli).hook_shape for cli in adapters.CLIS},
