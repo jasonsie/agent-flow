@@ -205,7 +205,8 @@ class InstallSideTest(unittest.TestCase):
         self.assertEqual({cli: adapters.get(cli).extensions for cli in adapters.CLIS},
                          {'claude': (), 'codex': (), 'agy': (),
                           'pi': (Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts',
-                                           ('ai-dotfiles-daily-log.ts',)),)})
+                                           ('ai-dotfiles-daily-log.ts',)),
+                                 Extension('ai-dotfiles-statusline.ts', 'scripts/statusline.ts'))})
 
     def test_only_antigravity_keeps_its_hooks_as_named_entries(self):
         self.assertEqual({cli: adapters.get(cli).hook_shape for cli in adapters.CLIS},

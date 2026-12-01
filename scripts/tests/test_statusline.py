@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -80,6 +81,40 @@ class GoldenCasesTest(unittest.TestCase):
 
     def test_the_cases_cover_both_calm_and_alarmed_lines(self):
         self.assertGreaterEqual(len([case for case in CASES if 'marked' in case]), 5)
+
+
+PI_DRIVER = """
+import { renderLines } from %s;
+import { readFileSync } from "node:fs";
+const cases = JSON.parse(readFileSync(%s, "utf8")).cases;
+const marker = (role, text) => `<${role}>${text}</>`;
+const none = (_role, text) => text;
+console.log(JSON.stringify(cases.map((c) => {
+  const options = { now: c.now, tzMinutes: c.tz_minutes, width: c.width };
+  return { lines: renderLines(c.facts, { ...options, paint: none }), marked: renderLines(c.facts, { ...options, paint: marker }) };
+})));
+"""
+
+
+@unittest.skipUnless(shutil.which('node'), "Node runs Pi's renderer here")
+class PiGoldenCasesTest(unittest.TestCase):
+    """scripts/statusline.ts, the renderer of Pi's footer, passes the same cases (and Pi's own)."""
+
+    def test_each_case_for_pi(self):
+        with tempfile.TemporaryDirectory() as temp:
+            driver = Path(temp) / 'driver.mjs'
+            driver.write_text(PI_DRIVER % (json.dumps(str(ROOT / 'scripts/statusline.ts')),
+                                           json.dumps(str(Path(__file__).parent / 'statusline_cases.json'))))
+            done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)],
+                                  capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for case, got in zip(CASES, json.loads(done.stdout)):
+            if case.get('only', 'pi') != 'pi':
+                continue
+            with self.subTest(case['name']):
+                self.assertEqual(got['lines'], case['lines'])
+                if 'marked' in case:
+                    self.assertEqual(got['marked'], case['marked'])
 
 
 class RenderTest(unittest.TestCase):
