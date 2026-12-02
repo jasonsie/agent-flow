@@ -19,7 +19,8 @@ config/              the sources the installers apply
 skills/              shared skills; skills.lock pins adapted ones; daily-log/ holds the
                      daily-log command and the day pass; worktree-guard/ its hook,
                      declared in its feature.json; git/ a bundle: the git step
-                     skills and approve
+                     skills and approve; web-teardown/ the web-teardown command,
+                     its pinned tool list and a reference per question
 features/            a folder per feature, moved here one at a time: its code, tests, skill
                      and feature.json together; small-commits/ and herdr-title/ are the first two
 lib/                 features.py (each feature's feature.json, found by its folder) and door.py
@@ -54,6 +55,7 @@ config/plugins.json           ─►  plugins.py (each CLI's plugin manager)   �
 skills/<name>/                ─►  skills.py (links)                        ─►  every CLI's skill folder
 scripts/ai-dotfiles           ─►  skills.py (link)                         ─►  ~/.local/bin
 skills/daily-log/scripts/     ─►  skills.py (link); launchd.py (plist)     ─►  ~/.local/bin/daily-log; ~/Library/LaunchAgents (04:00)
+skills/web-teardown/scripts/ ─►  skills.py (link)                         ─►  ~/.local/bin/web-teardown
 skills/*/feature.json         ─►  hooks.py (one door entry per event)      ─►  each CLI's hook file: ai-dotfiles hook
 features/herdr-title/         ─►  herdr_title.py (labels.json, each call)  ─►  the label on the agent's row in Herdr
 scripts/agent_hooks.ts        ─►  skills.py (link)                         ─►  Pi's extension folder; it calls the door
@@ -181,7 +183,9 @@ version or a plugin to remove shows up as a pending change.
 ## Principles
 
 - **Shared behavior, native differences.** The same intent reaches each CLI through its
-  native surface. A missing capability is documented, never shimmed.
+  native surface. A missing capability is documented, never shimmed. The shell is the one
+  surface all four CLIs share, so `web-teardown` drives its own pinned browser from there; the
+  CLIs' built-in browsers are neither used nor emulated.
 - **Link what is read-only; merge what a CLI writes.** Instruction files and skills are
   symlinks to one source. Settings files are never linked, because each CLI writes its
   own state into them; only listed keys are merged.
@@ -260,6 +264,86 @@ refreshed by `scripts/vendor_daily_log.py` and checked by a test), and every
   `~/Library/Logs/ai-dotfiles/`. The healthcheck checks the job is loaded. Before November
   2026 a Stop hook nudged every session that edited files; `hooks.py` takes its entries and
   state folder out when it finds them.
+
+## Web teardown
+
+`web-teardown` (`skills/web-teardown/scripts/web_teardown.py`, linked into `~/.local/bin`; Python
+3.11, standard library only) takes a running site apart and writes a report on how it is built.
+It is the one surface the skill and its tests use, so all four CLIs run the same steps. The skill
+(`skills/web-teardown/SKILL.md`) says when each command runs and holds the report's shape; a
+reference per question (`references/`) holds the signals that question reads. A **run** is one
+teardown of one site.
+
+```text
+tools check|install   the pinned tools; install lists the download and waits for the owner's OK
+(opening question)    report folder, pages, journeys, sign-in, extra checks, crawl budget; nothing
+                      touches the site before the answer; no answer takes the defaults
+start <url>           sweep; the run's private folder and notes; one run in progress at a time
+capture               per named page: first load, second load, the HTML the server sent (the
+                      JavaScript-off view), cookies and storage, page speed, accessibility audit,
+                      the React tree when React is found
+journey, step         a journey the agent walks with the owner: each step's requests and the
+                      change in the page
+checks, crawl         the extra checks, refused in code unless the run started with them on
+analyze               numbered, redacted evidence (E1…) for the thirteen questions, and openapi.yaml
+(report)              the agent writes report.md: each claim observed (cites its E-number) or
+                      inferred (says what it rests on)
+end                   close the browser; delete its profile and socket link
+```
+
+```text
+~/.local/state/web-teardown/          private root, owner-only, never synced
+  runs/<host>-<YYYY-MM-DD>/             one per run: capture, browser profile, run notes
+  index.json                            each run's report folder
+~/.local/share/web-teardown/tools/    the pins in skills/web-teardown/scripts/pins.json: agent-browser,
+                                      wakaru, har-to-openapi, Chrome for Testing, the fingerprints
+<report folder>                       chosen per run; default ./web-teardown/<host>/<YYYY-MM-DD>/:
+                                      report.md, evidence.md, openapi.yaml
+```
+
+- **A run observes.** It sees what a normal visit loads and the journeys the owner walks, plus
+  public discovery files (robots.txt, sitemap.xml, `/.well-known/*`, served source maps). It never
+  gets around a login, hides that the browser is automated or solves a CAPTCHA. There is no domain
+  allowlist: it would hide the CDNs, APIs and sign-in providers a run has to observe. A claim the
+  run cannot observe is marked inferred.
+- **The owner signs in; the agent watches.** For signed-in areas a visible browser opens with a
+  fresh profile used for that site only, and records while the owner signs in, so the sign-in
+  flow is evidence. The agent never types or reads a password; password-like form fields are
+  scrubbed from the raw traffic right after recording stops, and the profile is deleted at `end`.
+- **The extra checks are gated in code.** One GraphQL schema request per endpoint the capture
+  saw, the common API-doc addresses, and a crawl of one page per kind of address within a
+  budget (50 by default). `checks` and `crawl` refuse unless `start --extra-checks` was given,
+  which the owner does by saying yes at the opening question; a passing question or a run nobody
+  answers never probes a site. **The owner accepted the risk:** on any site, the crawl reads
+  robots.txt without obeying it and takes no pauses, so it may breach the site's terms, trip rate
+  limits or get the owner's address blocked. A refused schema request is recorded, never worked
+  around.
+- **Redaction applies to everything that leaves the private folder.** Credential-like headers,
+  cookie values, query parameters (also compound names and JSON-valued ones, such as GraphQL
+  variables) and JWT signatures are replaced; response bodies shrink to their shape (key paths and
+  types); `openapi.yaml` is built from stand-ins of each value's type, with no examples.
+- **Private data is kept briefly.** A run's raw capture stays 14 days, for follow-up questions
+  and a newer analyzer. Every `start` sweeps away older runs and the browser left by a run that
+  did not end. `web-teardown wipe [<host>]` lists what it would delete and deletes only with
+  `--yes`, after the owner's OK; it never deletes a report folder (they may sit in a repo or the
+  vault), lists the ones it knows, and says the CLIs' own transcripts are beyond its reach.
+  Recovered code (`unpack`, wakaru) stays in the private folder; the report quotes only short
+  snippets with file and line.
+- **Every browser call goes through `web-teardown ab`:** the pinned binary, the profile, sockets,
+  downloads and screenshots redirected into the run's folder, Chrome's crash reporter off, and
+  page content marked untrusted (`--content-boundaries`). The socket folder is reached through a
+  short link in the temp folder (agent-browser refuses a long socket path); `end` and wipe delete
+  it. A test captures a fixture site, wipes, then searches the private root, `~/.agent-browser/`
+  and the temp folders for its host.
+- **Tools are pinned and installed on first use.** agent-browser is 0.x: moving its pin repeats
+  the checks of the spike (#145) and the no-trace test. A changed pin reinstalls on the next run.
+  webappanalyzer's fingerprints (GPL-3.0) are downloaded at a pinned commit and never committed,
+  so this repo's MIT license needs no notices row.
+- **Not a cloud skill.** `config/cloud.json` leaves it out: it needs a local browser and an open
+  network, and the cloud's Trusted network level refuses most hosts.
+- **The design record** (decisions R1 to R20, with the options rejected) and the tool research are
+  in git history: `git log --diff-filter=D -- docs/plans/web-teardown.md`, the commit before the
+  deletion. Spec: jasonsie/ai-dotfiles#143.
 
 ## Status line
 
@@ -405,8 +489,9 @@ gets its setup from the committed `.claude/settings.json`:
     Create PR opens the PR, and `approve <n>` lands it. The skills that use the GitHub tracker
     (to-spec, to-tickets, triage, wayfinder, implement-spec, spec-review) reach issues through
     `gh api` only.
-  - **The Mac's own:** daily-log, Herdr, worktree-guard (a cloud session already works alone on
-    its branch), Codex, Pi, Antigravity, LSP plugins, Claude in Chrome and computer use.
+  - **The Mac's own:** daily-log, web-teardown (a local browser, an open network), Herdr,
+    worktree-guard (a cloud session already works alone on its branch), Codex, Pi, Antigravity,
+    LSP plugins, Claude in Chrome and computer use.
   - **Plugins and MCP:** a cloud session installs no plugins from its settings. They load through
     `CLAUDE_CODE_PLUGIN_DIRS`, which the environment below sets up. context7 is added to the VM's
     `~/.claude.json` there, but the Trusted network level does not allow its host.
@@ -540,6 +625,16 @@ gets its setup from the committed `.claude/settings.json`:
 - **Label:** the line on an agent's row in Herdr's sidebar, type › status › result: what the
   prompt is for, whose move it is, and what the move is when it is the person's
   (`execute › wait › ask`). The `herdr-title` hook sets it; see `features/herdr-title/SKILL.md`.
+- **Run:** one web-teardown of one site, from the opening question to `end`; its raw
+  **capture** (traffic, snapshots, cookies, storage, audits, logs) stays in the private folder
+  for 14 days.
+- **Evidence:** the numbered, redacted facts (E1, E2…) `web-teardown analyze` derives from a
+  capture. A report claim is **observed** (cites its evidence) or **inferred** (says what it rests
+  on).
+- **Extra checks:** the GraphQL schema request, the API-doc addresses and the crawl; off unless
+  the owner says yes at the start of each run.
+- **Kind of address:** a route pattern; `/product/123` and `/product/456` are one kind. The crawl
+  opens one page per kind.
 - **Cloud environment:** the claude.ai settings a cloud session runs in: network level, variables and
   setup script. `scripts/cloud/environment.sh` is this repo's setup script.
 - **Cloud session:** Claude Code on a VM Anthropic runs (claude.ai/code, the phone's Code tab,
