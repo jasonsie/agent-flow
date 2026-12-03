@@ -355,9 +355,10 @@ end                   close the browser; delete its profile and socket link
   types); `openapi.yaml` is built from stand-ins of each value's type, with no examples.
 - **Private data is kept briefly.** A run's raw capture stays 14 days, for follow-up questions
   and a newer analyzer. Every `start` sweeps away older runs and the browser left by a run that
-  did not end. `web-teardown wipe [<host>]` lists what it would delete and deletes only with
-  `--yes`, after the owner's OK; it never deletes a report folder (they may sit in a repo or the
-  vault), lists the ones it knows, and says the CLIs' own transcripts are beyond its reach.
+  did not end. `web-teardown wipe [<host>]` (a host takes its `www.` and port variants) lists what
+  it would delete and deletes only with `--yes`, after the owner's OK; it never deletes a report
+  folder (they may sit in a repo or the vault), lists the ones it knows, and says the CLIs' own
+  transcripts are beyond its reach.
   Recovered code (`unpack`, wakaru) stays in the private folder; the report quotes only short
   snippets with file and line.
 - **Every browser call goes through `web-teardown ab`:** the pinned binary, the profile, sockets,
