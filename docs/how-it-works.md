@@ -270,37 +270,66 @@ refreshed by `scripts/vendor_daily_log.py` and checked by a test), and every
 `web-teardown` (`skills/web-teardown/scripts/web_teardown.py`, linked into `~/.local/bin`; Python
 3.11, standard library only) takes a running site apart and writes a report on how it is built.
 It is the one surface the skill and its tests use, so all four CLIs run the same steps. The skill
-(`skills/web-teardown/SKILL.md`) says when each command runs and holds the report's shape; a
-reference per question (`references/`) holds the signals that question reads. A **run** is one
-teardown of one site.
+(`skills/web-teardown/SKILL.md`) says when each command runs; `references/report.md` holds the
+report's contract, a reference per question holds that question's signals and deep-dive recipe,
+and a playbook per product type (`references/playbooks/`) holds that type's textbook design. A
+**run** is one teardown of one site.
 
 ```text
 tools check|install   the pinned tools; install lists the download and waits for the owner's OK
-(opening question)    report folder, pages, journeys, sign-in, extra checks, crawl budget; nothing
-                      touches the site before the answer; no answer takes the defaults
-start <url>           sweep; the run's private folder and notes; one run in progress at a time
+(opening question)    report folder, pages, focus, journeys, sign-in, extra checks, crawl budget;
+                      nothing touches the site before the answer; no answer takes the defaults
+start <url>           sweep; the run's private folder and notes (--focus kept there and in the
+                      evidence's run block); one run in progress at a time
 capture               per named page: first load, second load, the HTML the server sent (the
                       JavaScript-off view), cookies and storage, page speed, accessibility audit,
                       the React tree when React is found
 journey, step         a journey the agent walks with the owner: each step's requests and the
                       change in the page
 checks, crawl         the extra checks, refused in code unless the run started with them on
-analyze               numbered, redacted evidence (E1…) for the thirteen questions, and openapi.yaml
-(report)              the agent writes report.md: each claim observed (cites its E-number) or
-                      inferred (says what it rests on)
+analyze               numbered, redacted evidence (E1…) for the thirteen questions, per-template
+                      artifacts (anatomy/), openapi.yaml, and the design draft (design/)
+inspect …             read-only, short views of a run: anatomy, timeline, why, code, diff, a11y,
+                      design
+(report)              the agent writes report.md, a system-design write-up in reverse; each claim
+                      observed (an E-number), inferred (says from what) or documented (a D-number)
 end                   close the browser; delete its profile and socket link
 ```
 
 ```text
 ~/.local/state/web-teardown/          private root, owner-only, never synced
-  runs/<host>-<YYYY-MM-DD>/             one per run: capture, browser profile, run notes
+  runs/<host>-<YYYY-MM-DD>/             one per run: capture, browser profile, run notes, the
+                                        design draft as JSON (design/)
   index.json                            each run's report folder
 ~/.local/share/web-teardown/tools/    the pins in skills/web-teardown/scripts/pins.json: agent-browser,
                                       wakaru, har-to-openapi, Chrome for Testing, the fingerprints
 <report folder>                       chosen per run; default ./web-teardown/<host>/<YYYY-MM-DD>/:
-                                      report.md, evidence.md, openapi.yaml
+                                      report.md, evidence.md, anatomy/, design/, openapi.yaml
 ```
 
+- **The report runs the RADIO framework in reverse.** RADIO (Requirements, Architecture, Data
+  model, Interface, Optimizations) is how front-end system-design write-ups such as
+  GreatFrontEnd's "Pinterest" go from a brief to a design; a teardown goes from the running site
+  back to the requirements and decisions that explain it. Ten parts: product and scope,
+  requirements, defining constraints, key decisions, architecture, data model, interface, four
+  to six deep dives, summary, references; an appendix keeps a verdict line per question. The
+  thirteen questions are the evidence base and the catalog of deep dives, no longer the report's
+  sections.
+- **Three bases for a claim.** Observed (the evidence shows it), inferred (reasoned, with its
+  basis) and documented (a source the site's makers published: an engineering post, a talk, a
+  repository, public docs; numbered D1, D2 …). An observation outranks a source; a clash becomes
+  an open point. The agent searches by public names only and sends no value from the run.
+- **The design draft is a draft.** `analyze` drafts, from the evidence and the pages: features
+  (what a user can do), components (each template's parts, server-sent or not), entities (the
+  data the site moves, names and types only) and a product-type ranking from weighted markers
+  (`teardown/design/product.py`). Every row cites evidence ids or an anchor; the agent confirms
+  or corrects each row in the report, and `inspect design` reads it.
+- **Playbooks are guidance, not evidence.** One per product type (content, feed, editor,
+  commerce, dashboard, chat, media, booking, search): its signals (the draft's marker ids), its
+  defining constraints, its decisions with the capture markers that tell each option apart, the
+  architecture to expect, its deep dives ranked with recipes for the ones the questions lack, and
+  where its makers publish. The report cites a playbook as the textbook option, never as what the
+  site does. The focus (`start --focus`) puts its deep dive first.
 - **A run observes.** It sees what a normal visit loads and the journeys the owner walks, plus
   public discovery files (robots.txt, sitemap.xml, `/.well-known/*`, served source maps). It never
   gets around a login, hides that the browser is automated or solves a CAPTCHA. There is no domain
