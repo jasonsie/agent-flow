@@ -365,10 +365,11 @@ end                   close the browser; delete its profile and socket link
   downloads and screenshots redirected into the run's folder, Chrome's crash reporter off, and
   page content marked untrusted (`--content-boundaries`). The shell's own `AGENT_BROWSER_*`
   variables and agent-browser's config files are left out. `ab` refuses the flags that would hide
-  the automation (`--user-agent`, `--init-script`, `--extension`) and the flags and subcommands
-  that would leave the run: another browser or engine, another profile, session or provider, state
-  saved or loaded outside the run, other folders for its files, and a file to write that is not
-  named by an absolute path in the run's folder, or a stop or save that names none
+  the automation (`--user-agent`, a `User-Agent` among extra headers, `--init-script`,
+  `--extension`); `doctor --fix`, which reinstalls Chrome and purges state; and the flags and
+  subcommands that would leave the run: another browser or engine, another profile, session or
+  provider, state saved or loaded outside the run, other folders for its files, and a file to write
+  that is not named by an absolute path in the run's folder, or a stop or save that names none
   (`teardown/ab_guard.py`; checked again when the pin moves). The socket folder is reached through
   a short link in the temp folder (agent-browser refuses a long socket path); `end` and wipe delete
   it. A test captures a fixture site, wipes, then searches the private root, `~/.agent-browser/`
