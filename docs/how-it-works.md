@@ -363,13 +363,14 @@ end                   close the browser; delete its profile and socket link
   snippets with file and line.
 - **Every browser call goes through `web-teardown ab`:** the pinned binary, the profile, sockets,
   downloads and screenshots redirected into the run's folder, Chrome's crash reporter off, and
-  page content marked untrusted (`--content-boundaries`). `ab` refuses the flags and subcommands
+  page content marked untrusted (`--content-boundaries`). The shell's own `AGENT_BROWSER_*`
+  variables and agent-browser's config files are left out. `ab` refuses the flags and subcommands
   that would leave the run: another browser or engine, another profile, session or provider, state
-  saved or loaded outside the run, and other folders for its files (`teardown/ab_guard.py`; checked
-  again when the pin moves). The socket folder is reached through a
-  short link in the temp folder (agent-browser refuses a long socket path); `end` and wipe delete
-  it. A test captures a fixture site, wipes, then searches the private root, `~/.agent-browser/`
-  and the temp folders for its host.
+  saved or loaded outside the run, and other folders for its files (`teardown/ab_guard.py`;
+  checked again when the pin moves). The socket folder is reached through a short link in the temp
+  folder (agent-browser refuses a long socket path); `end` and wipe delete it. A test captures a
+  fixture site, wipes, then searches the private root, `~/.agent-browser/` and the temp folders
+  for its host.
 - **Tools are pinned and installed on first use.** agent-browser is 0.x: moving its pin repeats
   the checks of the spike (#145) and the no-trace test. A changed pin reinstalls on the next run.
   webappanalyzer's fingerprints (GPL-3.0) are downloaded at a pinned commit and never committed,
