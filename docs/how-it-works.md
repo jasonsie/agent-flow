@@ -355,17 +355,22 @@ end                   close the browser; delete its profile and socket link
   types); `openapi.yaml` is built from stand-ins of each value's type, with no examples.
 - **Private data is kept briefly.** A run's raw capture stays 14 days, for follow-up questions
   and a newer analyzer. Every `start` sweeps away older runs and the browser left by a run that
-  did not end. `web-teardown wipe [<host>]` lists what it would delete and deletes only with
-  `--yes`, after the owner's OK; it never deletes a report folder (they may sit in a repo or the
-  vault), lists the ones it knows, and says the CLIs' own transcripts are beyond its reach.
+  did not end. `web-teardown wipe [<host>]` (a host takes its `www.` and port variants) lists what
+  it would delete and deletes only with `--yes`, after the owner's OK; it never deletes a report
+  folder (they may sit in a repo or the vault), lists the ones it knows, and says the CLIs' own
+  transcripts are beyond its reach.
   Recovered code (`unpack`, wakaru) stays in the private folder; the report quotes only short
   snippets with file and line.
 - **Every browser call goes through `web-teardown ab`:** the pinned binary, the profile, sockets,
   downloads and screenshots redirected into the run's folder, Chrome's crash reporter off, and
-  page content marked untrusted (`--content-boundaries`). The socket folder is reached through a
-  short link in the temp folder (agent-browser refuses a long socket path); `end` and wipe delete
-  it. A test captures a fixture site, wipes, then searches the private root, `~/.agent-browser/`
-  and the temp folders for its host.
+  page content marked untrusted (`--content-boundaries`). The shell's own `AGENT_BROWSER_*`
+  variables and agent-browser's config files are left out. `ab` refuses the flags and subcommands
+  that would leave the run: another browser or engine, another profile, session or provider, state
+  saved or loaded outside the run, and other folders for its files (`teardown/ab_guard.py`;
+  checked again when the pin moves). The socket folder is reached through a short link in the temp
+  folder (agent-browser refuses a long socket path); `end` and wipe delete it. A test captures a
+  fixture site, wipes, then searches the private root, `~/.agent-browser/` and the temp folders
+  for its host.
 - **Tools are pinned and installed on first use.** agent-browser is 0.x: moving its pin repeats
   the checks of the spike (#145) and the no-trace test. A changed pin reinstalls on the next run.
   webappanalyzer's fingerprints (GPL-3.0) are downloaded at a pinned commit and never committed,
