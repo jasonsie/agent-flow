@@ -185,6 +185,12 @@ MERGE = {'events': merge_events, 'named': merge_named}
 RETIRE = {'events': retire_events, 'named': retire_named}
 
 
+def place(data, cli, wanted):
+    """The door's `wanted` entries merged into a CLI's hook file (its parsed `data`), and ours not wanted taken out."""
+    MERGE[adapters.get(cli).hook_shape](data, cli, wanted)
+    retire(data, cli, wanted)
+
+
 def retire(data, cli, wanted=()):
     """Take out what is ours and not `wanted`, wherever it stands in the CLI's hook file."""
     RETIRE[adapters.get(cli).hook_shape](data, cli, wanted)
