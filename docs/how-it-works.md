@@ -602,7 +602,7 @@ gets its setup from the committed `.claude/settings.json`:
 ## Upstream updates
 
 - `scripts/upstream/sync-upstream.py` mirrors every source in `config/upstream-docs.json`
-  into `docs/upstream/<source>/`: each CLI's official docs (claude, codex, pi, antigravity)
+  into `docs/upstream/<source>/`: each CLI's official docs (claude, codex, pi, antigravity, gemini, copilot)
   and GitHub-hosted style and docs-writing guides (google, facebook), the latter at
   `<source>/<repo>/<path>`, HTML and reStructuredText converted by pandoc. Each source has a
   floor (a GitHub source: every listed file, and each glob its own); below it, the previous
