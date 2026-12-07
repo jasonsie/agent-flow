@@ -16,8 +16,7 @@ config/              the sources the installers apply
   plugins.json         the plugin list: each plugin's GitHub source, pin and target CLIs
   upstream-docs.json   the documentation sources mirrored into docs/upstream/
   cloud.json           the skills cloud sessions leave out, each with the reason
-skills/              shared skills; skills.lock pins adapted ones; daily-log/ holds the
-                     daily-log command and the day pass; worktree-guard/ its hook,
+skills/              shared skills; skills.lock pins adapted ones; worktree-guard/ holds its hook,
                      declared in its feature.json; git/ a bundle: the git step
                      skills and approve; web-teardown/ the web-teardown command,
                      its pinned tool list and a reference per question
@@ -28,8 +27,8 @@ lib/                 features.py (each feature's feature.json, found by its fold
   install/             installer.py (shared by every step), steps.py (the one ordered list of steps),
                        run.py (install, uninstall, check and help over that list) and one file per step
 scripts/             ai-dotfiles, install.sh, uninstall.sh, healthcheck.sh (entry points);
-                     agent_hooks.py and agent_sessions.py (the CLIs' hook formats and
-                     session stores behind one interface); agent_hooks.ts (Pi's extension);
+                     agent_hooks.py (the CLIs' hook formats behind one interface);
+                     agent_hooks.ts (Pi's extension);
                      statusline.py (the status line Claude Code and Antigravity run) and
                      statusline.ts (Pi's footer, the same lines drawn natively);
                      cloud_session.py (what a cloud session on this repo gets at start)
@@ -56,7 +55,6 @@ config/mcp-servers.json       ─►  mcp.py (native `mcp add`, or a merge)    �
 config/plugins.json           ─►  plugins.py (each CLI's plugin manager)   ─►  each CLI's plugin store; ~/.local/bin/<command>
 skills/<name>/                ─►  skills.py (links)                        ─►  every CLI's skill folder
 scripts/ai-dotfiles           ─►  skills.py (link)                         ─►  ~/.local/bin
-skills/daily-log/scripts/     ─►  skills.py (link); launchd.py (plist)     ─►  ~/.local/bin/daily-log; ~/Library/LaunchAgents (04:00)
 skills/web-teardown/scripts/ ─►  skills.py (link)                         ─►  ~/.local/bin/web-teardown
 skills/*/feature.json         ─►  hooks.py (one door entry per event)      ─►  each CLI's hook file: ai-dotfiles hook
 features/herdr-title/         ─►  herdr_title.py (labels.json, each call)  ─►  the label on the agent's row in Herdr
@@ -234,43 +232,22 @@ for Codex's TOML, a top-level key or `table.key`.
 
 ## Daily log
 
-The daily logger (`~/Documents/Claude/Projects/daily-logger/<yyyy>/<Mon>/week-N`) is the
-one journal: hand-written entries, the learning-tutor's study block, and one work entry per
-project per day (`- [X] <project>: <what the day was about>`, `keyword:`, `description:`).
-The `daily-log` skill owns its grammar (`skills/daily-log/LOG-FORMAT.md`) and the one writer,
-`daily-log` (`skills/daily-log/scripts/daily_log.py`, linked into `~/.local/bin`; it imports
-nothing from the repo, so a copy is a complete writer). The engine in
-`~/Documents/Claude/Projects/learning-tutor` writes its day block through it (its
-`vendor/daily_log.py` is a byte-identical copy, the last resort for Cowork's sandboxed runs,
-refreshed by `scripts/vendor_daily_log.py` and checked by a test), and every
-`<key>-tutor-daily` Cowork task is `TUTOR-DAILY.md` rendered for one key (`daily-log tutor-daily`).
+The daily logger is a work journal under `~/Documents/Claude/Projects/daily-logger`. It belongs
+to the [daily-log plugin](https://github.com/jasonsie/daily-log-plugin): its grammar, the
+`daily-log` command that writes it, the 04:00 day pass, and `agent_sessions`, which reads each
+CLI's session transcripts. This repo pins the plugin in `config/plugins.json`. The plugins step
+installs it in each CLI and links `daily-log` into `~/.local/bin`. The plugin schedules its own
+pass with `daily-log schedule`.
 
-```text
-04:00  launchd ─► daily-log day --write
-       ─► the evidence: yesterday + 3 days back, 04:00 to 04:00; per day the existing block, the
-          keywords in use, then per working folder its git facts and its sessions (Claude Code, Codex,
-          Pi stores read by scripts/agent_sessions.py; temp folders dropped); no sessions, no run
-       ─► piped into claude -p "/daily-log day" (sonnet; the Bash tool only, daily-log add only; 15 turns)
-       ─► the model names the projects from the content and writes the uncovered ones:
-          daily-log add --date D --done "<project>: ..." "keyword: ..." "description: ..."
-```
-
-- **One writer:** the pass. No session logs a turn or a unit of work on its own, and
-  `daily-log add` refuses a work entry whose lines are not `keyword:` then `description:`,
-  so a session that remembers an older shape cannot write it. "Log it" by hand still works.
-- **Fill gaps only:** an entry the block already has, by hand or by machine, is never
-  touched; `daily-log add` refuses a second label for the same project (`ai_dotfiles` and
-  `ai-dotfiles` are one) and `--rewrite` replaces it on purpose (`daily-log day --rewrite`).
-  A Mac asleep at 04:00 runs the job at its next wake, so it lands whenever the day starts;
-  a day the Mac was off is caught up by the next run.
-- **The evidence is piped, not fetched:** the model gets the day's evidence with its prompt
-  and only writes. Letting it run `daily-log day` itself met the Bash tool's timeout on a
-  cold cache, a background wait, and a fallback wakeup that ran the pass twice (2026-11-03).
-- **Installed by `lib/install/launchd.py`:** `~/Library/LaunchAgents/com.ai-dotfiles.daily-log-day.plist`,
-  the PATH (`daily-log`, `claude`, python3, git) rendered at install; log in
-  `~/Library/Logs/ai-dotfiles/`. The healthcheck checks the job is loaded. Before November
-  2026 a Stop hook nudged every session that edited files; `hooks.py` takes its entries and
-  state folder out when it finds them.
+- **herdr-title reads transcripts through the plugin.** It loads `agent_sessions` from the
+  plugin's checkout, `~/.local/share/ai-dotfiles/plugins/daily-log` (`plugins.SHARE`). Without
+  that checkout it works with less: the model gets no last reply, a usage-limit note goes
+  unseen, and the hook's own message is all it reads.
+- **The old pass goes.** Until December 2026 this repo scheduled the pass itself, as
+  `com.ai-dotfiles.daily-log-day`. `lib/install/launchd.py` now only boots that job out and
+  removes its plist, found by its marker; `daily-log schedule` refuses while it is there. Before
+  November 2026 a Stop hook nudged every session that edited files; `hooks.py` takes its
+  entries and state folder out when it finds them.
 
 ## Web teardown
 
@@ -547,9 +524,9 @@ gets its setup from the committed `.claude/settings.json`:
     Create PR opens the PR, and `approve <n>` lands it. The skills that use the GitHub tracker
     (to-spec, to-tickets, triage, wayfinder, implement-spec, spec-review) reach issues through
     `gh api` only.
-  - **The Mac's own:** daily-log, web-teardown (a local browser, an open network), Herdr,
-    worktree-guard (a cloud session already works alone on its branch), Codex, Pi, Antigravity,
-    LSP plugins, Claude in Chrome and computer use.
+  - **The Mac's own:** the daily log (its journal and its schedule), web-teardown (a local
+    browser, an open network), Herdr, worktree-guard (a cloud session already works alone on
+    its branch), Codex, Pi, Antigravity, LSP plugins, Claude in Chrome and computer use.
   - **Plugins and MCP:** a cloud session installs no plugins from its settings. They load through
     `CLAUDE_CODE_PLUGIN_DIRS`, which the environment below sets up. context7 is added to the VM's
     `~/.claude.json` there, but the Trusted network level does not allow its host.
@@ -635,7 +612,7 @@ gets its setup from the committed `.claude/settings.json`:
 |---|---|---|
 | Instructions | `~/.local/state/ai-dotfiles/global-instructions/backup-*/manifest.json` | `python3 lib/install/instructions.py --uninstall` (restores the earliest backup) |
 | Hooks | `~/.local/state/ai-dotfiles/settings/backup-*`; entries found by their command | `python3 lib/install/hooks.py --uninstall` |
-| Launchd (the daily-log pass) | `~/.local/state/ai-dotfiles/launchd/backup-*`; the plist found by its marker | `python3 lib/install/launchd.py --uninstall` |
+| Launchd (the old daily-log pass, removed) | `~/.local/state/ai-dotfiles/launchd/backup-*`; the plist found by its marker | None: `daily-log schedule` schedules the plugin's pass |
 | Settings | `~/.local/state/ai-dotfiles/settings/backup-*` | Copy the backed-up file back |
 | MCP (Antigravity's file) | `~/.local/state/ai-dotfiles/mcp/backup-*` | Copy the backed-up file back |
 | Skills, commands, Pi extension | `~/.local/state/ai-dotfiles/skills.json` (links this repo created) | `python3 lib/install/skills.py --uninstall` |
