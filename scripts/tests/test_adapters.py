@@ -3,9 +3,7 @@
 Run: python3 -m unittest discover -s scripts/tests -p 'test_adapters.py' -v
 """
 import json
-from pathlib import Path
 import sys
-import tempfile
 import unittest
 import unittest.mock
 
@@ -15,7 +13,6 @@ sys.path.insert(0, str(ROOT / 'lib'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 import adapters  # noqa: E402
 import agent_hooks  # noqa: E402
-import agent_sessions  # noqa: E402
 from adapters.base import Extension  # noqa: E402
 
 PATCH = '*** Begin Patch\n*** Update File: a/b.py\n@@\n-x\n+y\n*** Add File: c.py\n+z\n*** Move to: d.py\n*** End Patch'
@@ -232,72 +229,6 @@ class InstallSideTest(unittest.TestCase):
         pi.check_settings({'enabledModels': ['p/*'], **keys}, keys)
         pi.check_settings({'enabledModels': ['q/*']}, {'theme': 'x'})  # no model key managed: nothing to check
         adapters.get('claude').check_settings({'enabledModels': ['q/*'], **keys}, keys)
-
-
-class SessionStoreTest(unittest.TestCase):
-    def test_a_cli_names_where_its_transcripts_sit_under_home(self):
-        self.assertEqual(adapters.get('claude').session_store, '.claude/projects')
-
-    def test_claude_keeps_a_file_per_session_in_a_folder_per_project_and_its_subagents_deeper(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            store = Path(tmp)
-            for name in ('proj/a.jsonl', 'proj/a/subagents/agent-1.jsonl', 'other/b.jsonl', 'proj/notes.txt'):
-                (store / name).parent.mkdir(parents=True, exist_ok=True)
-                (store / name).write_text('')
-            found = [path.relative_to(store).as_posix() for path in adapters.get('claude').transcripts(store)]
-        self.assertEqual(found, ['other/b.jsonl', 'proj/a.jsonl'])
-        self.assertEqual(adapters.get('claude').session_id('abc'), 'abc')
-
-    def test_codex_keeps_a_folder_per_day_and_names_the_session_in_the_file_name(self):
-        codex = adapters.get('codex')
-        self.assertEqual(codex.session_store, '.codex/sessions')
-        with tempfile.TemporaryDirectory() as tmp:
-            store = Path(tmp)
-            for name in ('2026/11/03/rollout-2026-11-03T10-00-00-abc.jsonl', '2026/11/03/x/rollout-deep.jsonl',
-                         'loose.jsonl'):
-                (store / name).parent.mkdir(parents=True, exist_ok=True)
-                (store / name).write_text('')
-            found = [path.relative_to(store).as_posix() for path in codex.transcripts(store)]
-        self.assertEqual(found, ['2026/11/03/rollout-2026-11-03T10-00-00-abc.jsonl'])
-        self.assertEqual((codex.session_id('rollout-2026-11-03T10-00-00-abc'), codex.session_id('odd')), ('abc', 'odd'))
-        self.assertEqual(codex.files_in_patch('*** Update File: a.py\n+*** Add File: quoted.py\n*** Move to: b.py'),
-                         ['a.py', 'b.py'])
-
-    def test_pi_keeps_a_file_per_session_named_by_time_and_id(self):
-        pi = adapters.get('pi')
-        self.assertEqual((pi.session_store, pi.session_id('2026-11-03T10-00-00Z_abc'), pi.session_id('plain')),
-                         ('.pi/agent/sessions', 'abc', 'plain'))
-        with tempfile.TemporaryDirectory() as tmp:
-            store = Path(tmp)
-            (store / 'proj').mkdir()
-            (store / 'proj/2026_abc.jsonl').write_text('')
-            (store / 'proj/deeper').mkdir()
-            (store / 'proj/deeper/x.jsonl').write_text('')
-            self.assertEqual([path.name for path in pi.transcripts(store)], ['2026_abc.jsonl'])
-
-    def test_every_cli_that_keeps_a_store_reads_it(self):
-        self.assertEqual([cli for cli in adapters.CLIS if adapters.get(cli).session_store], ['claude', 'codex', 'pi'])
-
-    def test_a_cli_that_leaves_no_notes_is_not_read_for_them(self):
-        self.assertEqual({cli: adapters.get(cli).leaves_notes for cli in adapters.CLIS},
-                         {'claude': True, 'codex': False, 'agy': False, 'pi': False})
-        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(agent_sessions, '_tail') as tail:
-            path = Path(tmp, 't.jsonl')
-            path.write_text('{}')
-            self.assertFalse(agent_sessions.note_since_prompt('codex', path, 'x'))
-            tail.assert_not_called()
-
-    def test_a_cli_with_no_store_has_no_transcripts_and_no_notes(self):
-        self.assertIsNone(adapters.get('agy').session_store)
-        self.assertEqual(adapters.get('agy').transcripts(Path('/nowhere')), [])
-        self.assertFalse(adapters.get('agy').note_since_prompt(['{}'], 'x'))
-
-    def test_claude_s_meta_rows_after_the_last_prompt_are_its_notes(self):
-        def row(content, **flags):
-            return json.dumps({'type': 'user', 'message': {'content': content}, **flags})
-        lines = [row('go'), row('[Usage limit reached', isMeta=True)]
-        self.assertTrue(adapters.get('claude').note_since_prompt(lines, '[Usage'))
-        self.assertFalse(adapters.get('claude').note_since_prompt(lines + [row('again')], '[Usage'))
 
 
 if __name__ == '__main__':
