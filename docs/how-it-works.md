@@ -229,7 +229,7 @@ for Codex's TOML, a top-level key or `table.key`.
 
 ## Daily log
 
-The daily logger (`~/Documents/Claude/Projects/daily-logger/<yyyy>/<Mon>/week-N`) is the
+The daily logger (`~/Developer/mine/tools/daily_logger/<yyyy>/<Mon>/week-N`) is the
 one journal: hand-written entries, the learning-tutor's study block, and one work entry per
 project per day (`- [X] <project>: <what the day was about>`, `keyword:`, `description:`).
 The `daily-log` skill owns its grammar (`skills/daily-log/LOG-FORMAT.md`) and the one writer,
