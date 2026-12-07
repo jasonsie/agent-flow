@@ -175,7 +175,12 @@ Rules the step follows:
   CLI cannot load as shipped is filled with that CLI's own feature where one exists (commands
   as skills, Antigravity's own `hooks.json` and `mcp_config.json`, a Pi extension for hooks
   and MCP), else documented. The rules, with the facts behind them and the trial-install
-  commands, are the `portable-plugin` skill. web-clipper 2.2.1 and zkfy 1.8.1 go to all four CLIs.
+  commands, are the `portable-plugin` skill. Every plugin in `config/plugins.json` goes to all
+  four CLIs.
+- **Matt Pocock's skills are a plugin.** The adapted copies (`grilling`, `tdd`, `to-spec` and
+  the rest) live in the owner's fork, sieener/skill, released as `mattpocock-skills`; this repo
+  keeps only `which-skill`, which routes to them by bare name. Claude Code and Codex list them
+  as `mattpocock-skills:<skill>`.
 
 Adding, bumping or removing a plugin is a hand edit of `config/plugins.json`, applied by
 `ai-dotfiles install`; a release in a plugin repo ends by bumping its pin here. `ai-dotfiles

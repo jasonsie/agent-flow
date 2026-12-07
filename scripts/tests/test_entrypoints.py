@@ -60,7 +60,7 @@ class EntrypointsTest(unittest.TestCase):
         self.assertEqual(Path(os.readlink(self.home / '.claude/CLAUDE.md')), checkout / 'config/global-agents.md')
         local = json.loads((checkout / 'config/cloud.json').read_text())['local_only']
         names = {p.name for p in (self.home / '.claude/skills').iterdir()}
-        self.assertIn('grilling', names)
+        self.assertIn('which-skill', names)
         self.assertEqual(names & set(local), set())
         hooks = json.loads((self.home / '.claude/settings.json').read_text())['hooks']
         self.assertEqual(list(hooks), ['PreToolUse'])  # the commit gate's event alone: no guard, no Herdr title
