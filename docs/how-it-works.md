@@ -232,7 +232,7 @@ for Codex's TOML, a top-level key or `table.key`.
 
 ## Daily log
 
-The daily logger is a work journal under `~/Documents/Claude/Projects/daily-logger`. It belongs
+The daily logger is a work journal under `~/Developer/mine/tools/daily_logger`. It belongs
 to the [daily-log plugin](https://github.com/jasonsie/daily-log-plugin): its grammar, the
 `daily-log` command that writes it, the 04:00 day pass, and `agent_sessions`, which reads each
 CLI's session transcripts. This repo pins the plugin in `config/plugins.json`. The plugins step
