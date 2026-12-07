@@ -27,6 +27,7 @@ import door  # noqa: E402
 import features  # noqa: E402
 
 SCRIPT = ROOT / 'features/herdr-title/scripts/herdr_title.py'
+FAKE_SESSIONS = Path(__file__).with_name('fake_agent_sessions.py')  # the plugin's interface, as herdr-title uses it
 DOOR = ROOT / 'scripts/ai-dotfiles'
 TITLE = next(feature for feature in features.find() if feature.name == 'herdr-title')
 FAKE = f'''#!{sys.executable}
@@ -62,6 +63,16 @@ class Sandbox(unittest.TestCase):
         self.env = {'PATH': f'{self.bin}:/usr/bin:/bin', 'HOME': str(self.home), 'FAKE_LOG': str(self.log),
                     'HERDR_TITLE_STATE': str(self.home / 'state'), 'PYTHON': sys.executable,
                     'HERDR_ENV': '1', 'HERDR_PANE_ID': 'w1:p1', 'HERDR_SOCKET_PATH': '/tmp/herdr.sock'}
+        self.reader = self.home / load('install/plugins.py').SHARE / 'daily-log/skills/daily-log/scripts/agent_sessions.py'
+        self.reader.parent.mkdir(parents=True)  # the daily-log plugin's checkout, as the plugins step leaves it
+        shutil.copy(FAKE_SESSIONS, self.reader)
+
+    def transcript(self, last=None, note=None):
+        """A transcript whose last reply is `last`, with `note` from the harness after the prompt."""
+        rows = [{'reply': last}] if last is not None else [{'note': note}]
+        path = self.home / 'session.jsonl'
+        path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        return str(path)
 
     def run_script(self, *args, data=None, **env):
         return subprocess.run([sys.executable, str(SCRIPT), *args], input=json.dumps(data or {}), text=True,
@@ -193,15 +204,6 @@ class EndTest(Sandbox):
 class ModelTest(Sandbox):
     """A prompt that names no purpose goes to a small model, in a process the hook does not wait for."""
 
-    def transcript(self, last):
-        """A Claude Code transcript whose last reply is `last`."""
-        rows = [{'type': 'user', 'timestamp': '2026-11-19T04:00:00Z', 'cwd': '/w', 'message': {'content': 'grill me'}},
-                {'type': 'assistant', 'timestamp': '2026-11-19T04:00:09Z',
-                 'message': {'content': [{'type': 'text', 'text': last}]}}]
-        path = self.home / 'session.jsonl'
-        path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
-        return str(path)
-
     def test_the_model_sees_the_agents_last_message_and_its_answer_tags_the_pane(self):
         self.hook('prompt', prompt='/grilling')
         path = self.transcript('That is every decision. Confirm and I will build it.')
@@ -266,6 +268,13 @@ class ModelTest(Sandbox):
         self.classify('EXECUTE', trigger=0)
         self.assertEqual([self.labels(call)['working'] for call in self.calls('herdr')], ['grill › run'])
         self.assertEqual(self.state()['type'], 'grill')
+
+    def test_without_the_daily_log_plugin_the_model_gets_the_prompt_alone(self):
+        shutil.rmtree(self.reader.parents[3])
+        self.classify(transcript=self.transcript('Shall I build it?'), prompt='why does it fail?')
+        question = self.calls('claude')[0]['argv'][1]
+        self.assertIn('why does it fail?', question)
+        self.assertNotIn('Shall I build it?', question)
 
     def test_a_long_reply_is_cut_to_its_end_and_a_long_prompt_to_its_start_and_end(self):
         path = self.transcript('Opening words. ' + 'r' * 3000 + ' Shall I build it?')
@@ -345,13 +354,20 @@ class StopTest(Sandbox):
         self.hook('prompt', prompt='/tdd')
         self.hook('error', error='rate_limit')
         self.assertEqual(self.after(2)[1], ('execute › wait › fail', 'execute › wait › fail'))
-        rows = [{'type': 'user', 'timestamp': '2026-11-19T04:00:00Z', 'message': {'content': 'build it'}},
-                {'type': 'user', 'isMeta': True, 'timestamp': '2026-11-19T04:00:05Z',
-                 'message': {'content': '[Usage limit reached; a short grace allowance remains.]'}}]
-        path = self.home / 'limit.jsonl'
-        path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        path = self.transcript(note='[Usage limit reached; a short grace allowance remains.]')
         self.stopped('Stopping here until the limit resets.', session='s2', transcript_path=str(path))
         self.assertEqual(self.state('s2')['mode'], 'fail')
+
+    def test_without_the_daily_log_plugin_it_works_with_less(self):
+        """No checkout: no usage-limit note is seen and the model gets no last reply, but stops and
+        prompts still label the pane."""
+        shutil.rmtree(self.reader.parents[3])  # the plugin's checkout
+        self.hook('prompt', prompt='/tdd')
+        path = self.transcript(note='[Usage limit reached; a short grace allowance remains.]')
+        self.stopped('Which name do you want, A or B?', transcript_path=path)
+        self.assertEqual(self.state()['mode'], 'ask')
+        self.stopped('Stopping here until the limit resets.', session='s2', transcript_path=path)
+        self.assertNotEqual(self.state('s2')['mode'], 'fail')
 
     def test_a_report_after_a_failure_starts_its_turn_in_normal_mode(self):
         self.hook('prompt', prompt='/tdd')
@@ -680,11 +696,7 @@ class TurnTest(Sandbox):
         self.call('prompt', prompt='<task-notification>a reviewer finished</task-notification>')
         self.call('stop', last_assistant_message='One of three reviewers is back.')  # the ask stays open
         self.assertEqual(self.state()['mode'], 'ask')
-        rows = [{'type': 'user', 'timestamp': '2026-11-19T04:00:00Z', 'message': {'content': 'build it'}},
-                {'type': 'user', 'isMeta': True, 'timestamp': '2026-11-19T04:00:05Z',
-                 'message': {'content': '[Usage limit reached; a short grace allowance remains.]'}}]
-        path = self.home / 'limit.jsonl'
-        path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        path = self.transcript(note='[Usage limit reached; a short grace allowance remains.]')
         self.call('prompt', prompt='/tdd')
         self.call('stop', last_assistant_message='Stopping here.', transcript_path=str(path))
         self.call('prompt', prompt='/tdd')

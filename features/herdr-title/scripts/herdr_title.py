@@ -51,7 +51,9 @@ prompt the user types that says exactly the same counts as one.
 When the session ends the labels and the need token come off. The types, the words, the command
 words, the skills and the model's instruction are labels.json's, read on every call;
 tests/test_herdr_title.py checks the file. The CLIs' hook formats live in the repo's
-scripts/agent_hooks.py, their transcripts in scripts/agent_sessions.py.
+scripts/agent_hooks.py. Their transcripts are read by the daily-log plugin's agent_sessions, from
+the checkout the plugins step keeps; without it a stop sees no usage-limit note and the model no
+last reply, and the labels work with less.
 
 Rows that need the user go on top. A row that waits for an answer, failed, or got no verdict
 from the model (a bare wait) carries the pane token `need` until a report or the session's end
@@ -92,6 +94,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -108,6 +111,7 @@ sys.path.insert(0, str(REPO / 'scripts'))
 import agent_hooks  # noqa: E402  (the CLIs' hook formats, in the repo's scripts folder)
 
 CONFIG = SKILL / 'labels.json'
+SESSION_READER = 'daily-log/skills/daily-log/scripts/agent_sessions.py'  # in the plugins step's checkouts
 ENV = 'HERDR_TITLE_STATE'
 DEFAULT_STATE = '~/.local/state/ai-dotfiles/herdr-title'
 KEEP_SECONDS = 7 * 24 * 3600
@@ -363,6 +367,25 @@ def pick(said, allowed):
     return first if first in allowed else None
 
 
+def agent_sessions():
+    """The daily-log plugin's reader of the CLIs' transcripts, or None when the plugin is not installed."""
+    if str(REPO / 'lib/install') not in sys.path:
+        sys.path.append(str(REPO / 'lib/install'))  # appended: nothing of the hook's own is shadowed
+    import plugins  # noqa: E402  (where the plugins step keeps each checkout)
+    path = Path.home() / plugins.SHARE / SESSION_READER
+    if not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location('agent_sessions', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def last_reply(cli, transcript):
+    sessions = agent_sessions() if transcript else None
+    return sessions.last_reply(cli, transcript) if sessions else ''
+
+
 def classify(request):
     """The model's turn for one prompt (job type) or one stop (job stop)."""
     (judge if request.get('job') == 'stop' else classify_type)(request)
@@ -371,9 +394,8 @@ def classify(request):
 def classify_type(request):
     """Ask for the prompt's type, then relabel the pane with it, unless a newer prompt came while
     the model thought. The mode stays as the session has it by then."""
-    import agent_sessions  # the CLIs' transcripts; not needed by the hook itself
     settings, session = config(), request['session']
-    said = agent_sessions.last_reply(request['cli'], request['transcript']) if request.get('transcript') else ''
+    said = last_reply(request['cli'], request.get('transcript'))
     prompt = request['prompt']
     if len(prompt) > PROMPT_START + PROMPT_END:
         prompt = f'{prompt[:PROMPT_START]}\n[...]\n{prompt[-PROMPT_END:]}'
@@ -422,12 +444,12 @@ def asks(text, settings):
 def at_once(event, text, settings):
     """The mode a stop gets without a model, or None: Pi's error or abort, Claude Code's usage-limit
     note since the prompt, or a reply that ends by asking."""
-    import agent_sessions  # the CLIs' transcripts
     if event.outcome == 'error':
         return 'fail'
     if event.outcome == 'aborted':
         return 'normal'
-    if event.transcript and agent_sessions.note_since_prompt(event.cli, event.transcript, settings['usage_limit_note']):
+    sessions = agent_sessions() if event.transcript else None
+    if sessions and sessions.note_since_prompt(event.cli, event.transcript, settings['usage_limit_note']):
         return 'fail'
     return 'ask' if asks(text, settings) else None
 
@@ -436,11 +458,10 @@ def on_stop(event):
     """A turn ended. The label says ask, fail or the like at once when it can; otherwise it keeps
     run while a small model judges the reply (about 3 s). A turn the user did not start leaves an
     open ask open: only an error replaces it."""
-    import agent_sessions  # the CLIs' transcripts
     settings = config()
     if event.subagent:
         return
-    text = event.last_message or (agent_sessions.last_reply(event.cli, event.transcript) if event.transcript else '')
+    text = event.last_message or last_reply(event.cli, event.transcript)
     with locked():
         state = SESSIONS.load(event.session)
         if not state or owner(pane()) != event.session:
