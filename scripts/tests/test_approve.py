@@ -162,6 +162,20 @@ class ByNumberTest(unittest.TestCase):
         self.assertTrue(fake.ran(f'git -C {MAIN} merge --ff-only origin/main'))
         self.assertIn('main       fast-forwarded', output)
 
+    def test_a_branch_the_host_deletes_after_the_merge_is_gone_already(self):
+        """GitHub's auto-delete can remove the branch between the check and the push."""
+        code, output, err, fake = run(['7'], **BEHIND, **{
+            'git ls-remote --exit-code --heads origin feat/x': [TIP + '\trefs/heads/feat/x', FAIL],
+            'git push -q origin --delete': (1, '', "error: unable to delete 'feat/x': remote ref does not exist")})
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('branch     gone already', output)
+        self.assertIn('landed https://github.com/o/r/pull/7', output)
+
+    def test_a_delete_origin_refuses_while_the_branch_is_there_still_stops(self):
+        code, _, err, _ = run(['7'], **BEHIND, **{'git push -q origin --delete': (1, '', 'protected branch')})
+        self.assertEqual(code, 1)
+        self.assertIn('approve stopped at branch: git push: protected branch', err)
+
     def test_dry_run_changes_nothing(self):
         code, output, _, fake = run(['7', '--dry-run'], **BEHIND)
         self.assertEqual(code, 0, output)

@@ -50,10 +50,17 @@ def remote_tip(branch):
 
 
 def delete_remote(branch, dry):
-    """Delete the branch on origin; False when it is gone already."""
-    if git_run.sh(['git', 'ls-remote', '--exit-code', '--heads', 'origin', branch])[0] != 0:
+    """Delete the branch on origin; False when it is gone already. A host that deletes merged
+    branches itself (GitHub's auto-delete) can do so between the check and the push: a failed
+    delete of a branch origin no longer has is gone already, not a stop."""
+    if not remote_tip(branch):
         return False
-    git_run.act(['git', 'push', '-q', 'origin', '--delete', branch], dry)
+    try:
+        git_run.act(['git', 'push', '-q', 'origin', '--delete', branch], dry)
+    except Stop:
+        if remote_tip(branch):
+            raise
+        return False
     return True
 
 

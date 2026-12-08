@@ -44,6 +44,8 @@ class Fake:
         for prefix in sorted(self.answers, key=len, reverse=True):
             if key.startswith(prefix):
                 answer = self.answers[prefix]
+                if isinstance(answer, list):   # successive answers, the last one repeating
+                    answer = answer.pop(0) if len(answer) > 1 else answer[0]
                 return answer if isinstance(answer, tuple) else (0, answer, '')
         return 1, '', f'unexpected: {key}'
 
