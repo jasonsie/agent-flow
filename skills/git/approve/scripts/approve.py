@@ -37,10 +37,11 @@ record naming the branch or the PR), that worktree ends as in the one-run form: 
 worktree after it. Any other worktree is left alone, and so is that one while it holds uncommitted
 files or commits the PR's head lacks: then its branch and folder stay (a skipped: worktree line).
 
-A stacked PR (its base another work's <type>/<slug> branch, from `worktree new --on`) is refused,
-in both forms, at `base` while that branch's PR is open: land the base first. GitHub then points
-the stacked PR at the default branch, and it lands like any other. After a merge, the open PRs
-based on the merged branch are pointed at its base (retarget) before the branch is deleted.
+An open PR whose base is not the default branch, such as a stacked one (`worktree new --on`), is
+refused in both forms at `base`: the base's PR is open, closed or missing, or it has landed and
+this PR still points at it. Land the base first; GitHub then points the stacked PR at the default
+branch, and it lands like any other. After a merge, the open PRs based on the merged branch are
+pointed at its base (retarget) before the branch is deleted.
 
 With --dry-run nothing is fetched (a fetch writes refs): the plan reads what the last fetch left.
 When the run's worktree is deleted, the last line says where the session is: the main checkout.
@@ -92,21 +93,28 @@ def tag(repo, pr, dry, ref=None):
 
 
 def refuse_stacked(number, base):
-    """Stop when PR #number's base is another work's branch (`worktree new --on`) that has a PR:
-    merging now would put the work into that branch, not into the default one. Only a <type>/<slug>
-    base counts, so a long-lived branch with a release PR of its own stays a base like any other."""
+    """Stop unless PR #number's base is the default branch: a merge into any other puts the work
+    there, not on the default one, even when that branch was abandoned. The base's own PR only
+    picks the message."""
     default = git_run.default_branch()
-    if not base or base == default or not prune_branch.guard.WORK_NAME.fullmatch(base):
+    if not base or base == default:
         return
     text = git_run.out(['gh', 'pr', 'list', '--head', base, '--state', 'all', '--limit', '5',
                         '--json', 'number,url,state'], what='gh pr list')
     states = {pr['state']: pr['number'] for pr in json.loads(text or '[]')}
+    point = f'gh pr edit {number} --base {default}'
     if 'OPEN' in states:
         raise Stop(f'base: PR #{number} is stacked on {base}, whose PR #{states["OPEN"]} is still open; land that '
                    f'first (approve {states["OPEN"]}), then rerun')
     if 'MERGED' in states:
         raise Stop(f'base: {base} has landed but PR #{number} still points at it; point it at {default} '
-                   f'(gh pr edit {number} --base {default}), then rerun')
+                   f'({point}), then rerun')
+    if 'CLOSED' in states:
+        raise Stop(f'base: PR #{number} is based on {base}, whose PR #{states["CLOSED"]} was closed, not merged; '
+                   f'reopen and land that first, or point this one at {default} ({point}) and check its diff, '
+                   'then rerun')
+    raise Stop(f'base: PR #{number} is based on {base}, which is not {default} and has no PR, so it has not '
+               f'landed; land it first, or point this PR at {default} ({point}) and check its diff, then rerun')
 
 
 def retarget(repo, dry):

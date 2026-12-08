@@ -267,10 +267,25 @@ class StackedTest(unittest.TestCase):
         for prefix in UNTOUCHED:
             self.assertEqual(fake.ran(prefix), [], prefix)
 
-    def test_a_base_branch_with_no_pr_of_its_own_lands_as_before(self):
-        code, output, err, fake = run(['7'], **BEHIND, **ON_A, **{'gh pr list --head feat/a': '[]'})
-        self.assertEqual(code, 0, output + err)
-        self.assertTrue(fake.ran('gh pr merge 7'))
+    def test_a_base_whose_pr_was_closed_is_not_merged_into(self):
+        closed = dict(BASE_PR, state='CLOSED')
+        code, _, err, fake = run(['7'], **BEHIND, **ON_A, **{'gh pr list --head feat/a': json.dumps([closed])})
+        self.assertEqual(code, 1)
+        self.assertIn("approve stopped at base: PR #7 is based on feat/a, whose PR #5 was closed, not merged", err)
+        self.assertIn('gh pr edit 7 --base main', err)
+        for prefix in UNTOUCHED:
+            self.assertEqual(fake.ran(prefix), [], prefix)
+
+    def test_a_base_with_no_pr_is_not_merged_into_whatever_its_name(self):
+        for base in ('feat/a', 'release/v2', 'develop'):
+            on = dict(PR, headRefName='feat/x', baseRefName=base, headRefOid=TIP, author={'login': 'owner'})
+            code, _, err, fake = run(['7'], **BEHIND, **{'gh pr view 7 --json number': json.dumps(on),
+                                                        f'gh pr list --head {base}': '[]'})
+            self.assertEqual(code, 1, base)
+            self.assertIn(f'approve stopped at base: PR #7 is based on {base}, which is not main and has no PR', err)
+            self.assertIn('gh pr edit 7 --base main', err)
+            for prefix in UNTOUCHED:
+                self.assertEqual(fake.ran(prefix), [], prefix)
 
     def test_landing_a_base_points_the_prs_above_it_at_main_before_its_branch_goes(self):
         for argv, answers in ((['7'], BEHIND), ([], {})):

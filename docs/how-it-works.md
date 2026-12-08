@@ -478,8 +478,8 @@ skills/git/                          a bundle; the installer links each skill by
   branch. In a worktree `worktree pr <n>` made it pushes to that PR's own branch, fast-forward
   only, and opens no PR. It makes no archive tag: `approve <n>` tags the PR's head.
 - **Stacked:** `worktree new <type>/<slug> --on <type>/<slug>` starts from another work's pushed
-  branch and records it; `ship-pr` opens the PR against it. `approve` refuses that PR while the
-  base's PR is open; after a merge it points the PRs above at the merged branch's base.
+  branch and records it; `ship-pr` opens the PR against it. `approve` refuses any PR whose base
+  is not the default branch; after a merge it points the PRs above at the merged branch's base.
 - **The reviewer:** GitHub refuses self-approval, so each repo names its own reviewer login,
   cached in `git config --local approve.reviewer`. None cached: exit 3, and the agent asks
   the user and reruns with `--reviewer LOGIN`. A login is cached only once it has a `gh auth`
