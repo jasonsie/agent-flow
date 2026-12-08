@@ -275,6 +275,8 @@ analyze               numbered, redacted evidence (E1…) for the thirteen quest
                       artifacts (anatomy/), openapi.yaml, and the design draft (design/)
 inspect …             read-only, short views of a run: anatomy, timeline, why, code, diff, a11y,
                       design
+source add <url>      a published source the report cites: fetched, its title, date and retrieval
+                      time kept in the run under a D-number
 (report)              the agent writes report.md, a system-design write-up in reverse; each claim
                       observed (an E-number), inferred (says from what) or documented (a D-number)
 end                   close the browser; delete its profile and socket link
@@ -283,7 +285,7 @@ end                   close the browser; delete its profile and socket link
 ```text
 ~/.local/state/web-teardown/          private root, owner-only, never synced
   runs/<host>-<YYYY-MM-DD>/             one per run: capture, browser profile, run notes, the
-                                        design draft as JSON (design/)
+                                        design draft as JSON (design/), cited sources (sources.json)
   index.json                            each run's report folder
 ~/.local/share/web-teardown/tools/    the pins in skills/web-teardown/scripts/pins.json: agent-browser,
                                       wakaru, har-to-openapi, Chrome for Testing, the fingerprints
@@ -303,6 +305,10 @@ end                   close the browser; delete its profile and socket link
   basis) and documented (a source the site's makers published: an engineering post, a talk, a
   repository, public docs; numbered D1, D2 …). An observation outranks a source; a clash becomes
   an open point. The agent searches by public names only and sends no value from the run.
+- **Citations come from the run.** `source add` fetches the page itself, without the browser; a
+  failed fetch records nothing. It refuses the hosts of the run's own addresses, redirects to them
+  included, and the skill's writer brief forbids fetching the site under study, for the writer and
+  every subagent below it. The brief is an instruction: nothing in code stops another fetch tool.
 - **The design draft is a draft.** `analyze` drafts, from the evidence and the pages: features
   (what a user can do), components (each template's parts, server-sent or not), entities (the
   data the site moves, names and types only) and a product-type ranking from weighted markers
