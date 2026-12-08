@@ -41,7 +41,8 @@ or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them
 
 1. **Name it.** Run `ai-dotfiles worktree new <type>/<slug>` (for example
    `fix/prune-worktrees`; lowercase letters, digits, hyphens). It fetches origin and makes
-   `.claude/worktrees/<type>-<slug>` detached at origin's default branch, with no local
+   `.claude/worktrees/<type>-<slug>` detached at origin's default branch (or, with `--on`,
+   another work's branch: see Parallel work), with no local
    branch, and copies the files `.worktreeinclude` lists. A name taken by that folder, a
    local branch or an origin branch is refused: pick another.
 2. **Enter.** The session owns the worktree. Claude Code: call `EnterWorktree` with the path
@@ -64,9 +65,12 @@ no PR: once its session ends, only `list` knows it. So:
 
 - **Cap.** Before `worktree new`, run `list`: with three worktrees of this repo not yet
   shipped, ship or finish one of them first.
-- **Build on main only.** `ship-pr` opens PRs against the default branch, so a task that
-  needs another unlanded task waits for it to land. Never start a worktree on top of another;
-  tickets that share a file go one after another.
+- **Build on main, stack when you must.** Stack a task only when it needs another's unlanded
+  work, or edits the same lines or files. Ship the lower one first (`ship-pr`), then
+  `ai-dotfiles worktree new <type>/<slug> --on <the lower one's type>/<slug>`: it starts from
+  that branch on origin, so a base never pushed is refused. `ship-pr` opens the PR against it,
+  and `approve` refuses it until the base PR has landed. Never start a worktree on one not
+  shipped. A base that gets new commits is merged or rebased in by hand.
 - **One worktree per task**, never one per checkpoint.
 - **End shipped.** Before the session's last reply, its worktree is shipped (`ship-pr`); work
   not finished ships its finished part, with what is left in the PR body. A draft worth

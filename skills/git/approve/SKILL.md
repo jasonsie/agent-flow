@@ -64,5 +64,9 @@ By number the steps are reviewer, review, tag, merge, branch (remote branch dele
 main (fast-forward), with prune before main and worktree after it in PR n's own worktree;
 rerun `ai-dotfiles approve <n>`.
 
+A stop at `base` means the PR is stacked on another work's branch: land that PR first, or, if it
+has landed and this one still points at its branch, retarget it with the command the message
+gives. Landing a base prints `retarget` lines for the PRs stacked on it.
+
 A `worktree` line with `skipped:` is not a stop: the PR has landed. Say why the folder stays;
 once it is clean, `ai-dotfiles worktree shipped <folder>` deletes it, with no second tag.
