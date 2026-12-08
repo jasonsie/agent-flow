@@ -18,6 +18,10 @@ rerun from the same worktree:
   worktree    deleted once the PR exists (`worktree shipped`): the session's record of it is
               cleared, so its next first edit starts a new task                  (worktree-guard)
 
+The base is origin's default branch. In a stacked worktree (`worktree new <type>/<slug> --on
+<type>/<slug>`) it is the other work's branch: preflight counts commits ahead of it and the PR opens
+against it. A base that has landed and is gone from origin gives way to the default branch.
+
 A worktree made by `ai-dotfiles worktree pr <n>` fixes that open PR: its push goes to the PR's own
 branch, only as a fast-forward of origin's (a branch that moved on, or a push origin refuses, stops
 the run), no PR is opened, and the worktree is deleted the same way. Another worktree can never
@@ -145,12 +149,28 @@ def where(chosen=None):
     return top, main, meta, chosen
 
 
+def stacked_on(meta):
+    """(the branch a stacked worktree's PR opens against or None for the default branch, a note).
+    A base gone from origin has landed when the default branch holds the commit the work started
+    from; the PR then opens against the default branch."""
+    onto = meta.get('onto')
+    if not onto or git_run.on_origin(onto):
+        return onto, ''
+    default = git_run.default_branch()
+    git_run.out(['git', 'fetch', '-q', 'origin', default], what='git fetch')
+    if git_run.sh(['git', 'merge-base', '--is-ancestor', str(meta.get('base')), f'origin/{default}'])[0] != 0:
+        raise Stop(f'preflight: the base {onto} is gone from origin and has not landed in {default} (closed, or '
+                   f'rewritten before it merged); start again with worktree new and cherry-pick your own commits')
+    return None, f'; {onto} has landed'
+
+
 def run(args):
     dry, step = args.dry_run, git_run.step
     top, main, meta, work = where(args.work)
     number = meta.get('pr')
-    repo = git_run.preflight(work)
-    step('preflight', f'{repo.branch} -> {repo.base} in {repo.slug}, as {repo.author}')
+    onto, note = stacked_on(meta)
+    repo = git_run.preflight(work, onto)
+    step('preflight', f'{repo.branch} -> {repo.base} in {repo.slug}, as {repo.author}{note}')
     if number:
         pr = open_pr.find_pr(repo)
         if not pr or pr['state'] != 'OPEN' or pr['number'] != number:

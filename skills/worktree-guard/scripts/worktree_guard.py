@@ -5,7 +5,9 @@
   worktree-guard done   DESCRIPTION [--path DIR]      a linked worktree's one-line summary
   worktree-guard rm     NAME [--force] [--repo DIR]   archive tag, then remove worktree and branch
   worktree-guard prune  [--repo DIR]                  rm every merged, clean, unowned one
-  worktree-guard new    <type>/<slug> [--repo DIR]    a detached worktree from origin's default branch
+  worktree-guard new    <type>/<slug> [--on <type>/<slug>] [--repo DIR]
+                                                      a detached worktree from origin's default branch,
+                                                      or, stacked, from another work's pushed branch
   worktree-guard pr     <n> [--repo DIR]              a detached worktree on open PR <n>'s branch, to fix it
   worktree-guard shipped NAME [--repo DIR]            delete a pushed worktree whose PR is open (ship-pr runs it)
   worktree-guard release [PATH]                       clear a worktree's owner (people only)
@@ -356,7 +358,7 @@ def new_names(command):
             if set(arg) <= SEPARATORS:
                 break
             if skip or arg.startswith('-'):
-                skip = arg == '--repo'
+                skip = arg in ('--repo', '--on')
                 continue
             names.append(f'#{arg}' if verb == 'pr' else arg)
             break
@@ -968,7 +970,8 @@ def cmd_list(args):
         count = changes_in(linked) if linked.is_dir() else 0
         risk = at_risk(main, name, meta) if linked.is_dir() and not claim else {}
         left = f'  LEFT BEHIND: {left_behind(risk)}' if risk else ''
-        print(f"{name}  {label_of(meta, branch)}  from {meta.get('from')}  {state}"
+        onto = f"  base: {meta['onto']}" if meta.get('onto') else ''
+        print(f"{name}  {label_of(meta, branch)}  from {meta.get('from')}{onto}  {state}"
               f"{f', {count} uncommitted' if count else ''}  owner: {who(claim) if claim else 'none'}{left}"
               f"{'  - ' + meta['description'] if meta.get('description') else ''}")
     return 0
@@ -1051,27 +1054,40 @@ def cmd_new(args):
         print(f'worktree-guard: a work name looks like <type>/<slug> (lowercase letters, digits and hyphens), '
               f'for example fix/prune-worktrees; got {name!r}', file=sys.stderr)
         return 1
+    onto = args.on
+    if onto and not WORK_NAME.fullmatch(onto):
+        print(f"worktree-guard: --on takes another work's <type>/<slug>, its branch on origin; got {onto!r}",
+              file=sys.stderr)
+        return 1
     main, folder = repo_main(args.repo), name.replace('/', '-')
     for line in sweep(main):
         print(line)
-    ref, notes = start_point(main)
+    ref, notes = start_point(main)  # fetches, so origin's branches are current below
     why = taken(main, name, folder) if ref else 'the repo has no default branch to start from'
     if why:
         print(f'worktree-guard: cannot start {name}: {why}.' + ('' if not ref else ' Pick another name.'),
               file=sys.stderr)
         return 1
+    default = ref
+    if onto:
+        ref = f'origin/{onto}'
+        if not git(main, 'rev-parse', '-q', '--verify', f'refs/remotes/{ref}', check=False):
+            print(f'worktree-guard: cannot start {name} on {onto}: origin has no branch {onto}. It was never pushed '
+                  '(ship that work first, with ship-pr), or it has landed (start without --on).', file=sys.stderr)
+            return 1
     base = git(main, 'rev-parse', f'{ref}^{{commit}}')
     note, me = naming_for(name)
     try:
         linked = make_worktree(main, folder, base, None, source=main, owner=me, table=process_table() if me else None,
                                sweep_first=False, meta={'work': name, 'from': ref, 'busy': str(main),
+                                     **({'onto': onto} if onto else {}),
                                      **({'cli': me['cli'], 'session': me['session']} if me else {})})
     except RuntimeError as error:
         print(f'worktree-guard: cannot start {name}: {error}', file=sys.stderr)
         return 1
     for line in notes:
         print(f'worktree-guard: {line}')
-    print(bind(main, linked, folder, name, ref, base, ref, me, note,
+    print(bind(main, linked, folder, name, ref, base, default, me, note,
                f'{name} starts in {linked} (from {ref} at {base[:7]}, no branch).'))
     return 0
 
@@ -1278,6 +1294,8 @@ def parser():
     rm.set_defaults(run=cmd_rm)
     new = sub.add_parser('new', help='start work in its own worktree, from origin\'s default branch, with no branch')
     new.add_argument('name', help='<type>/<slug>, for example fix/prune-worktrees')
+    new.add_argument('--on', metavar='<type>/<slug>',
+                     help="stack on another work's branch, already pushed to origin; ship-pr opens the PR against it")
     new.add_argument('--repo', help='a folder in the repository (default: here)')
     new.set_defaults(run=cmd_new)
     fix = sub.add_parser('pr', help="fix an open PR: a worktree on its remote branch, named after it (ship-pr updates the PR)")
