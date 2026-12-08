@@ -649,8 +649,10 @@ gets its setup from the committed `.claude/settings.json`:
 - **Emitted vs verified:** writing a config is not proof that it works. Verified means the
   CLI itself reports it (`mcp list`, a session listing the skill, `codex debug prompt-input`).
 - **Flow switch:** the repo-local git config `worktree-guard.flow`, toggled by the person's
-  `/worktree-flow` once they click OK in its macOS dialog; no agent and no prompt the person did
-  not type can click it, and the guard refuses an agent's `git config` write of the key. A repo
+  `/worktree-flow` once they say yes: OK in a dialog on macOS; on Linux, a shown code typed at the
+  controlling terminal (`/dev/tty`, never stdin), refused where there is none. An agent's call
+  and a prompt the person did not type do not answer it (a program that drives a terminal of its
+  own and reads the code could), and the guard refuses an agent's `git config` write of the key. A repo
   that is off gets nothing from the guard. Claude's `WorktreeCreate` hook still runs there, only to
   reproduce Claude's own default (a branch `worktree-<name>` from the session's HEAD).
 - **Work name:** `<type>/<slug>` (for example `fix/prune-worktrees`), what a task is called. It
