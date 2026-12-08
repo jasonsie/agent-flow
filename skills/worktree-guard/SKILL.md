@@ -57,6 +57,22 @@ or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them
    `rm` tags its tip `archive/<slug>`, and refuses unpushed or uncommitted work without
    `--force`.
 
+## Parallel work
+
+Agents build faster than the person lands PRs, and a worktree not shipped has no branch and
+no PR: once its session ends, only `list` knows it. So:
+
+- **Cap.** Before `worktree new`, run `list`: with three worktrees of this repo not yet
+  shipped, ship or finish one of them first.
+- **Build on main only.** `ship-pr` opens PRs against the default branch, so a task that
+  needs another unlanded task waits for it to land. Never start a worktree on top of another;
+  tickets that share a file go one after another.
+- **One worktree per task**, never one per checkpoint.
+- **End shipped.** Before the session's last reply, its worktree is shipped (`ship-pr`); work
+  not finished ships its finished part, with what is left in the PR body. A draft worth
+  keeping is committed and shipped, never left uncommitted.
+- **Close what is replaced** in the same session: the issue or PR a new one supersedes.
+
 ## Fix an open PR
 
 A first edit with no PR named is a new task. To change a PR that is open, run `ai-dotfiles
