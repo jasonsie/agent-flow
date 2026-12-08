@@ -111,6 +111,9 @@ class GuardCallsTest(unittest.TestCase):
         self.assertEqual(guard.new_names('ai-dotfiles worktree new --repo /a b/c && ls x/y'), ['b/c'])
         self.assertEqual(guard.new_names('ai-dotfiles worktree list; ai-dotfiles worktree new a/b'), ['a/b'])
         self.assertEqual(guard.new_names('ai-dotfiles worktree new'), [])
+        for command in ('ai-dotfiles worktree new fix/x --on fix/a', 'ai-dotfiles worktree new --on fix/a fix/x',
+                        'ai-dotfiles worktree new --on=fix/a fix/x'):
+            self.assertEqual(guard.new_names(command), ['fix/x'], command)
 
     def test_a_pr_fix_is_named_by_its_number_apart_from_any_work_name(self):
         self.assertEqual(guard.new_names('ai-dotfiles worktree pr 7'), ['#7'])
@@ -730,6 +733,58 @@ class NewTest(OriginRepo):
         self.assertFalse(guard.claim_file(self.linked('fix-x')).exists())
         self.assertIn(f'Claude Code: call EnterWorktree with path "{self.linked("fix-x")}"', out)
         self.assertIn('other CLIs', out)
+
+
+class StackedTest(OriginRepo):
+    """`worktree new <type>/<slug> --on <type>/<slug>`: on top of another work's pushed branch."""
+
+    def push_base(self, name='feat/a'):
+        """Another work shipped: origin has its branch, this clone has not fetched it."""
+        clone = self.repo.parent / 'shipper'
+        git(self.repo.parent, 'clone', '-q', str(self.origin), str(clone))
+        git(clone, 'config', 'user.email', 't@example.com')
+        git(clone, 'config', 'user.name', 'T')
+        (clone / 'base.txt').write_text('x\n')
+        git(clone, 'add', '.')
+        git(clone, 'commit', '-q', '-m', 'the base work')
+        git(clone, 'push', '-q', 'origin', f'HEAD:refs/heads/{name}')
+        return git(clone, 'rev-parse', 'HEAD')
+
+    def new(self, *args):
+        return self.cli('new', *args, '--repo', str(self.repo))
+
+    def test_it_starts_from_the_fetched_base_branch_and_records_it(self):
+        tip = self.push_base()
+        status, out = self.new('feat/b', '--on', 'feat/a')
+        self.assertEqual(status, 0, out)
+        self.assertIn(f'from origin/feat/a at {tip[:7]}', out)
+        self.assertEqual(git(self.linked('feat-b'), 'rev-parse', 'HEAD'), tip)
+        meta = guard.read_meta(self.repo, 'feat-b')
+        self.assertEqual((meta['work'], meta['base'], meta['from'], meta['onto']), ('feat/b', tip, 'origin/feat/a', 'feat/a'))
+
+    def test_a_base_never_pushed_is_refused_with_why_and_nothing_is_made(self):
+        git(self.repo, 'branch', 'feat/local')  # here only
+        for base in ('feat/local', 'feat/nowhere'):
+            status, out = self.new('feat/b', '--on', base)
+            self.assertEqual(status, 1, out)
+            self.assertIn(f'cannot start feat/b on {base}: origin has no branch {base}', out)
+            self.assertIn('never pushed', out)
+        self.assertFalse(self.linked('feat-b').exists())
+
+    def test_a_base_must_be_a_work_name(self):
+        status, out = self.new('feat/b', '--on', 'main')
+        self.assertEqual(status, 1, out)
+        self.assertIn('--on takes another work\'s <type>/<slug>', out)
+        self.assertFalse(self.linked('feat-b').exists())
+
+    def test_list_shows_the_base_only_when_it_is_not_the_default_branch(self):
+        self.push_base()
+        self.assertEqual(self.new('feat/b', '--on', 'feat/a')[0], 0)
+        self.assertEqual(self.new('feat/c')[0], 0)
+        lines = self.cli('list', '--repo', str(self.repo))[1].splitlines()
+        stacked, plain = (next(line for line in lines if line.startswith(name)) for name in ('feat-b', 'feat-c'))
+        self.assertIn('base: feat/a', stacked)
+        self.assertNotIn('base:', plain)
 
 
 CLIS = ('claude', 'codex', 'pi', 'agy')
