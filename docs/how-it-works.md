@@ -562,8 +562,7 @@ gets its setup from the committed `.claude/settings.json`:
     twice, the commit gate runs twice with one verdict, and each skill loads once (personal over
     project).
   - **Platforms.** This amends ADR-0005 Q3 (macOS only): a cloud session's Linux VM is a second
-    platform, for Claude Code alone. launchd and the healthcheck's launchd check step aside off
-    macOS.
+    platform, for Claude Code alone. launchd steps aside off macOS.
 - **Remote Control has no gaps:** the phone drives a session on the Mac, with every tool, while
   the Mac is awake.
 - **Check a session:** paste this probe into a cloud session on this repo. On another repo, ask for
