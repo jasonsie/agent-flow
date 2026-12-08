@@ -1,6 +1,6 @@
 """worktree-flow: `/worktree-flow` toggles a repo's worktree flow once the person says yes
 (in a dialog on macOS, at the terminal elsewhere)."""
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 import importlib.util
 import io
 import os
@@ -144,7 +144,8 @@ class TerminalTest(unittest.TestCase):
         while child.poll() is None:  # read on, as a terminal does: macOS holds an exit until the echo is read
             self.assertLess(time.monotonic(), deadline, 'the script did not end')
             if select.select([person], [], [], 0.1)[0]:
-                os.read(person, 1024)
+                with suppress(OSError):  # Linux may fail the read once the session that had the terminal ends
+                    os.read(person, 1024)
         out, err = child.communicate(timeout=30)
         return child.returncode, out + err, shown
 
