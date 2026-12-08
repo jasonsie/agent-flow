@@ -298,6 +298,15 @@ class StackedTest(unittest.TestCase):
                      for p in ('gh pr merge', 'gh api -X PATCH repos/o/r/pulls/9 -f base=main', 'git push -q origin --delete')]
             self.assertEqual(order, sorted(order), argv)
 
+    def test_the_one_run_form_moves_the_prs_above_to_the_merged_prs_own_base(self):
+        """A rerun after PR #7 merged into feat/a: preflight's base is main, the PR's is not."""
+        merged = dict(PR, state='MERGED', baseRefName='feat/a')
+        code, output, err, fake = run(**{'gh pr list': json.dumps([merged]),
+                                         'gh pr list --base feat/x': json.dumps([{'number': 9}]), 'gh api -X PATCH': OK})
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('retarget   #9 -> feat/a', output)
+        self.assertTrue(fake.ran('gh api -X PATCH repos/o/r/pulls/9 -f base=feat/a'))
+
 
 class FastForwardTest(unittest.TestCase):
     """The main checkout moves only when git can do it without touching uncommitted files."""

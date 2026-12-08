@@ -117,15 +117,16 @@ def refuse_stacked(number, base):
                f'landed; land it first, or point this PR at {default} ({point}) and check its diff, then rerun')
 
 
-def retarget(repo, dry):
-    """Point the open PRs stacked on the branch just merged at its base, before the branch goes.
+def retarget(repo, base, dry):
+    """Point the open PRs stacked on the branch just merged at `base`, the merged PR's own, before
+    the branch goes.
     GitHub's auto-delete does this itself, but deleting the branch by push first closes them."""
     text = git_run.out(['gh', 'pr', 'list', '--base', repo.branch, '--state', 'open', '--json', 'number'],
                        what='gh pr list')
     for above in json.loads(text or '[]'):
         git_run.act(['gh', 'api', '-X', 'PATCH', f'repos/{repo.slug}/pulls/{above["number"]}', '-f',
-                     f'base={repo.base}', '--silent'], dry)
-        git_run.step('retarget', f'#{above["number"]} -> {repo.base}')
+                     f'base={base}', '--silent'], dry)
+        git_run.step('retarget', f'#{above["number"]} -> {base}')
 
 
 def pull_request(number, dry=False):
@@ -155,7 +156,7 @@ def run_number(args):
     step('review', at('review', approve_pr.review, pr, login, token, dry))
     step('tag', at('tag', tag, repo, pr, dry, ref=repo.tip))
     step('merge', at('merge', merge_pr.merge, pr, dry))
-    at('retarget', retarget, repo, dry)
+    at('retarget', retarget, repo, repo.base, dry)
     step('branch', 'deleted on origin' if at('branch', prune_branch.delete_remote, repo.branch, dry) else 'gone already')
     back = at('prune', prune_branch.finish, repo, dry, number=pr['number'])
     print(('would land ' if dry else 'landed ') + pr['url'])
@@ -180,7 +181,7 @@ def run(args):
     step('review', at('review', approve_pr.review, pr, login, token, dry))
     step('tag', at('tag', tag, repo, pr, dry))
     step('merge', at('merge', merge_pr.merge, pr, dry))
-    at('retarget', retarget, repo, dry)
+    at('retarget', retarget, repo, pr.get('baseRefName') or repo.base, dry)  # repo.base is the default
     back = at('prune', prune_branch.finish, repo, dry)
     print(('would land ' if dry else 'landed ') + pr['url'])
     if back:
