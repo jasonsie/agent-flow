@@ -71,5 +71,9 @@ never landed, since its commits then join this PR. The default branch is read fr
 (`git remote set-head origin -a` sets it). Landing a base prints `retarget` lines for the PRs
 stacked on it.
 
+Limit: the one-run form does not know a branch is stacked. With no PR open yet it counts commits
+against the default branch and opens the PR there, so the lower work's commits land with it. For
+stacked work, open the PR with `ship-pr` and land it by number.
+
 A `worktree` line with `skipped:` is not a stop: the PR has landed. Say why the folder stays;
 once it is clean, `ai-dotfiles worktree shipped <folder>` deletes it, with no second tag.
