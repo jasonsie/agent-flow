@@ -180,10 +180,10 @@ class Reader:
         if start in self.unclosed:
             self.at = start + 1
             return None
-        found, pending, folder = len(self.found), self.pending, self.folder
+        found, pending, folder, zshy = len(self.found), self.pending, self.folder, self.zshy
         self.pending = []
         closed = self.block(closing=True)
-        self.pending, self.folder = pending, folder
+        self.pending, self.folder, self.zshy = pending, folder, zshy  # the word around it keeps its mark
         if closed:
             return self.text[start:self.at]
         del self.found[found:]

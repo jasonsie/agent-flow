@@ -591,12 +591,24 @@ def raw_removal(command, folder):
     return ''
 
 
+def marked(command):
+    """Whether a word of the command line, or of the text an `eval` in it runs, carries the reader's
+    zsh mark (`shell_reader.ZshWord`)."""
+    for run in shell_reader.read(command):
+        if any(isinstance(word, shell_reader.ZshWord) for word in run.words):
+            return True
+        argv, _ = program_of(run.words)
+        if argv[:1] == ['eval'] and marked(' '.join(argv[1:])):
+            return True
+    return False
+
+
 def zsh_tilde(command):
     """Whether a shell command line has a word that begins with a `~` zsh expands and the reader,
     reading as bash, does not (`~\\/x`, `~"/x"`, `~$USER`), next to a command the guard judges (a
     worktree command, a git write, `git` or `rm`): what the path means then depends on the shell, so
     the guard does not guess. Quoted text and heredocs are no words, so a `~$5` in a message is none."""
-    if not any(isinstance(word, shell_reader.ZshWord) for run in shell_reader.read(command) for word in run.words):
+    if not marked(command):
         return False
     return bool(guard_runs(command) or git_changes(command)
                 or any(name in ('git', 'rm') for name, _, _ in commands_in(command)))

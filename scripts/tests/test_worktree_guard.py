@@ -1318,6 +1318,13 @@ class ZshTildeTest(LiveWorktrees):
             self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
         self.assertIn('zsh', json.dumps(self.say('claude', 'git commit -m x ~$USER/y', cwd=self.linked('fix-free'))))
 
+    def test_the_mark_survives_a_substitution_and_an_eval(self):
+        for command in ('cd ~\\/repo$(true) && ai-dotfiles worktree rm fix-live --force',
+                        'cd ~"$(echo /repo)" && ai-dotfiles worktree rm fix-live --force',
+                        "eval 'cd ~\\/repo && ai-dotfiles worktree rm fix-live --force'",
+                        "eval 'rm -rf ~\\/repo/.claude/worktrees/fix-live'"):
+            self.assertIn('zsh', json.dumps(self.say('claude', command, cwd=self.repo.parent)), command)
+
     def test_the_same_words_elsewhere_and_the_plain_forms_are_left_alone(self):
         for command in ('echo ~"/x"', 'ls ~\\/x', 'echo "~/x" ~/y', 'echo a~"b"', 'cd ~/repo && echo hi',
                         'ai-dotfiles worktree list --repo=~\\/x'):
