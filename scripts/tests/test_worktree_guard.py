@@ -1585,6 +1585,25 @@ class MoreSpellingsTest(LiveWorktrees):
         self.passes('rm -rf *', 'rm -rf .c*', 'rm -rf build/{a,b} dist*', 'mv *.txt build/', 'rm -rf ./{build,.cache}', cwd=own)
         self.passes('rm -rf *', 'rm -rf x{1,2}', 'rm -rf .claude/worktrees/*/build')
 
+    def test_many_globbed_names_cost_one_look_at_the_worktrees(self):
+        own = self.linked('fix-free')
+        for n in range(50):
+            (own / 'node_modules' / f'p{n}').mkdir(parents=True)
+        for command in ('rm -rf node_modules/*', 'rm -rf ../*/node_modules'):
+            with patch.object(guard, 'live_worktrees', wraps=guard.live_worktrees) as looked:
+                self.say('claude', command, cwd=own)
+            self.assertLessEqual(looked.call_count, 2, command)
+
+    def test_with_dotglob_set_a_star_takes_the_dot_folders_too(self):
+        self.refused('shopt -s dotglob; rm -rf *', 'shopt -s nullglob dotglob && rm -rf ./*',
+                     'setopt globdots; rm -rf *', 'setopt GLOB_DOTS && rm -rf *')
+        self.passes('rm -rf *', 'shopt -u dotglob; rm -rf *', 'rm -rf *; shopt -s dotglob')
+
+    def test_braces_that_spell_too_many_words_are_refused(self):
+        for command in ('rm -rf ' + '{a,b}' * 24, 'mv ' + '{a,b}' * 11 + ' /tmp'):
+            self.assertIn('more than 1024 words', json.dumps(self.say('claude', command)), command)
+        self.passes('rm -rf ' + '{a,b}' * 10)
+
 
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""

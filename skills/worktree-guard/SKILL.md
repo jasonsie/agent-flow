@@ -34,9 +34,10 @@ shell runs them, and a path with a variable in it by the repo it sits in; `xargs
 `rm --force` its names, so give the name directly. A word that begins with a `~` zsh expands and
 bash does not (`~\/x`, `~"/x"`, `~$USER`) next to such a command is refused: spell the path out.
 The names of `rm`, `mv` (every source) and `git worktree remove` are braced and globbed against
-the folders there, and `env -S`/`-P`, `caffeinate` and `$'...'` are read.
+the folders there (dot names too after `shopt -s dotglob` or `setopt globdots`; braces that spell more
+than 1024 words are refused), and `env -S`/`-P`, `caffeinate` and `$'...'` are read.
 Not read, so they pass: `find -delete`, a glob after a variable (`"$PWD"/.cl*`) or in a `cd`
-(`cd .cl* && ...`), a `{1..3}` range, and a wrapper not named here (`flock`, `setsid`).
+(`cd .cl* && ...`), a `{1..3}` range, dotglob set some other way (`bash -O dotglob`), and a wrapper not named here (`flock`, `setsid`).
 A path through a symlink to a worktree is read as the worktree and refused.
 A worktree git cannot read (its `.git` is gone) is removed only by a person's `worktree rm <name> --force`: without it, and in `prune` and the sweep, it is kept and named; an agent's `--force` is refused. The person's `--force` tags the commit its record's HEAD holds (when no ref has it) before removing, or says that no HEAD could be read.
 
