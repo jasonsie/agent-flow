@@ -1356,6 +1356,15 @@ class ScopedRemovalTest(LiveWorktrees):
         for command in ('git worktree remove nothing-by-that-name', 'git worktree move /tmp/a /tmp/b'):
             self.assertTrue(self.plain(self.say('claude', command)), command)
 
+    def test_a_path_whose_repo_part_the_guard_cannot_read_is_looked_up_in_the_nearest_repo(self):
+        for command in ('rm -rf "$PWD/.claude/worktrees/fix-live"',
+                        'rm -rf "$(git rev-parse --show-toplevel)/.claude/worktrees/fix-live"',
+                        'git worktree remove --force "$PWD/.claude/worktrees/fix-live"',
+                        'rm -rf ~+/.claude/worktrees/fix-live', 'cd "$REPO" && rm -rf .claude/worktrees/fix-live'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+        self.make('agent-abc')
+        self.assertTrue(self.plain(self.say('claude', 'rm -rf "$PWD/.claude/worktrees/agent-abc"')))
+
     def test_a_folder_named_dot_claude_is_guarded_only_where_it_holds_guarded_worktrees(self):
         scratch = self.repo.parent / 'fixture'
         (scratch / '.claude').mkdir(parents=True)

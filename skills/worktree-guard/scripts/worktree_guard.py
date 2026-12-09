@@ -504,6 +504,8 @@ def guarded_by(path, folder):
         held = [n for n in range(len(parts)) if parts[n:n + 2] == LINKED.parts]
         if held:
             main, rest = Path(*parts[:held[0]]), parts[held[0] + 2:]
+            if not main.is_dir() and (near := worktree_of(main)):  # `$PWD/...`: the part the shell fills in is unread
+                main = main_of(near)
             children = guarded_children(main)
             if len(rest) > 1:
                 continue
