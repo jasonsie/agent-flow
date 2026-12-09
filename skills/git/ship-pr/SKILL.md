@@ -54,8 +54,9 @@ The message names the step, e.g. `ship-pr stopped at checks: ...`; nothing is un
   commits rewritten before the merge. Start again with `worktree new`, `git cherry-pick` your own
   commits there and ship from there; ask the user before removing this worktree. (A base that
   landed as it was is not a stop: the PR opens against the default branch.)
-- **checks**: the message names the failing command. Fix it in the worktree, commit, rerun.
-  Nothing was pushed. "No Verify block": the repo has no checks to run; ask the user whether to
+- **checks**: the message names the failing command, its failing lines and the file with its full
+  output. Fix it in the worktree, commit, rerun. A test that passes on its own is flaky: open an
+  issue naming it. Nothing was pushed. "No Verify block": the repo has no checks to run; ask the user whether to
   add one or ship with `--no-checks`.
 - **push (a PR fix), the branch moved on or origin refused**: origin's branch holds a commit this
   worktree lacks, or it is protected. Nothing is deleted; fix the cause and rerun.
