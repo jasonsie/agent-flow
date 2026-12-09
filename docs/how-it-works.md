@@ -683,8 +683,9 @@ gets its setup from the committed `.claude/settings.json`:
   worktree is made or a session ends; one holding uncommitted files or unpushed commits stays,
   listed as LEFT BEHIND, until a session takes it over or `worktree rm` drops it
   (`rm --force` is the person's, not an agent's, on a worktree another live session owns or
-  one holding uncommitted files; `git worktree remove` or `prune` and a recursive `rm` of a
-  worktree are refused from an agent, which uses `worktree rm`).
+  one holding uncommitted files; `git worktree remove` or `move` and a recursive `rm` of a
+  worktree the guard made, or one another session works in, are refused from an agent, which
+  uses `worktree rm`).
 - **Label:** the line on an agent's row in Herdr's sidebar, type › status › result: what the
   prompt is for, whose move it is, and what the move is when it is the person's
   (`execute › wait › ask`). The `herdr-title` hook sets it; see `features/herdr-title/SKILL.md`.

@@ -22,12 +22,16 @@ agent's own. The guard refuses all of them from an agent, so ask the user. An ag
 `rm --force` its own clean worktree, or an unowned one with only unpushed commits (the archive tag
 keeps them).
 
-The guard also refuses, from an agent, the other ways to delete a worktree: `git worktree remove`
-of one, `git worktree prune`, and a recursive `rm` of a worktree, of `.claude/worktrees` or of
-`.claude` (a folder inside a worktree is fine). Use `ai-dotfiles worktree rm <name>`. It reads
-`env -C`, `eval` and backticks as the shell runs them; `xargs` cannot hand `rm --force` its names,
-so give the name directly. A `~` that zsh expands and bash does not (`~\/x`, `~"/x"`, `~$USER`) next
-to such a command is refused: spell the path out.
+The guard also refuses, from an agent, the other ways to delete a worktree it looks after (one it
+made, which has its record, or one another live session works in): `git worktree remove` or `move`
+of one, and a recursive `rm` of one, of `.claude/worktrees` or of `.claude` holding such worktrees
+(a folder inside a worktree is fine). Use `ai-dotfiles worktree rm <name>`. A worktree no one works
+in that the guard did not make (Claude's own `agent-x`), `git worktree prune`, and a `.claude`
+without such worktrees pass. A recursive `rm` fed by `xargs` is refused only where it can reach one.
+It reads `env -C`, `eval`, backticks and a wrapper's options (`timeout 5`, `nice -n 5`) as the shell
+runs them; `xargs` cannot hand `rm --force` its names, so give the name directly. A word that
+begins with a `~` zsh expands and bash does not (`~\/x`, `~"/x"`, `~$USER`) next to such a command
+is refused: spell the path out.
 
 ## Where the work shows
 

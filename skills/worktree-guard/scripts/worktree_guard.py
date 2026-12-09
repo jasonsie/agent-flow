@@ -26,7 +26,8 @@ worktrees; ../feature.json says which events, per CLI. A cloud session runs none
 already works alone on its own branch, and the guard's records belong to a Mac.
 
 A repo that is off (the default) gets nothing: every edit passes, with no owner, no move and no
-message. The guard no longer moves a clashing session into an agent/<cli>-<id8> worktree; ones
+message, and Claude's own worktrees there are left alone (a worktree the guard made earlier keeps
+its guard against a raw removal). The guard no longer moves a clashing session into an agent/<cli>-<id8> worktree; ones
 made before can still be listed and removed. An edit is a file-edit tool or a git command that
 changes the working tree or the index. Subagents share their parent's ownership. A failure never
 blocks an edit; it says the edit was not protected.
