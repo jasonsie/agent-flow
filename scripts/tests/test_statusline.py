@@ -574,59 +574,6 @@ class GatewayServedTest(unittest.TestCase):
         self.assertEqual(self.served([served_line('abc', 'gemini-3.8-flash', 'agy-cli')], head=old + padding), 'agy-cli')
 
 
-class LimitsCommandTest(unittest.TestCase):
-    """`ai-dotfiles statusline limits --json`: the windows to show, for a renderer that asks no gateway itself (Pi's)."""
-
-    def limits(self, *args, entries=QUOTAS['data']):
-        asked = []
-        def fake(env=None, opener=None):
-            asked.append(env)
-            return entries
-        out = io.StringIO()
-        with patch.object(statusline, 'gateway_reply', fake), patch.object(statusline.time, 'time', return_value=NOW):
-            status = statusline.main(io.StringIO(''), out, ['limits', '--json', *args])
-        return status, json.loads(out.getvalue()), asked
-
-    def test_a_named_route_gets_its_account_s_windows(self):
-        status, found, asked = self.limits('--model', 'claude/claude-opus-5-5', '--gateway', 'http://127.0.0.1:3425/v1')
-        self.assertEqual(status, 0)
-        self.assertEqual(asked, [{statusline.GATEWAY_ENV: 'http://127.0.0.1:3425/v1'}])
-        self.assertEqual(found, {'answered': True, 'windows': [{'label': '', 'used': 63, 'resets': 1794204000.0},
-                                             {'label': '', 'used': 51, 'resets': 1794441600.0},
-                                             {'label': '7 days · Fable', 'used': 45, 'resets': 1794441600.0}]})
-        status, found, _ = self.limits('--model', 'codex/gpt-6-luna', '--gateway', 'http://127.0.0.1:3425/v1')
-        self.assertEqual([window['label'] for window in found['windows']], ['30 days'])
-
-    def test_a_route_the_gateway_does_not_list_gets_none(self):
-        self.assertEqual(self.limits('--model', 'agy-cli/claude-opus-5-5', '--gateway', 'http://127.0.0.1:3425/v1')[1],
-                         {'answered': True, 'windows': []})
-
-    def test_a_group_takes_the_account_that_served_it_in_the_session(self):
-        with patch.object(statusline, 'gateway_served', lambda session, model: 'codex' if session == 's1' else None):
-            found = self.limits('--model', 'auto/gpt-6-luna', '--gateway', 'http://127.0.0.1:3425/v1', '--session', 's1')[1]
-        self.assertEqual([window['label'] for window in found['windows']], ['30 days'])
-
-    def test_no_gateway_or_one_that_fails_gives_none_and_exit_0(self):
-        self.assertEqual(self.limits('--model', 'claude/x')[2], [{statusline.GATEWAY_ENV: ''}])
-        out = io.StringIO()
-        statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x'])  # the real lookup: no URL, no ask
-        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
-        refused = io.StringIO()
-        with patch.object(statusline.urllib.request, 'build_opener', return_value=Opener(OSError('refused'))):
-            statusline.main(io.StringIO(''), refused, ['limits', '--json', '--model', 'claude/x', '--gateway', 'http://127.0.0.1:1'])
-        self.assertEqual(json.loads(refused.getvalue()), {'answered': False, 'windows': []})
-        out = io.StringIO()
-        with patch.object(statusline, 'gateway_reply', side_effect=RuntimeError('boom')):
-            self.assertEqual(statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x']), 0)
-        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
-
-    def test_a_gateway_on_another_machine_is_never_asked(self):
-        out = io.StringIO()
-        with patch.object(statusline.urllib.request, 'build_opener', side_effect=AssertionError('asked')):
-            statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x', '--gateway', 'https://gw.example.com/v1'])
-        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
-
-
 class MainTest(unittest.TestCase):
     def run_main(self, text):
         out = io.StringIO()

@@ -35,11 +35,6 @@ answered last. Its "5 hours" and "7 days" show with no label, as Claude's own do
 keep its names. A gateway elsewhere is never asked. The script never fails: on bad input, or a
 gateway that does not answer, it prints what it can and exits 0, so a broken payload cannot
 blank the line. Runs on any python3 (3.9+).
-
-`statusline limits --json --model <id> --gateway <url> [--session <id>]` prints only the windows, as
-{"answered": bool, "windows": [{label, used, resets}]}, for Pi's footer, which renders natively and
-asks no gateway itself: its model's base URL stands in for ANTHROPIC_BASE_URL, the account is chosen
-the same way, and `answered` is false when no gateway answered, so Pi keeps the windows it shows.
 """
 from datetime import datetime
 import json
@@ -411,30 +406,7 @@ def render(data, facts=None, now=None, tz=None, ask=gateway_entries, served=gate
     return render_facts(facts_of(data, facts, now, ask, served), now, tz)
 
 
-def limits_of(model, gateway='', session=None, now=None):
-    """{'answered', 'windows': [{label, used, resets}]}: the windows a gateway on this machine
-    (`gateway`, its base URL) holds for `model`, the account chosen as for a payload. `answered` is
-    false when no gateway answered (none, elsewhere, failed), so a caller can keep what it showed."""
-    try:
-        entries = gateway_reply({GATEWAY_ENV: gateway})
-        data = {'model': {'id': model}, 'session_id': session}
-        windows = windows_of(data, now, lambda: entries or [], lambda session, model: gateway_served(session, model))
-        return {'answered': entries is not None, 'windows': windows}
-    except Exception:  # never fails: no windows rather than an error
-        return {'answered': False, 'windows': []}
-
-
-def limits_main(argv, stdout):
-    """`statusline limits --json --model <id> [--gateway <url>] [--session <id>]`, for Pi's footer."""
-    options = dict(zip(argv[::2], argv[1::2])) if len(argv) % 2 == 0 else {}
-    found = limits_of(options.get('--model', ''), options.get('--gateway', ''), options.get('--session'))
-    print(json.dumps(found), file=stdout)
-    return 0
-
-
-def main(stdin=sys.stdin, stdout=sys.stdout, argv=()):
-    if list(argv[:1]) == ['limits']:
-        return limits_main([arg for arg in argv[1:] if arg != '--json'], stdout)
+def main(stdin=sys.stdin, stdout=sys.stdout):
     try:
         try:
             data = json.loads(stdin.read() or '{}')
@@ -449,4 +421,4 @@ def main(stdin=sys.stdin, stdout=sys.stdout, argv=()):
 
 
 if __name__ == '__main__':
-    sys.exit(main(argv=sys.argv[1:]))
+    sys.exit(main())
