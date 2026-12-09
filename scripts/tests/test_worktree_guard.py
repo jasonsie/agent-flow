@@ -1372,6 +1372,13 @@ class ScopedRemovalTest(LiveWorktrees):
         self.make('agent-abc')
         self.assertTrue(self.plain(self.say('claude', 'rm -rf "$PWD/.claude/worktrees/agent-abc"')))
 
+    def test_a_bare_name_is_a_worktree_only_to_git(self):
+        (self.repo / 'fix-free').mkdir()  # an ordinary folder that shares a guarded worktree's name
+        for cwd in (self.repo, self.linked('fix-live')):
+            for command in ('rm -rf fix-free', 'git log --format=%h fix-free | xargs rm -rf'):
+                self.assertTrue(self.plain(self.say('claude', command, cwd=cwd)), (cwd, command))
+        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'git worktree remove fix-free')))
+
     def test_a_folder_named_dot_claude_is_guarded_only_where_it_holds_guarded_worktrees(self):
         scratch = self.repo.parent / 'fixture'
         (scratch / '.claude').mkdir(parents=True)

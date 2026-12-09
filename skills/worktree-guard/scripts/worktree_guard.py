@@ -488,15 +488,15 @@ def guarded_children(main):
     return found
 
 
-def guarded_by(path, folder):
+def guarded_by(path, folder, bare=False):
     """What the guard looks after that `path` (as a shell command in `folder` names it) reaches, as
     'record', 'claimed' or '': a guarded worktree itself, or `.claude/worktrees` or the `.claude`
     that holds them, or a pattern that could match one, when guarded ones are in it. A folder
-    inside a worktree is not reached: an agent clears its own build folders. A bare name is also
-    read as git reads it, as a worktree of this repo."""
+    inside a worktree is not reached: an agent clears its own build folders. With `bare`, a bare name
+    is also read as git reads its `worktree remove` and `move` arguments, as a worktree of this repo."""
     spelled = Path(os.path.realpath(os.path.join(folder, path))).parts
     options = [spelled]
-    top = worktree_of(folder) if FOLDER_NAME.fullmatch(path) and not set(path) <= {'.'} else None
+    top = worktree_of(folder) if bare and FOLDER_NAME.fullmatch(path) and not set(path) <= {'.'} else None
     if top is not None:
         options.append(Path(os.path.realpath(main_of(top) / LINKED / path)).parts)
     kinds = set()
@@ -566,7 +566,7 @@ def raw_removal(command, folder):
                 words = [word for word in args[at + 2:] if not word.startswith('-')]
                 if args[at + 1] == 'move':
                     words = words[:1]  # the second is where it goes
-                found = [guarded_by(word, here) for word in words if word != STDIN_ARGS]
+                found = [guarded_by(word, here, bare=True) for word in words if word != STDIN_ARGS]
                 if STDIN_ARGS in words and (top := worktree_of(here)) and guarded_children(main_of(top)):
                     found.append('record')
                 kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
