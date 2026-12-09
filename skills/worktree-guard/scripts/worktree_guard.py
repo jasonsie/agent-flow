@@ -4,7 +4,8 @@
   worktree-guard list   [--repo DIR]                  linked worktrees: owner, branch, merged, left behind
   worktree-guard done   DESCRIPTION [--path DIR]      a linked worktree's one-line summary
   worktree-guard rm     NAME [--force] [--repo DIR]   archive tag, then remove worktree and branch
-                                                      (--force, people only: another live session's, or uncommitted)
+                                                      (--force, people only: another live session's, or uncommitted;
+                                                      agents use this, not `git worktree remove` or `rm -r`)
   worktree-guard prune  [--repo DIR]                  rm every merged, clean, unowned one
   worktree-guard new    <type>/<slug> [--on <type>/<slug>] [--repo DIR]
                                                       a detached worktree from origin's default branch,

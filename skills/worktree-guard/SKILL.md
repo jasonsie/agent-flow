@@ -22,6 +22,13 @@ agent's own. The guard refuses all of them from an agent, so ask the user. An ag
 `rm --force` its own clean worktree, or an unowned one with only unpushed commits (the archive tag
 keeps them).
 
+The guard also refuses, from an agent, the other ways to delete a worktree: `git worktree remove`
+of one, `git worktree prune`, and a recursive `rm` of a worktree, of `.claude/worktrees` or of
+`.claude` (a folder inside a worktree is fine). Use `ai-dotfiles worktree rm <name>`. It reads
+`env -C`, `eval` and backticks as the shell runs them; `xargs` cannot hand `rm --force` its names,
+so give the name directly. A `~` that zsh expands and bash does not (`~\/x`, `~"/x"`, `~$USER`) next
+to such a command is refused: spell the path out.
+
 ## Where the work shows
 
 Claude Code's and Antigravity's status lines show the work name while the session has a worktree.
