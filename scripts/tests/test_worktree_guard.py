@@ -1358,6 +1358,27 @@ class ScopedRemovalTest(LiveWorktrees):
             self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
 
 
+class XargsRmTest(LiveWorktrees):
+    """A recursive rm fed by xargs is refused only where it can reach a guarded worktree (#293)."""
+
+    def test_common_cleanups_pass_everywhere(self):
+        for cwd in (self.repo, self.linked('fix-free'), self.repo.parent):
+            for command in ('find . -name __pycache__ | xargs rm -rf', 'find . -name __pycache__ -print0 | xargs -0 rm -rf',
+                            'git ls-files -z --others --ignored --exclude-standard | xargs -0 rm -rf',
+                            'ls build dist | xargs rm -r', 'echo x | xargs rm'):
+                for cli in CLIS if cwd == self.repo else ('claude',):
+                    self.assertTrue(self.plain(self.say(cli, command, cwd=cwd)), (cwd, command))
+
+    def test_what_can_reach_a_guarded_worktree_is_still_refused(self):
+        worktrees = self.repo / '.claude/worktrees'
+        for command, cwd in (('ls -d .claude/worktrees/* | xargs rm -rf', self.repo),
+                             ('find .claude/worktrees -mindepth 1 -maxdepth 1 | xargs rm -rf', self.repo),
+                             (f'find {self.repo_q}/.claude/worktrees -maxdepth 1 -print0 | xargs -0 rm -rf', self.repo.parent),
+                             ('ls | xargs rm -rf', worktrees), ('ls | xargs rm -rf', self.repo / '.claude'),
+                             ('cd .claude/worktrees && ls | xargs rm -rf', self.repo)):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command, cwd=cwd)), (command, cwd))
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 

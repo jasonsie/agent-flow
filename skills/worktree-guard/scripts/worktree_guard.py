@@ -486,7 +486,7 @@ def guarded_by(path, folder):
     read as git reads it, as a worktree of this repo."""
     spelled = Path(os.path.realpath(os.path.join(folder, path))).parts
     options = [spelled]
-    top = worktree_of(folder) if '/' not in path else None
+    top = worktree_of(folder) if FOLDER_NAME.fullmatch(path) and not set(path) <= {'.'} else None
     if top is not None:
         options.append(Path(os.path.realpath(main_of(top) / LINKED / path)).parts)
     kinds = set()
@@ -510,6 +510,30 @@ def guarded_by(path, folder):
             continue
         kinds |= set(children.values())
     return 'record' if 'record' in kinds else 'claimed' if kinds else ''
+
+
+def inside_worktree(folder):
+    """Whether `folder` is a linked worktree or a folder in one."""
+    parts = Path(os.path.realpath(folder)).parts
+    return any(parts[n:n + 2] == LINKED.parts and len(parts) - n >= 3 for n in range(len(parts)))
+
+
+def stdin_reaches_worktrees(command, folder, here):
+    """Whether what feeds an `xargs rm -r` run in `here` can name a guarded worktree: it runs in
+    `.claude/worktrees` or `.claude`, or a command of the line names a path that reaches one. The
+    folder the line runs in, and what is below it, are not that when it is inside a worktree: an
+    agent clears its own."""
+    if guarded_by('.', here) and not inside_worktree(here):
+        return True
+    for _, args, moved in commands_in(command):
+        there = os.path.join(folder, moved)
+        for word in own_args(args):
+            if word.startswith('-') or word == STDIN_ARGS or not guarded_by(word, there):
+                continue
+            below = Path(os.path.realpath(os.path.join(there, word))).parts[:len(Path(os.path.realpath(there)).parts)]
+            if not (inside_worktree(there) and below == Path(os.path.realpath(there)).parts):
+                return True
+    return False
 
 
 def raw_removal(command, folder):
@@ -541,7 +565,8 @@ def raw_removal(command, folder):
                 word for word in args if word.startswith('-')]
             if '--recursive' in options or any(re.fullmatch(r'-[A-Za-z]*[rR][A-Za-z]*', word) for word in options):
                 paths = args[args.index('--') + 1:] if '--' in args else [word for word in args if not word.startswith('-')]
-                found = ['record' if word == STDIN_ARGS else guarded_by(word, here) for word in paths]
+                found = [('record' if stdin_reaches_worktrees(command, folder, here) else '') if word == STDIN_ARGS
+                         else guarded_by(word, here) for word in paths]
                 kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
                 if kind and hit != 'record':
                     hit, what = kind, 'a recursive rm of a linked worktree'
