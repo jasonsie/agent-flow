@@ -1566,6 +1566,12 @@ class MoreSpellingsTest(LiveWorktrees):
                      f'caffeinate -t 5 {gone}', f'/usr/bin/caffeinate -i {gone}')
         self.passes("env -S 'ls -l'", 'caffeinate -i make test', 'env -P /bin ls')
 
+    def test_every_source_of_an_mv_is_read(self):
+        self.refused('mv x .claude/worktrees/NAME /tmp/z', 'mv -t /tmp/z .claude/worktrees/NAME',
+                     'mv -t/tmp/z x .claude/worktrees/NAME', 'mv --target-directory=/tmp/z .claude/worktrees/NAME',
+                     'mv --target-directory /tmp/z .claude/worktrees/NAME', 'mv -T .claude/worktrees/NAME /tmp/z')
+        self.passes('mv x y .claude/worktrees/NAME', 'mv -t .claude/worktrees/fix-live x y', 'mv a b /tmp')
+
 
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""

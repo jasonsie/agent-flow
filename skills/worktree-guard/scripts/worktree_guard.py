@@ -622,6 +622,26 @@ def stdin_reaches_worktrees(command, folder, here, session=None):
     return False
 
 
+def mv_sources(args):
+    """The names an `mv` takes away: all but the last, which is where they go, or all of them when
+    `-t` / `--target-directory` says where."""
+    names, targeted, at = [], False, 0
+    while at < len(args):
+        word, at = args[at], at + 1
+        if word == '--':
+            names += args[at:]
+            break
+        if word.startswith('--target-directory') or re.match(r'-[A-Za-su-z]*t', word):
+            targeted = True
+            if word in ('--target-directory',) or word.endswith('t') and not word.startswith('--'):
+                at += 1  # the folder is the next word
+        elif not word.startswith('-'):
+            names.append(word)
+    if not targeted and len(names) > 1:
+        names = names[:-1]
+    return [name for name in names if name != STDIN_ARGS]
+
+
 def raw_removal(command, folder, session=None):
     """The refusal for a shell command line (run in `folder`) that deletes a worktree the guard looks
     after without `worktree rm`'s checks, or '': `git worktree remove` or `move` of one, or a
@@ -646,9 +666,9 @@ def raw_removal(command, folder, session=None):
                 kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
                 if kind and hit != 'record':
                     hit, what = kind, f'git worktree {args[at + 1]} of a linked worktree'
-        elif name == 'mv':  # the first of its names is moved away, the way `git worktree move` moves one
-            first = [word for word in args if not word.startswith('-')][:1]
-            kind = guarded_by(first[0], here, session=session) if first else ''
+        elif name == 'mv':  # what it takes away is moved the way `git worktree move` moves a worktree
+            found = [guarded_by(word, here, session=session) for word in mv_sources(args)]
+            kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
             if kind and hit != 'record':
                 hit, what = kind, 'a mv of a linked worktree'
         elif name == 'rm':
