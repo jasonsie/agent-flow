@@ -1070,9 +1070,8 @@ class HomeTargetTest(Repo):
         self.assertFalse(self.plain(reply))
 
 
-class ForcedRemovalTest(OriginRepo):
-    """`worktree rm --force` on another live session's worktree, or one holding uncommitted
-    files, is the person's (#283); an agent's own and an unowned one with only commits stay its."""
+class LiveWorktrees(OriginRepo):
+    """Three worktrees: fix-live (another live session's), fix-free (unowned, clean), fix-dirty."""
 
     def setUp(self):
         super().setUp()
@@ -1100,6 +1099,21 @@ class ForcedRemovalTest(OriginRepo):
 
     def rm(self, cli, name, session='mine', *options):
         return self.shell(cli, session, PARENT, f'ai-dotfiles worktree rm {name} --force --repo {self.repo_q} {" ".join(options)}')
+
+    def say(self, cli, command, session='mine', cwd=None):
+        """`cli`'s pre-hook reply to a shell command run in `cwd` (default: the repo)."""
+        cwd = str(cwd or self.repo)
+        if cli == 'agy':
+            return self.run_hook('agy', {'conversationId': session, 'workspacePaths': [cwd], 'pid': PARENT,
+                                         'toolCall': {'name': 'run_command', 'args': {'CommandLine': command, 'Cwd': cwd}}})
+        return self.run_hook(cli, {'session_id': session, 'cwd': cwd, 'pid': PARENT,
+                                   'tool_name': 'Bash' if cli in ('claude', 'codex') else 'bash',
+                                   'tool_input': {'command': command}})
+
+
+class ForcedRemovalTest(LiveWorktrees):
+    """`worktree rm --force` on another live session's worktree, or one holding uncommitted
+    files, is the person's (#283); an agent's own and an unowned one with only commits stay its."""
 
     def test_another_live_sessions_worktree_is_refused_in_every_cli(self):
         for cli in CLIS:
@@ -1189,6 +1203,50 @@ class ForcedRemovalTest(OriginRepo):
         self.assertIn('still works there', out)
         self.assertIn('--force removes it anyway; from an agent the guard refuses it when another live session '
                       'owns it or it holds uncommitted files.', out)
+
+
+class UnreadWrappersTest(LiveWorktrees):
+    """`env -C`, `eval`, `xargs` and backticks hide a worktree command or a git write from the guard (#288)."""
+
+    def refused(self, reply, *words):
+        text = json.dumps(reply)
+        self.assertNotEqual(reply, None, text)
+        for word in words:
+            self.assertIn(word, text)
+
+    def test_env_dash_c_moves_the_folder_like_cd(self):
+        outside = self.repo.parent
+        for command in (f'env -C {self.repo_q} ai-dotfiles worktree rm fix-live --force',
+                        f'env --chdir={self.repo_q} ai-dotfiles worktree rm fix-live --force',
+                        f'env -i -C {self.repo_q} FOO=1 ai-dotfiles worktree rm fix-live --force'):
+            self.refused(self.say('claude', command, cwd=outside), 'for a person')
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_a_git_write_after_env_dash_c_is_judged_where_it_runs(self):
+        self.assertTrue(self.plain(self.say('claude', f'env -C {self.repo_q}/.claude/worktrees/fix-free git add .')))  # a linked one: fine
+        self.refused(self.say('claude', f'env -C {self.repo_q} git add .', cwd=self.repo.parent), 'worktree')  # the flow-on main checkout
+
+    def test_eval_is_read_like_a_shell_c(self):
+        for cli in CLIS:
+            for command in (f'eval "ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}"',
+                            'eval "ai-dotfiles worktree release fix-live"'):
+                self.refused(self.say(cli, command), 'for a person')
+        self.refused(self.say('claude', 'eval "git add ."'), 'worktree')  # a git write in the main checkout
+        self.assertTrue(self.plain(self.say('claude', 'eval "echo hi"')))
+        self.assertTrue(self.plain(self.say('claude', 'eval "$(ssh-agent -s)"')))  # nothing to read in it
+
+    def test_xargs_hands_a_forced_rm_names_the_guard_cannot_read(self):
+        for cli in CLIS:
+            self.refused(self.say(cli, f'echo fix-live | xargs ai-dotfiles worktree rm --force --repo {self.repo_q}'),
+                         'xargs', 'directly')
+        self.refused(self.say('claude', f'echo fix-live | xargs -n1 ai-dotfiles worktree rm --force --repo {self.repo_q}'), 'xargs')
+        self.assertTrue(self.plain(self.say('claude', 'echo fix-free | xargs ai-dotfiles worktree rm')))  # no --force
+        self.refused(self.say('claude', 'echo x | xargs ai-dotfiles worktree release'), 'for a person')
+
+    def test_a_command_in_backticks_is_read(self):
+        for cli in CLIS:
+            self.refused(self.say(cli, f'echo `ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}`'), 'for a person')
+        self.refused(self.say('claude', 'echo `git add .`'), 'worktree')
 
 
 class BoundTest(OriginRepo):

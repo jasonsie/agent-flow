@@ -112,6 +112,10 @@ UNCLAIMED_SECONDS = 3600  # a worktree nobody has claimed yet is left alone this
 PERSON_ONLY = frozenset(('release', 'share'))  # worktree commands a person runs
 FORCE_NOTE = ('--force removes it anyway; from an agent the guard refuses it when another live session '
               'owns it or it holds uncommitted files.')
+STDIN_ARGS = '<stdin>'  # stands in a command's arguments for the ones `xargs` adds, which nobody can read
+XARGS_VALUED = frozenset(('-n', '-I', '-P', '-L', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--max-lines',
+                          '--replace', '--delimiter', '--eof', '--arg-file', '--max-chars'))  # xargs options with a value
+UNREADABLE = "xargs would give rm --force names the guard cannot read: run it directly, with the worktree's name"
 OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
@@ -284,6 +288,12 @@ def git_changes(command):
     found = []
     for run in shell_reader.read(command):
         words, i = run.words, 0
+        argv, moved = program_of(words)
+        if argv[:1] == ['eval']:  # read as the shell reads its text
+            for inner in git_changes(' '.join(argv[1:])):
+                joined = os.path.join(run.folder, moved, inner)
+                found.append(os.path.normpath(joined) if joined else '')
+            continue
         while i < len(words):
             if Path(words[i]).name != 'git':
                 i += 1
@@ -299,7 +309,7 @@ def git_changes(command):
             sub = words[j] if j < len(words) else ''
             reading = sub == 'stash' and j + 1 < len(words) and words[j + 1] in ('list', 'show')
             if sub in GIT_CHANGES and not reading:
-                base = where if os.path.isabs(where) else os.path.join(run.folder, where)
+                base = where if os.path.isabs(where) else os.path.join(run.folder, moved, where)
                 found.append(os.path.normpath(base) if base else '')
             i = j + 1
     return found
@@ -313,17 +323,55 @@ def commands(command):
     return [(name, rest) for name, rest, _ in commands_in(command)]
 
 
+def program_of(words):
+    """(the words from the program on, the folder `env -C` or `env --chdir` moves it to, '' for none):
+    `Command.argv` that also reads `env`'s own options."""
+    at, where = 0, ''
+    while at < len(words):
+        word = words[at]
+        if shell_reader.ASSIGNMENT.match(word) or word in shell_reader.KEYWORDS:
+            at += 1
+        elif Path(word).name in shell_reader.WRAPPERS:
+            at += 1
+            while Path(word).name == 'env' and at < len(words) and words[at].startswith('-') and words[at] != '--':
+                option, at = words[at], at + 1
+                if option in ('-C', '--chdir') and at < len(words):
+                    where, at = os.path.join(where, words[at]), at + 1
+                elif option.startswith('--chdir='):
+                    where = os.path.join(where, option.split('=', 1)[1])
+                elif option in ('-u', '--unset', '-S', '--split-string') and at < len(words):
+                    at += 1
+        else:
+            break
+    return list(words[at:]), where
+
+
 def commands_in(command):
     """`commands`, each with the folder it runs in, relative to the shell's own ('' for that one):
-    a `cd` before it moves it."""
+    a `cd` or an `env -C` before it moves it. `eval` runs its text as a shell does; `xargs` runs
+    its command with more arguments, marked `STDIN_ARGS`."""
     found = []
     for run in shell_reader.read(command):
-        argv = list(run.argv)
-        while argv and Path(argv[0]).name.startswith('python'):
-            argv.pop(0)  # python3 script.py: the command is the script
-        if argv:
-            found.append((Path(argv[0]).name, argv[1:] + list(run.tail), run.folder))
+        argv, moved = program_of(run.words)
+        found += program_runs(argv, list(run.tail), os.path.join(run.folder, moved))
     return found
+
+
+def program_runs(argv, tail, folder):
+    """[(name, arguments, folder)] for one command: itself, or what `eval` or `xargs` runs."""
+    while argv and Path(argv[0]).name.startswith('python'):
+        argv = argv[1:]  # python3 script.py: the command is the script
+    if not argv:
+        return []
+    name = Path(argv[0]).name
+    if name == 'eval':
+        return [(n, r, os.path.join(folder, f)) for n, r, f in commands_in(' '.join(argv[1:]))]
+    if name == 'xargs':
+        at = 1
+        while at < len(argv) and argv[at].startswith('-') and argv[at] != '--':
+            at += 2 if argv[at] in XARGS_VALUED else 1
+        return program_runs(argv[at:], [STDIN_ARGS, *tail], folder) if at < len(argv) else []
+    return [(name, argv[1:] + tail, folder)]
 
 
 def guard_calls(command):
@@ -387,6 +435,8 @@ def forced_removal_of(event):
         args = own_args(args)
         if verb != 'rm' or '--force' not in args:
             continue
+        if STDIN_ARGS in args:
+            return UNREADABLE
         words, repo, skip = [], None, False
         for n, arg in enumerate(args):
             if skip:
@@ -707,6 +757,8 @@ def route(event, state, table=None):
         return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
     forced = forced_removal_of(event) if event.action == 'shell' else ''
+    if forced == UNREADABLE:
+        return Deny(f'worktree-guard: {forced}.')
     if forced:
         return Deny(f"worktree-guard: rm --force: {forced}; that is for a person, run from a terminal. "
                     'Ask the user to run it.')
