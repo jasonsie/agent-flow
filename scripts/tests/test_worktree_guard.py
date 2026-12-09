@@ -1569,7 +1569,8 @@ class MoreSpellingsTest(LiveWorktrees):
     def test_every_source_of_an_mv_is_read(self):
         self.refused('mv x .claude/worktrees/NAME /tmp/z', 'mv -t /tmp/z .claude/worktrees/NAME',
                      'mv -t/tmp/z x .claude/worktrees/NAME', 'mv --target-directory=/tmp/z .claude/worktrees/NAME',
-                     'mv --target-directory /tmp/z .claude/worktrees/NAME', 'mv -T .claude/worktrees/NAME /tmp/z')
+                     'mv --target-directory /tmp/z .claude/worktrees/NAME', 'mv -T .claude/worktrees/NAME /tmp/z',
+                     'mv -t/opt .claude/worktrees/NAME')
         self.passes('mv x y .claude/worktrees/NAME', 'mv -t .claude/worktrees/fix-live x y', 'mv a b /tmp')
 
     def test_globs_and_braces_are_read_against_the_folders_there(self):

@@ -664,7 +664,7 @@ def mv_sources(args):
             break
         if word.startswith('--target-directory') or re.match(r'-[A-Za-su-z]*t', word):
             targeted = True
-            if word in ('--target-directory',) or word.endswith('t') and not word.startswith('--'):
+            if word == '--target-directory' or re.fullmatch(r'-[A-Za-su-z]*t', word):
                 at += 1  # the folder is the next word
         elif not word.startswith('-'):
             names.append(word)
