@@ -1250,7 +1250,7 @@ class UnreadWrappersTest(LiveWorktrees):
 
 
 class RawRemovalTest(LiveWorktrees):
-    """`git worktree remove`, `git worktree prune` and a recursive `rm` of a linked worktree skip
+    """`git worktree remove` and a recursive `rm` of a linked worktree skip
     `worktree rm`'s checks, so an agent gets a line naming the command instead (#288)."""
 
     def refused(self, command, cli='claude', cwd=None):
@@ -1263,8 +1263,7 @@ class RawRemovalTest(LiveWorktrees):
         for cli in CLIS:
             self.refused('git worktree remove --force .claude/worktrees/fix-live', cli)
         for command in ('git worktree remove .claude/worktrees/fix-free', f'git worktree remove {self.repo_q}/.claude/worktrees/fix-free',
-                        f'git -C {self.repo_q} worktree remove -f -f .claude/worktrees/fix-live', 'git worktree prune',
-                        'git worktree prune --expire now'):
+                        f'git -C {self.repo_q} worktree remove -f -f .claude/worktrees/fix-live'):
             self.refused(command)
         self.assertTrue(self.linked('fix-live').is_dir())
 
@@ -1291,7 +1290,7 @@ class RawRemovalTest(LiveWorktrees):
         scratch = self.repo.parent / 'scratch'
         for command in (f'rm -rf {shlex.quote(str(scratch))}', 'rm -rf build dist', 'rm -rf sub/dir', 'rm -rf .claude/worktrees/fix-free/sub', 'rm a.txt', 'rm .claude/worktrees/fix-free/a.txt',
                         'rm -f .claude/worktrees/fix-free/a.txt', 'rm -rf .claude/worktrees-old', 'rm -rf .claudex',
-                        'git worktree list', 'git worktree add ../x', f'git worktree remove {shlex.quote(str(scratch))}/wt', 'git worktree lock x',
+                        'git worktree list', 'git worktree prune', 'git worktree prune --dry-run', 'git worktree add ../x', f'git worktree remove {shlex.quote(str(scratch))}/wt', 'git worktree lock x',
                         'ai-dotfiles worktree rm fix-free', 'ai-dotfiles worktree shipped fix-free', 'ai-dotfiles ship-pr --dry-run',
                         'git status', 'echo rm -rf .claude/worktrees/fix-live', 'git commit -m "rm -rf .claude/worktrees/x"'):
             self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)

@@ -479,7 +479,8 @@ def touches_worktrees(path, folder):
 
 def raw_removal(command, folder):
     """Why a shell command line (run in `folder`) deletes a linked worktree without `worktree rm`'s
-    checks, or '': `git worktree remove` of one, `git worktree prune`, or a recursive `rm` of one."""
+    checks, or '': `git worktree remove` of one or a recursive `rm` of one (`git worktree prune` only
+    drops the records of folders already gone, so it passes)."""
     for name, args, moved in commands_in(command):
         here, args = os.path.join(folder, moved), own_args(args)
         if name == 'git':
@@ -488,8 +489,6 @@ def raw_removal(command, folder):
                 if args[at] == '-C' and at + 1 < len(args):
                     here = os.path.join(here, args[at + 1])
                 at += 2 if args[at] in GIT_OPTIONS_WITH_VALUE else 1
-            if args[at:at + 2] == ['worktree', 'prune']:
-                return 'git worktree prune'
             if args[at:at + 2] == ['worktree', 'remove'] and any(
                     touches_worktrees(word, here) for word in args[at + 2:] if not word.startswith('-')):
                 return 'git worktree remove of a linked worktree'
