@@ -1416,10 +1416,16 @@ class WrapperOptionsTest(LiveWorktrees):
     def test_a_wrapper_with_options_does_not_hide_its_command(self):
         for wrapper in ('timeout 5', 'timeout -s KILL 5', 'timeout --signal=KILL -k 2 5', 'gtimeout 60', 'nice', 'nice -n 5',
                         'nice -5', 'nice --adjustment=5', 'nohup', 'stdbuf -oL', 'stdbuf -o L -e0', 'ionice -c 3', 'ionice -c2 -n 7',
-                        'sudo -u root', 'time -p'):
+                        'sudo -u root', 'time -p', 'env --', 'sudo --', 'nice --', 'timeout -- 5', 'env -i --'):
             for command in (f'{wrapper} rm -rf .claude/worktrees/fix-live',
                             f'{wrapper} ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}'):
                 self.assertNotEqual(self.say('claude', command), None, command)
+
+    def test_zsh_equals_expansion_of_the_program_is_read(self):
+        for command in ('=rm -rf .claude/worktrees/fix-live', '=git worktree remove --force .claude/worktrees/fix-live',
+                        f'=ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}', 'env =rm -rf .claude/worktrees/fix-live'):
+            self.assertNotEqual(self.say('claude', command), None, command)
+        self.assertTrue(self.plain(self.say('claude', 'echo =x', cwd=self.linked('fix-free'))))
 
     def test_what_follows_the_wrapper_is_still_read_as_its_own_command(self):
         for command in ('timeout 5 echo hi', 'nice -n 5 make -j4', 'timeout 5 rm -rf build', 'nohup python3 -m pytest -q'):

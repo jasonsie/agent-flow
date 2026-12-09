@@ -298,7 +298,7 @@ def git_changes(command):
                 found.append(os.path.normpath(joined) if joined else '')
             continue
         while i < len(words):
-            if Path(words[i]).name != 'git':
+            if Path(words[i].removeprefix('=')).name != 'git':
                 i += 1
                 continue
             j, where = i + 1, ''
@@ -352,11 +352,16 @@ def program_of(words):
                     where = os.path.join(where, option.split('=', 1)[1])
                 elif option in WRAPPER_VALUED.get(name, ()) and at < len(words):
                     at += 1
+            if at < len(words) and words[at] == '--':
+                at += 1
             if name in ('timeout', 'gtimeout') and at < len(words):
                 at += 1  # the duration
         else:
             break
-    return list(words[at:]), where
+    rest = list(words[at:])
+    if rest and rest[0].startswith('=') and len(rest[0]) > 1:
+        rest[0] = rest[0][1:]  # zsh's `=rm` runs /bin/rm
+    return rest, where
 
 
 def commands_in(command):
