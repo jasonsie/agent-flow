@@ -578,6 +578,9 @@ gets its setup from the committed `.claude/settings.json`:
     `ai-dotfiles` command, core skill links and door entry stay.
   - **The installer version** `config.json` names does the run, so it must be one that knows cloud runs.
   - **A failure** leaves what the cloud setup installed.
+  - **No login kept:** a user name or password in an `http(s)` address is taken out of the clone's remote
+    (`git remote set-url`) at every start, so the VM's `.git/config` never holds it; nothing pulls again, and a
+    manual `git pull` there asks for a login. An `ssh://` user is kept, as it is a name.
   - **Unverified until a real session:** that the GitHub proxy lets a session fetch repositories it is not on
     (the folder, a `github:` source; the spike proved it for the setup script only), and that settings keys,
     MCP servers and personas placed at session start apply to that session. A private folder cannot be cloned.
