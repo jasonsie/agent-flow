@@ -1454,6 +1454,52 @@ class WrapperOptionsTest(LiveWorktrees):
             self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
 
 
+class BrokenWorktreeTest(LiveWorktrees):
+    """git cannot read a worktree whose `.git` is gone, and asked inside it answers for the main checkout,
+    which hides the worktree's files: such a folder keeps what is in it unless a person forces (#293)."""
+
+    def broken(self, name='fix-free'):
+        linked = self.linked(name)
+        (linked / 'notes.txt').write_text('a day of uncommitted work\n')
+        (linked / '.git').unlink()
+        return linked
+
+    def test_rm_prune_and_the_sweep_keep_its_files(self):
+        linked = self.broken()
+        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
+        self.assertEqual(status, 1, out)
+        self.assertIn('uncommitted', out)
+        self.assertNotIn('branch main', out)
+        self.cli('prune', '--repo', str(self.repo))
+        guard.sweep(self.repo, gone=True)
+        self.assertTrue((linked / 'notes.txt').exists())
+        self.assertEqual(guard.changes_in(linked), 1)
+
+    def test_an_agents_rm_force_is_refused_and_a_persons_removes_it(self):
+        linked = self.broken()
+        self.assertIn('fix-free holds uncommitted files', json.dumps(self.rm('claude', 'fix-free')))
+        status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertNotIn('branch main', out)
+        self.assertFalse(linked.exists())
+        self.assertIn('main', git(self.repo, 'branch', '--format=%(refname:short)').split())
+
+    def test_with_no_record_at_all_every_file_counts(self):
+        linked = self.broken()
+        shutil.rmtree(self.repo / '.git/worktrees/fix-free')
+        self.assertGreater(guard.changes_in(linked), 1)
+        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
+        self.assertEqual(status, 1, out)
+        self.assertTrue((linked / 'notes.txt').exists())
+
+    def test_one_with_no_files_left_is_still_cleared(self):
+        linked = self.linked('fix-free')
+        (linked / '.git').unlink()  # empty but for the stale record
+        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertFalse(linked.exists())
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 

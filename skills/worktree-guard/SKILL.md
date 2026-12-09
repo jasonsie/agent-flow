@@ -34,7 +34,8 @@ shell runs them, and a path with a variable in it by the repo it sits in; `xargs
 `rm --force` its names, so give the name directly. A word that begins with a `~` zsh expands and
 bash does not (`~\/x`, `~"/x"`, `~$USER`) next to such a command is refused: spell the path out.
 Not read, so they pass: `find -delete`, a glob above `.claude` (`.cl*`, `.[c]laude`), braces,
-`eval $'...'`, `env -S`, a symlink to a worktree.
+`eval $'...'`, `env -S`, a second name of an `mv` (`mv x .claude/worktrees/y /tmp`, `mv -t`).
+A path through a symlink to a worktree is read as the worktree and refused.
 
 ## Where the work shows
 

@@ -236,7 +236,37 @@ def head_of(worktree):
         git(worktree, 'rev-parse', '-q', '--verify', 'HEAD', check=False) or None
 
 
+def readable(worktree):
+    """Whether git, asked inside `worktree`, answers for that worktree. Where its `.git` is gone git
+    walks up and answers for the main checkout, which also hides the worktree's files."""
+    top = git(worktree, 'rev-parse', '--show-toplevel', check=False)
+    return bool(top) and Path(top).resolve() == Path(worktree).resolve()
+
+
+def admin_dir(worktree):
+    """The folder under the repo's .git/worktrees that records `worktree`, found by the folder it
+    points back to; None when git has none (a folder that was never a worktree, or a pruned one)."""
+    common = git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
+    for gitdir in sorted(Path(common, 'worktrees').glob('*/gitdir')) if common else ():
+        try:
+            if Path(gitdir.read_text().strip()).parent.resolve() == Path(worktree).resolve():
+                return gitdir.parent
+        except OSError:
+            continue
+    return None
+
+
 def changes_in(worktree):
+    """How many files of a worktree are uncommitted. Where git cannot read the worktree (its `.git`
+    is gone) it is asked through the worktree's record under .git/worktrees; with no record, every
+    file counts (but the stale `.git`): the folder is kept unless a person forces its removal."""
+    worktree = Path(worktree)
+    if not readable(worktree):
+        record = admin_dir(worktree)
+        if record is None:
+            return sum(1 for path in worktree.rglob('*') if path.is_file() and path != worktree / '.git')
+        out = git(worktree, f'--git-dir={record}', f'--work-tree={worktree}', 'status', '--porcelain', check=False)
+        return len(out.splitlines()) if out else 0
     out = git(worktree, 'status', '--porcelain', check=False)
     return len(out.splitlines()) if out else 0
 
@@ -1040,7 +1070,7 @@ def linked_worktrees(main):
 
 def branch_of(main, name, meta):
     linked = main / LINKED / name
-    current = git(linked, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) if linked.is_dir() else None
+    current = git(linked, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) if linked.is_dir() and readable(linked) else None
     return current or meta.get('branch')
 
 
@@ -1050,7 +1080,7 @@ def ref_of(main, name, branch):
     if branch:
         return branch
     linked = main / LINKED / name
-    return git(linked, 'rev-parse', '-q', '--verify', 'HEAD', check=False) if linked.is_dir() else None
+    return git(linked, 'rev-parse', '-q', '--verify', 'HEAD', check=False) if linked.is_dir() and readable(linked) else None
 
 
 def label_of(meta, branch):
@@ -1128,7 +1158,7 @@ def remove(main, name, force=False, quiet_refusal=False):
     count = changes_in(linked) if linked.is_dir() else 0
     if count:
         problems.append(f'{count} uncommitted change(s)')
-    if not was_merged and not pushed(main, ref, branch):
+    if ref and not was_merged and not pushed(main, ref, branch):  # no ref: git cannot read its commits
         problems.append(f"{branch or meta.get('work')} is neither merged into {target_of(main, meta)} nor pushed")
     if problems and not force:
         return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. {FORCE_NOTE}"]
