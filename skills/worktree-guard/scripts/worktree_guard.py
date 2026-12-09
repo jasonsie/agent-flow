@@ -9,9 +9,14 @@
                                                       a detached worktree from origin's default branch,
                                                       or, stacked, from another work's pushed branch
   worktree-guard pr     <n> [--repo DIR]              a detached worktree on open PR <n>'s branch, to fix it
+                                                      (--over-cap on either, people only: past the limit)
   worktree-guard shipped NAME [--repo DIR]            delete a pushed worktree whose PR is open (ship-pr runs it)
   worktree-guard release [PATH]                       clear a worktree's owner (people only)
   worktree-guard share   [PATH]                       let any session edit it (people only)
+
+A repo that is on holds a limited number of worktrees not shipped (../limits.json): at the limit,
+`new`, `pr` and Claude Code's WorktreeCreate refuse another. The person passes it once with
+`new` or `pr` --over-cap.
 
 The CLIs' hooks reach the guard through the door (`ai-dotfiles hook`, lib/door.py), which calls
 hook(event) before edits and shell commands, when a session ends, and for Claude Code's own
@@ -73,6 +78,7 @@ import tempfile
 import time
 
 SKILL = Path(__file__).resolve().parent.parent
+LIMITS = SKILL / 'limits.json'  # not in feature.json, whose keys are checked strictly
 sys.path.insert(0, str(SKILL.parents[1] / 'scripts'))
 import agent_hooks  # noqa: E402  (the CLIs' hook formats, in the repo's scripts folder)
 from agent_hooks import Deny, Note, Rewrite, Shown  # noqa: E402
@@ -103,6 +109,7 @@ NAMING_SECONDS = 600  # how long the hook's note of a `worktree new` call stays 
 NAMING_KEEP_SECONDS = 3600  # after this a note is deleted, used or not
 UNCLAIMED_SECONDS = 3600  # a worktree nobody has claimed yet is left alone this long: its first edit is coming
 PERSON_ONLY = frozenset(('release', 'share'))  # worktree commands a person runs
+OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
 GIT_VALUED = frozenset(('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'))  # git options with a value
@@ -344,9 +351,16 @@ def flow_writes(command):
     return False
 
 
+def own_args(args):
+    """A call's arguments up to the operator that ends it."""
+    return args[:next((n for n, arg in enumerate(args) if set(arg) <= SEPARATORS), len(args))]
+
+
 def person_only(command):
-    """Whether a shell command line runs a person-only worktree command (`release`, `share`)."""
-    return any(verb in PERSON_ONLY for verb, _ in guard_calls(command))
+    """Whether a shell command line runs what only a person may: `release`, `share`, or a `new` or
+    `pr` that passes the cap."""
+    return any(verb in PERSON_ONLY or (verb in ('new', 'pr') and OVER_CAP in own_args(args))
+               for verb, args in guard_calls(command))
 
 
 def new_names(command):
@@ -641,7 +655,7 @@ def route(event, state, table=None):
     if event.kind != 'pre':
         return None
     if event.action == 'shell' and person_only(event.command):
-        return Deny('worktree-guard: release and share are for a person, run from a terminal; '
+        return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
     if event.action == 'shell' and flow_writes(event.command):
         return Deny('worktree-guard: the worktree flow switch is the person\'s; ask them to run /worktree-flow.')
@@ -888,12 +902,15 @@ def sweep(main, gone=False):
     return lines
 
 
+def counted(n, noun, what):
+    """`2 commits not pushed`; '' for none."""
+    return f"{n} {noun}{'' if n == 1 else 's'} {what}" if n else ''
+
+
 def left_behind(risk):
     """`owner gone, 2 commits not pushed, 1 file uncommitted`: what an owner-less worktree holds."""
-    def count(n, noun, what):
-        return f"{n} {noun}{'' if n == 1 else 's'} {what}" if n else ''
-    parts = (count(risk.get('unpushed', 0), 'commit', 'not pushed'),
-             count(risk.get('uncommitted', 0), 'file', 'uncommitted'))
+    parts = (counted(risk.get('unpushed', 0), 'commit', 'not pushed'),
+             counted(risk.get('uncommitted', 0), 'file', 'uncommitted'))
     return ', '.join(['owner gone', *filter(None, parts)])
 
 
@@ -954,6 +971,50 @@ def landed(worktree, dry=False):
     return shipped(main, name)
 
 
+def listing(main, name, meta):
+    """The line `list` shows for one linked worktree."""
+    linked = main / LINKED / name
+    branch = branch_of(main, name, meta)
+    ref = ref_of(main, name, branch)
+    claim = owner_of(linked) if linked.is_dir() else None
+    state = ('no commits yet' if not span(main, meta.get('base', ''), ref) else
+             'merged' if merged(main, ref, meta) else 'not merged')
+    count = changes_in(linked) if linked.is_dir() else 0
+    risk = at_risk(main, name, meta) if linked.is_dir() and not claim else {}
+    left = f'  LEFT BEHIND: {left_behind(risk)}' if risk else ''
+    onto = f"  base: {meta['onto']}" if meta.get('onto') else ''
+    return (f"{name}  {label_of(meta, branch)}  from {meta.get('from')}{onto}  {state}"
+            f"{f', {count} uncommitted' if count else ''}  owner: {who(claim) if claim else 'none'}{left}"
+            f"{'  - ' + meta['description'] if meta.get('description') else ''}")
+
+
+def unshipped(main, name, meta):
+    """Why a linked worktree is not shipped, or '' when it is: nothing uncommitted, and its work on
+    a remote. A new worktree has pushed nothing; one `worktree pr` made starts on a pushed branch."""
+    risk = at_risk(main, name, meta)
+    head = git(main / LINKED / name, 'rev-parse', '-q', '--verify', 'HEAD', check=False)
+    nothing = not risk.get('unpushed') and head == meta.get('base') and not meta.get('pr')
+    return ', '.join(filter(None, ('nothing pushed yet' if nothing else '',
+                                  counted(risk.get('unpushed', 0), 'commit', 'not pushed'),
+                                  counted(risk.get('uncommitted', 0), 'file', 'uncommitted'))))
+
+
+def full(main):
+    """Why the repo takes no new worktree, or '': it holds the limit of ones not shipped. Only a
+    repo that is on has a limit. Callers sweep first, so a leftover about to go does not count."""
+    if not flow_on(main):
+        return ''
+    limit = json.loads(LIMITS.read_text())['unshipped_worktrees']
+    held = [(name, meta, why) for name, meta in linked_worktrees(main).items()
+            if (main / LINKED / name).is_dir() and (why := unshipped(main, name, meta))]
+    if len(held) < limit:
+        return ''
+    rows = ''.join(f'\n  {listing(main, name, meta)}\n    counts: {why}' for name, meta, why in held)
+    return (f'{len(held)} worktrees here are not shipped (the limit is {limit}):{rows}\n'
+            'First ship one (ship-pr), take one over (enter it and finish it) or remove one '
+            f'(ai-dotfiles worktree rm <name>). Only the person can pass the limit, once: {OVER_CAP}.')
+
+
 def cmd_list(args):
     main = repo_main(args.repo)
     found = linked_worktrees(main)
@@ -961,19 +1022,7 @@ def cmd_list(args):
     if not found:
         print(f'worktree-guard: no linked worktrees in {main}')
     for name, meta in found.items():
-        linked = main / LINKED / name
-        branch = branch_of(main, name, meta)
-        ref = ref_of(main, name, branch)
-        claim = owner_of(linked) if linked.is_dir() else None
-        state = ('no commits yet' if not span(main, meta.get('base', ''), ref) else
-                 'merged' if merged(main, ref, meta) else 'not merged')
-        count = changes_in(linked) if linked.is_dir() else 0
-        risk = at_risk(main, name, meta) if linked.is_dir() and not claim else {}
-        left = f'  LEFT BEHIND: {left_behind(risk)}' if risk else ''
-        onto = f"  base: {meta['onto']}" if meta.get('onto') else ''
-        print(f"{name}  {label_of(meta, branch)}  from {meta.get('from')}{onto}  {state}"
-              f"{f', {count} uncommitted' if count else ''}  owner: {who(claim) if claim else 'none'}{left}"
-              f"{'  - ' + meta['description'] if meta.get('description') else ''}")
+        print(listing(main, name, meta))
     return 0
 
 
@@ -1062,6 +1111,10 @@ def cmd_new(args):
     main, folder = repo_main(args.repo), name.replace('/', '-')
     for line in sweep(main):
         print(line)
+    why = '' if args.over_cap else full(main)
+    if why:
+        print(f'worktree-guard: cannot start {name}: {why}', file=sys.stderr)
+        return 1
     ref, notes = start_point(main)  # fetches, so origin's branches are current below
     why = taken(main, name, folder) if ref else 'the repo has no default branch to start from'
     if why:
@@ -1150,9 +1203,16 @@ def cmd_pr(args):
     base = git(main, 'rev-parse', '-q', '--verify', f'refs/remotes/origin/{branch}^{{commit}}', check=False)
     if not fetched or not base:
         return refuse(f'origin has no current {branch}' + (f' ({why})' if not fetched else ''))
+    for line in sweep(main):
+        print(line)
+    why = '' if args.over_cap else full(main)
+    if why:
+        print(f'worktree-guard: cannot fix PR #{number}: {why}', file=sys.stderr)
+        return 1
     note, me = naming_for(f'#{number}')
     try:
         linked = make_worktree(main, folder, base, None, source=main, owner=me, table=process_table() if me else None,
+                               sweep_first=False,
                                meta={'work': branch, 'pr': number, 'from': f'origin/{branch}', 'busy': str(main),
                                      **({'cli': me['cli'], 'session': me['session']} if me else {})})
     except RuntimeError as error:
@@ -1209,6 +1269,10 @@ def native_create(event):
         git(main, 'worktree', 'add', '-q', '-b', CLAUDE_BRANCH + folder, str(linked), base)
         copy_included(main, linked)
         return linked
+    sweep(main)
+    why = full(main)
+    if why:
+        raise ValueError(f'cannot start {event.name}: {why}')
     ref, notes = start_point(main, HOOK_FETCH_SECONDS)
     why = taken(main, folder, folder) if ref else 'the repo has no default branch to start from'
     if why:
@@ -1217,7 +1281,7 @@ def native_create(event):
         print(f'worktree-guard: {line}', file=sys.stderr)
     table = process_table() if event.session else None
     return make_worktree(main, folder, git(main, 'rev-parse', f'{ref}^{{commit}}'), None, source=main,
-                         owner=owner(event, table) if table else None, table=table,
+                         owner=owner(event, table) if table else None, table=table, sweep_first=False,
                          meta={'work': event.name, 'from': ref, 'busy': str(main), 'cli': event.cli,
                                'session': str(event.session)})
 
@@ -1292,16 +1356,21 @@ def parser():
     rm.add_argument('--force', action='store_true', help='also when owned, changed or unmerged')
     rm.add_argument('--repo', help='a folder in the repository (default: here)')
     rm.set_defaults(run=cmd_rm)
-    new = sub.add_parser('new', help='start work in its own worktree, from origin\'s default branch, with no branch')
+    new = sub.add_parser('new', help='start work in its own worktree, from origin\'s default branch, with no branch',
+                         allow_abbrev=False)  # the hook reads --over-cap only in full
     new.add_argument('name', help='<type>/<slug>, for example fix/prune-worktrees')
     new.add_argument('--on', metavar='<type>/<slug>',
                      help="stack on another work's branch, already pushed to origin; ship-pr opens the PR against it")
     new.add_argument('--repo', help='a folder in the repository (default: here)')
     new.set_defaults(run=cmd_new)
-    fix = sub.add_parser('pr', help="fix an open PR: a worktree on its remote branch, named after it (ship-pr updates the PR)")
+    fix = sub.add_parser('pr', help="fix an open PR: a worktree on its remote branch, named after it (ship-pr updates the PR)",
+                         allow_abbrev=False)
     fix.add_argument('number', type=int, help='the PR number')
     fix.add_argument('--repo', help='a folder in the repository (default: here)')
     fix.set_defaults(run=cmd_pr)
+    for command in (new, fix):
+        command.add_argument(OVER_CAP, action='store_true',
+                             help='make it although the limit of unshipped worktrees is reached (for people)')
     done_ = sub.add_parser('shipped', help='delete a worktree whose work is pushed and has its PR (what ship-pr runs)')
     done_.add_argument('name', help="the worktree's folder name, e.g. fix-prune-worktrees")
     done_.add_argument('--repo', help='a folder in the repository (default: here)')
