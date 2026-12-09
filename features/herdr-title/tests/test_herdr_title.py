@@ -580,24 +580,34 @@ class ViewTest(Sandbox):
 
 
 DRIVER = """
+import { readFileSync } from "node:fs";
 import extension from %s;
 const on = {};
 extension({ on: (name, handler) => { on[name] = handler; } });
 const ctx = { cwd: "/w", isIdle: () => true, model: { id: "m" },
               sessionManager: { getSessionId: () => "p1", getSessionFile: () => "" } };
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+// The extension hands input, a settled run and a start to the door detached, one process each, with
+// nothing ordering them: the next event goes out once the fake herdr has logged the report of the last.
+const reports = () => readFileSync(process.env.FAKE_LOG, { flag: "a+", encoding: "utf8" }).split("\\n")
+  .filter((line) => line && JSON.parse(line).tool === "herdr").length;
+const reported = async (count) => {
+  for (let waited = 0; reports() < count; waited += 10) {
+    if (waited > 20000) throw new Error(`herdr got ${reports()} of ${count} reports`);
+    await new Promise((done) => setTimeout(done, 10));
+  }
+};
 on.input({ text: "/tdd", source: "interactive" }, ctx);
-await pause(800);
+await reported(1);
 on.turn_end({ message: { role: "assistant", content: [{ type: "text", text: "Which name, A or B?" }] },
               outcome: "completed" }, ctx);
 on.agent_settled({}, ctx);
-await pause(800);
+await reported(2);
 on.session_shutdown({ reason: "reload" }, ctx);
 on.input({ text: "an extension's prompt", source: "extension" }, ctx);
-await pause(800);
+await reported(3);
 on.session_shutdown({ reason: "quit" }, ctx);
 on.session_start({ reason: "startup" }, ctx);
-await pause(800);
+await reported(5);
 """
 
 
