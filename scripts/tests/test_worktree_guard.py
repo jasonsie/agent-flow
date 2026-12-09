@@ -1014,6 +1014,82 @@ class CapTest(OriginRepo):
 CLIS = ('claude', 'codex', 'pi', 'agy')
 
 
+class ForcedRemovalTest(OriginRepo):
+    """`worktree rm --force` on another live session's worktree, or one holding uncommitted
+    files, is the person's (#283); an agent's own and an unowned one with only commits stay its."""
+
+    def setUp(self):
+        super().setUp()
+        switch_on(self.repo)
+        for name in ('fix/live', 'fix/free', 'fix/dirty'):
+            status, out = self.cli('new', name, '--repo', str(self.repo))
+            self.assertEqual(status, 0, out)
+        for name in ('fix-live', 'fix-free', 'fix-dirty'):  # `new` claimed them for this process's hook session
+            guard.claim_file(self.linked(name)).unlink(missing_ok=True)
+        self.claim('fix-live', 'other', ME)
+
+    @property
+    def repo_q(self):
+        return shlex.quote(str(self.repo))
+
+    def cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            status = guard.main(list(args))
+        return status, out.getvalue() + err.getvalue()
+
+    def claim(self, folder, session, pid):
+        guard.take(self.linked(folder), {'session': session, 'cli': 'claude', 'pid': pid, 'started': guard.started(pid)},
+                   guard.process_table())
+
+    def rm(self, cli, name, session='mine', *options):
+        return self.shell(cli, session, PARENT, f'ai-dotfiles worktree rm {name} --force --repo {self.repo_q} {" ".join(options)}')
+
+    def test_another_live_sessions_worktree_is_refused_in_every_cli(self):
+        for cli in CLIS:
+            reply = self.rm(cli, 'fix-live') if cli != 'agy' else self.run_hook('agy', {
+                'conversationId': 'mine', 'workspacePaths': [str(self.repo)], 'pid': PARENT,
+                'toolCall': {'name': 'run_command', 'args': {
+                    'CommandLine': f'ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}', 'Cwd': str(self.repo)}}})
+            self.assertIn('rm --force on another session', json.dumps(reply), cli)
+            self.assertIn('for a person', json.dumps(reply), cli)
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_an_unowned_one_with_uncommitted_files_is_refused(self):
+        (self.linked('fix-free') / 'new.txt').write_text('x\n')
+        self.assertIn('for a person', json.dumps(self.rm('claude', 'fix-free')))
+
+    def test_every_spelling_of_the_command_is_read(self):
+        for command in (f'ai-dotfiles worktree rm --force fix-live --repo {self.repo_q}',
+                        f'ai-dotfiles worktree rm fix-live --repo={self.repo_q} --force',
+                        f'cd {self.repo_q} && ai-dotfiles worktree rm fix-live --force'):
+            reply = self.shell('claude', 'mine', PARENT, command)
+            self.assertIn('for a person', json.dumps(reply), command)
+
+    def test_an_agents_own_worktree_and_an_unowned_one_with_commits_pass(self):
+        self.claim('fix-dirty', 'mine', ME)
+        (self.linked('fix-dirty') / 'new.txt').write_text('x\n')
+        self.assertTrue(self.plain(self.rm('claude', 'fix-dirty')))  # its own, even with files
+        (self.linked('fix-free') / 'a.txt').write_text('c\n')
+        git(self.linked('fix-free'), 'commit', '-q', '-am', 'work')  # unowned, committed: the tag keeps it
+        self.assertTrue(self.plain(self.rm('claude', 'fix-free')))
+        self.assertTrue(self.plain(self.shell('claude', 'mine', PARENT, 'ai-dotfiles worktree rm fix-live')))  # no --force
+
+    def test_the_person_at_a_terminal_still_forces_it(self):
+        status, out = self.cli('rm', 'fix-live', '--force', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertFalse(self.linked('fix-live').exists())
+
+    def test_the_refusal_offers_force_only_to_a_terminal(self):
+        status, out = self.cli('rm', 'fix-live', '--repo', str(self.repo))
+        self.assertEqual(status, 1)
+        self.assertIn('still works there', out)
+        self.assertNotIn('--force', out)
+        self.assertIn("is the person's: ask the user", out)
+        with patch('sys.stdin.isatty', return_value=True):
+            self.assertIn('--force removes it anyway', self.cli('rm', 'fix-live', '--repo', str(self.repo))[1])
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 

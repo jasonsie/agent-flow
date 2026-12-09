@@ -363,6 +363,39 @@ def person_only(command):
                for verb, args in guard_calls(command))
 
 
+def forced_removal_of(event):
+    """Why a `worktree rm --force` in this shell call is the person's, or '': it would delete what
+    another live session works in, or uncommitted files nobody here owns. An agent's own
+    worktree, and an unowned one with only unpushed commits (the archive tag keeps those), pass."""
+    for verb, args in guard_calls(event.command):
+        args = own_args(args)
+        if verb != 'rm' or '--force' not in args:
+            continue
+        words, repo, skip = [], None, False
+        for n, arg in enumerate(args):
+            if skip:
+                repo, skip = arg, False
+            elif arg == '--repo':
+                skip = True
+            elif arg.startswith('--repo='):
+                repo = arg.split('=', 1)[1]
+            elif not arg.startswith('-'):
+                words.append(arg)
+        where = worktree_of(os.path.normpath(os.path.join(event.command_folder, repo or '')))
+        if not where or not words:
+            continue
+        main = main_of(where)
+        linked = main / LINKED / words[0]
+        if read_meta(main, words[0]) is None or not linked.is_dir():
+            continue
+        claim = owner_of(linked)
+        if claim and claim.get('session') != str(event.session):
+            return f'{words[0]} belongs to {who(claim)}'
+        if not claim and changes_in(linked):
+            return f'{words[0]} holds uncommitted files'
+    return ''
+
+
 def new_names(command):
     """The work a shell command line names to `worktree new` (<type>/<slug>) or `worktree pr` (#<n>)."""
     names = []
@@ -657,6 +690,9 @@ def route(event, state, table=None):
     if event.action == 'shell' and person_only(event.command):
         return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
+    if event.action == 'shell' and forced_removal_of(event):
+        return Deny('worktree-guard: rm --force on another session\'s worktree, or one holding uncommitted '
+                    'files, is for a person, run from a terminal; ask the user to run it.')
     if event.action == 'shell' and flow_writes(event.command):
         return Deny('worktree-guard: the worktree flow switch is the person\'s; ask them to run /worktree-flow.')
     moved, steered = state.get('moved'), None
@@ -812,7 +848,7 @@ def archive(main, name, meta, branch, ref, was_merged):
                                cwd=main, extra=extra, ref=ref)
 
 
-def remove(main, name, force=False, quiet_refusal=False):
+def remove(main, name, force=False, quiet_refusal=False, offer_force=False):
     """Archive and remove one linked worktree; (done, lines to print)."""
     meta = read_meta(main, name)
     if meta is None:
@@ -837,8 +873,9 @@ def remove(main, name, force=False, quiet_refusal=False):
     if not was_merged and not pushed(main, ref, branch):
         problems.append(f"{branch or meta.get('work')} is neither merged into {target_of(main, meta)} nor pushed")
     if problems and not force:
-        return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. "
-                                               f"--force removes it anyway."]
+        then = ('--force removes it anyway.' if offer_force
+                else 'Removing it anyway is the person\'s: ask the user.')
+        return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. {then}"]
     tag = archive(main, name, meta, branch, ref, was_merged)
     if linked.is_dir():
         git(main, 'worktree', 'remove', *(['--force'] if force else []), str(linked))
@@ -1073,7 +1110,8 @@ def cmd_done(args):
 
 
 def cmd_rm(args):
-    done, lines = remove(repo_main(args.repo), args.name, args.force)
+    done, lines = remove(repo_main(args.repo), args.name, args.force,
+                        offer_force=sys.stdin.isatty())  # an agent's shell has no terminal
     print('\n'.join(lines), file=sys.stdout if done else sys.stderr)
     return 0 if done else 1
 
