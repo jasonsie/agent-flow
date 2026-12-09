@@ -892,6 +892,17 @@ class CapTest(OriginRepo):
         self.assertEqual(status, 1, out)
         self.assertIn('counts: 1 file uncommitted\n', out)
 
+    def test_an_untouched_stacked_one_counts(self):
+        self.fill('fix/a')
+        self.ship('fix-a')
+        git(self.linked('fix-a'), 'push', '-q', 'origin', 'HEAD:refs/heads/fix/a')
+        status, out = self.new('fix/top', '--on', 'fix/a')
+        self.assertEqual(status, 0, out)
+        self.fill('fix/b', 'fix/c')
+        status, out = self.new('fix/d')
+        self.assertEqual(status, 1, out)
+        self.assertRegex(out, r'fix-top  .*base: fix/a.*\n +counts: nothing pushed yet\n')
+
     def test_a_removed_one_frees_a_slot(self):
         self.fill()
         self.assertEqual(self.cli('rm', 'fix-a', '--repo', str(self.repo))[0], 0)
@@ -942,6 +953,8 @@ class CapTest(OriginRepo):
         self.assertEqual(out, '')
         self.assertIn('3 worktrees here are not shipped', err)
         self.assertIn('fix-a  fix/a', err)
+        self.assertIn('Only the person can pass the limit, once, from a terminal: '
+                      'ai-dotfiles worktree new <type>/<slug> --over-cap', err)
         self.assertFalse(self.linked('agent-y').exists())
         self.assertEqual(self.create()[:2], first[:2])
 
@@ -1530,6 +1543,18 @@ class PrTest(OriginRepo):
         self.assertEqual(status, 0, out)
         self.assertEqual(self.cli('rm', 'fix-a', '--repo', str(self.repo))[0], 0)
         self.assertEqual(self.cli('new', 'fix/d', '--repo', str(self.repo))[0], 0)  # the pr one is pushed: no slot taken
+
+    def test_a_pr_checkout_with_a_commit_takes_a_slot(self):
+        status, out = self.pr()
+        self.assertEqual(status, 0, out)
+        linked = self.linked('feat-thing')
+        (linked / 'a.txt').write_text('fix\n')
+        git(linked, 'commit', '-q', '-am', 'fix the pr')
+        for name in ('fix/a', 'fix/b'):
+            self.assertEqual(self.cli('new', name, '--repo', str(self.repo))[0], 0)
+        status, out = self.cli('new', 'fix/c', '--repo', str(self.repo))
+        self.assertEqual(status, 1, out)
+        self.assertRegex(out, r'feat-thing  .*\n +counts: 1 commit not pushed\n')
 
     def announce(self, cli, session):
         """The pre-hook call for the shell command `worktree pr 7`, which notes who runs it."""

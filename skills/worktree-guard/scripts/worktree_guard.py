@@ -1024,10 +1024,11 @@ def advice(linked, session):
     return 'another session works there: leave it alone; ship your own work or ask the user'
 
 
-def full(main, session=None):
+def full(main, session=None, passing=f': {OVER_CAP}.'):
     """Why the repo takes no new worktree, or '': it holds the limit of ones not shipped. Only a
-    repo that is on has a limit. `session` is who asks (None: no session known). Callers sweep
-    first, so a leftover about to go does not count."""
+    repo that is on has a limit. `session` is who asks (None: no session known) and `passing`
+    how the person gets past, as that caller can. Callers sweep first, so a leftover about to go
+    does not count."""
     limit = cap() if flow_on(main) else None
     if limit is None:
         return ''
@@ -1038,7 +1039,7 @@ def full(main, session=None):
     rows = ''.join(f'\n  {listing(main, name, meta)}\n    counts: {why}\n    advice: {advice(main / LINKED / name, session)}'
                    for name, meta, why in held)
     return (f'{len(held)} worktrees here are not shipped (the limit is {limit}):{rows}\n'
-            f'Free a slot as the advice says. Only the person can pass the limit, once: {OVER_CAP}.')
+            f'Free a slot as the advice says. Only the person can pass the limit, once{passing}')
 
 
 def cmd_list(args):
@@ -1296,7 +1297,8 @@ def native_create(event):
         copy_included(main, linked)
         return linked
     sweep(main)
-    why = full(main, str(event.session))
+    why = full(main, str(event.session),  # the hook takes no option: name the command that does
+               f', from a terminal: ai-dotfiles worktree new <type>/<slug> {OVER_CAP}')
     if why:
         raise ValueError(f'cannot start {event.name}: {why}')
     ref, notes = start_point(main, HOOK_FETCH_SECONDS)
