@@ -26,7 +26,7 @@ bodies of the heredocs it reads; and its tail, the rest of its line from the ope
 
 `Command.argv` is the words from the program on, after `VAR=x`, keywords and wrappers like `sudo`.
 
-Not read: `$'...'`, backticks, `<(...)`, `eval`, functions and aliases, and a script piped in
+Not read: `$'...'`, `<(...)`, `eval`, functions and aliases, and a script piped in
 (`cat <<EOF | bash`).
 
 A scanner of its own, not shlex: shlex has no heredocs and no newlines, and raises on a stray
@@ -52,6 +52,11 @@ SHELLS = frozenset(('sh', 'bash', 'zsh', 'dash', 'ksh'))
 SHELL_C = re.compile(r'-\w*c')  # -c, -lc, -ec ...
 CHANGE_FOLDER = frozenset(('cd', 'pushd'))
 PIPES = frozenset(('|', '|&', '&'))  # what runs the command before it in a subshell of its own
+
+
+class ZshWord(str):
+    """A word that began with a `~` the shell may or may not expand: bash leaves `~\\/x`, `~"/x"` and
+    `~$USER` as they are, zsh expands them, so a reader that follows bash cannot say what path it is."""
 
 
 @dataclass(frozen=True)
@@ -110,6 +115,7 @@ class Reader:
         self.text, self.at, self.folder = text, 0, folder
         self.found = []     # an Entry for each command, in order
         self.pending = []   # (terminator, box) for each heredoc opened on this line, in order
+        self.zshy = False   # the word being read began with a ~ that only zsh may expand
         self.unclosed = set()  # where a `$(` was found never to close, so that is learnt once
 
     def peek(self, offset=0):
@@ -174,10 +180,10 @@ class Reader:
         if start in self.unclosed:
             self.at = start + 1
             return None
-        found, pending, folder = len(self.found), self.pending, self.folder
+        found, pending, folder, zshy = len(self.found), self.pending, self.folder, self.zshy
         self.pending = []
         closed = self.block(closing=True)
-        self.pending, self.folder = pending, folder
+        self.pending, self.folder, self.zshy = pending, folder, zshy  # the word around it keeps its mark
         if closed:
             return self.text[start:self.at]
         del self.found[found:]
@@ -242,13 +248,13 @@ class Reader:
 
     def word(self):
         """(the word at the cursor with its quotes removed, whether none were used)."""
-        out, plain = [], True
+        out, plain, self.zshy = [], True, False
         if self.peek() == '~':
             out.append(self.tilde())
         while True:
             char = self.peek()
             if not char or char in STOPS:
-                return ''.join(out), plain
+                return (ZshWord if self.zshy else str)(''.join(out)), plain
             self.at += 1
             home = self.home() if char == '$' else None
             if home is not None:
@@ -269,6 +275,9 @@ class Reader:
                 self.at += 1
                 out.append(self.substitution() or char)
                 plain = False
+            elif char == '`' and (backticks := self.backticks()) is not None:
+                out.append(backticks)
+                plain = False
             else:
                 out.append(char)
 
@@ -281,7 +290,8 @@ class Reader:
             end += 1
         prefix = self.text[self.at:end]
         if end < len(self.text) and self.text[end] not in STOPS and self.text[end] != '/':
-            expanded = prefix  # `~a"b"`: not a tilde-prefix
+            expanded = prefix  # `~a"b"`: not a tilde-prefix in bash; zsh may expand it
+            self.zshy = True
         else:
             expanded = os.path.expanduser(prefix)
         self.at = end
@@ -302,6 +312,21 @@ class Reader:
                 return value
         return None
 
+    def backticks(self):
+        """A `...` substitution whose opening backtick was just read: its commands join self.found,
+        where they run, and the text from backtick to backtick comes back. None, with the cursor
+        where it was, when it never closes: the backtick is a character."""
+        start, at = self.at - 1, self.at
+        while at < len(self.text) and self.text[at] != '`':
+            at += 2 if self.text[at] == '\\' else 1
+        if at >= len(self.text):
+            return None
+        inner = Reader(self.text[self.at:at], self.folder)
+        inner.block()
+        self.found.extend(inner.found)
+        self.at = at + 1
+        return self.text[start:self.at]
+
     def quoted(self, quote):
         """The text of the quote whose opening mark was just read, or None when it never closes
         (the cursor stays where it was)."""
@@ -315,6 +340,8 @@ class Reader:
                 if self.peek() != '\n':
                     out.append(self.peek())
                 self.at += 1
+            elif char == '`' and quote == '"' and (backticks := self.backticks()) is not None:
+                out.append(backticks)
             elif char == '$' and quote == '"' and (home := self.home()) is not None:
                 out.append(home)
             elif char == '$' and quote == '"' and self.peek() == '(':  # its own quotes and lines are its own

@@ -1070,9 +1070,8 @@ class HomeTargetTest(Repo):
         self.assertFalse(self.plain(reply))
 
 
-class ForcedRemovalTest(OriginRepo):
-    """`worktree rm --force` on another live session's worktree, or one holding uncommitted
-    files, is the person's (#283); an agent's own and an unowned one with only commits stay its."""
+class LiveWorktrees(OriginRepo):
+    """Three worktrees: fix-live (another live session's), fix-free (unowned, clean), fix-dirty."""
 
     def setUp(self):
         super().setUp()
@@ -1100,6 +1099,21 @@ class ForcedRemovalTest(OriginRepo):
 
     def rm(self, cli, name, session='mine', *options):
         return self.shell(cli, session, PARENT, f'ai-dotfiles worktree rm {name} --force --repo {self.repo_q} {" ".join(options)}')
+
+    def say(self, cli, command, session='mine', cwd=None):
+        """`cli`'s pre-hook reply to a shell command run in `cwd` (default: the repo)."""
+        cwd = str(cwd or self.repo)
+        if cli == 'agy':
+            return self.run_hook('agy', {'conversationId': session, 'workspacePaths': [cwd], 'pid': PARENT,
+                                         'toolCall': {'name': 'run_command', 'args': {'CommandLine': command, 'Cwd': cwd}}})
+        return self.run_hook(cli, {'session_id': session, 'cwd': cwd, 'pid': PARENT,
+                                   'tool_name': 'Bash' if cli in ('claude', 'codex') else 'bash',
+                                   'tool_input': {'command': command}})
+
+
+class ForcedRemovalTest(LiveWorktrees):
+    """`worktree rm --force` on another live session's worktree, or one holding uncommitted
+    files, is the person's (#283); an agent's own and an unowned one with only commits stay its."""
 
     def test_another_live_sessions_worktree_is_refused_in_every_cli(self):
         for cli in CLIS:
@@ -1189,6 +1203,342 @@ class ForcedRemovalTest(OriginRepo):
         self.assertIn('still works there', out)
         self.assertIn('--force removes it anyway; from an agent the guard refuses it when another live session '
                       'owns it or it holds uncommitted files.', out)
+
+
+class UnreadWrappersTest(LiveWorktrees):
+    """`env -C`, `eval`, `xargs` and backticks hide a worktree command or a git write from the guard (#288)."""
+
+    def refused(self, reply, *words):
+        text = json.dumps(reply)
+        self.assertNotEqual(reply, None, text)
+        for word in words:
+            self.assertIn(word, text)
+
+    def test_env_dash_c_moves_the_folder_like_cd(self):
+        outside = self.repo.parent
+        for command in (f'env -C {self.repo_q} ai-dotfiles worktree rm fix-live --force',
+                        f'env --chdir={self.repo_q} ai-dotfiles worktree rm fix-live --force',
+                        f'env -i -C {self.repo_q} FOO=1 ai-dotfiles worktree rm fix-live --force'):
+            self.refused(self.say('claude', command, cwd=outside), 'for a person')
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_a_git_write_after_env_dash_c_is_judged_where_it_runs(self):
+        self.assertTrue(self.plain(self.say('claude', f'env -C {self.repo_q}/.claude/worktrees/fix-free git add .')))  # a linked one: fine
+        self.refused(self.say('claude', f'env -C {self.repo_q} git add .', cwd=self.repo.parent), 'worktree')  # the flow-on main checkout
+
+    def test_eval_is_read_like_a_shell_c(self):
+        for cli in CLIS:
+            for command in (f'eval "ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}"',
+                            'eval "ai-dotfiles worktree release fix-live"'):
+                self.refused(self.say(cli, command), 'for a person')
+        self.refused(self.say('claude', 'eval "git add ."'), 'worktree')  # a git write in the main checkout
+        self.assertTrue(self.plain(self.say('claude', 'eval "echo hi"')))
+        self.assertTrue(self.plain(self.say('claude', 'eval "$(ssh-agent -s)"')))  # nothing to read in it
+
+    def test_xargs_hands_a_forced_rm_names_the_guard_cannot_read(self):
+        for cli in CLIS:
+            self.refused(self.say(cli, f'echo fix-live | xargs ai-dotfiles worktree rm --force --repo {self.repo_q}'),
+                         'xargs', 'directly')
+        self.refused(self.say('claude', f'echo fix-live | xargs -n1 ai-dotfiles worktree rm --force --repo {self.repo_q}'), 'xargs')
+        self.assertTrue(self.plain(self.say('claude', 'echo fix-free | xargs ai-dotfiles worktree rm')))  # no --force
+        self.refused(self.say('claude', 'echo x | xargs ai-dotfiles worktree release'), 'for a person')
+
+    def test_a_command_in_backticks_is_read(self):
+        for cli in CLIS:
+            self.refused(self.say(cli, f'echo `ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}`'), 'for a person')
+        self.refused(self.say('claude', 'echo `git add .`'), 'worktree')
+
+
+class RawRemovalTest(LiveWorktrees):
+    """`git worktree remove` and a recursive `rm` of a linked worktree skip
+    `worktree rm`'s checks, so an agent gets a line naming the command instead (#288)."""
+
+    def refused(self, command, cli='claude', cwd=None):
+        reply = self.say(cli, command, cwd=cwd)
+        text = json.dumps(reply)
+        self.assertIn('ai-dotfiles worktree rm', text, command)
+        self.assertIn('skips', text, command)
+
+    def test_git_worktree_remove_and_prune_are_refused_in_every_cli(self):
+        for cli in CLIS:
+            self.refused('git worktree remove --force .claude/worktrees/fix-live', cli)
+        for command in ('git worktree remove .claude/worktrees/fix-free', f'git worktree remove {self.repo_q}/.claude/worktrees/fix-free',
+                        f'git -C {self.repo_q} worktree remove -f -f .claude/worktrees/fix-live'):
+            self.refused(command)
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_every_spelling_of_a_recursive_rm_of_a_worktree_is_refused(self):
+        for cli in CLIS:
+            self.refused('rm -rf .claude/worktrees/fix-live', cli)
+        for command in ('rm -r .claude/worktrees/fix-free', 'rm -fr .claude/worktrees/fix-free', 'rm -R .claude/worktrees/fix-free',
+                        'rm --recursive --force .claude/worktrees/fix-free', 'rm -r -f .claude/worktrees/fix-free',
+                        'rm -rf -- .claude/worktrees/fix-free', 'rm -rf .claude/worktrees', 'rm -rf .claude',
+                        'rm -rf .claude/worktrees/*', 'rm -rf .claude/worktrees/fix-free/', 'rm -rf .claude/worktrees/fix-f*', 'rm -rf ./.claude/../.claude/worktrees/fix-free',
+                        'rm -rf x .claude/worktrees/fix-free', f'rm -rf {self.repo_q}/.claude/worktrees/fix-live'):
+            self.refused(command)
+        self.refused('rm -rf fix-free', cwd=self.repo / '.claude/worktrees')
+        self.refused('rm -rf ../fix-free', cwd=self.linked('fix-live'))
+        self.refused('rm -rf .', cwd=self.linked('fix-live'))
+        self.refused(f'cd {self.repo_q} && rm -rf .claude/worktrees/fix-live', cwd=self.repo.parent)
+        self.refused(f'env -C {self.repo_q} rm -rf .claude/worktrees/fix-live', cwd=self.repo.parent)
+        self.refused('eval "rm -rf .claude/worktrees/fix-live"')
+        self.refused('echo `rm -rf .claude/worktrees/fix-live`')
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_what_agents_run_legitimately_is_not_refused(self):
+        scratch = self.repo.parent / 'scratch'
+        for command in (f'rm -rf {shlex.quote(str(scratch))}', 'rm -rf build dist', 'rm -rf sub/dir', 'rm -rf .claude/worktrees/fix-free/sub', 'rm a.txt', 'rm .claude/worktrees/fix-free/a.txt',
+                        'rm -f .claude/worktrees/fix-free/a.txt', 'rm -rf .claude/worktrees-old', 'rm -rf .claudex',
+                        'git worktree list', 'git worktree prune', 'git worktree prune --dry-run', 'git worktree add ../x', f'git worktree remove {shlex.quote(str(scratch))}/wt', 'git worktree lock x',
+                        'ai-dotfiles worktree rm fix-free', 'ai-dotfiles worktree shipped fix-free', 'ai-dotfiles ship-pr --dry-run',
+                        'git status', 'echo rm -rf .claude/worktrees/fix-live', 'git commit -m "rm -rf .claude/worktrees/x"'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
+
+
+class ZshTildeTest(LiveWorktrees):
+    """zsh expands `~\\/x`, `~"/x"` and `~$USER`, bash and the reader do not: next to a worktree
+    command, a git write or an rm, such a `~` is refused rather than guessed (#288)."""
+
+    def test_a_tilde_zsh_expands_is_refused_beside_a_command_the_guard_judges(self):
+        outside = self.repo.parent
+        for spelled in ('~\\/repo', '~"/repo"', "~'/repo'", '~$USER/repo'):
+            for command in (f'cd {spelled} && ai-dotfiles worktree rm fix-live --force',
+                            f'ai-dotfiles worktree rm fix-live --force --repo {spelled}',
+                            f'cd {spelled} && git add .', f'cd {spelled} && rm -rf .claude/worktrees/fix-live'):
+                for cli in CLIS:
+                    reply = self.say(cli, command, cwd=outside)
+                    self.assertIn('zsh', json.dumps(reply), (cli, command))
+
+    def test_text_that_is_no_word_of_the_command_is_not_a_tilde(self):
+        message = 'Cuts the bill by ~$5 a month.'
+        for command in (f"git commit -m 'Cuts the bill by ~$5 a month'", f'git commit -m "{message}"',
+                        f"git commit -F - <<'EOF'\nfix(x): y\n\n{message}\nEOF",
+                        f'git commit -m "$(cat <<\'EOF\'\nfix(x): y\n\n{message}\nEOF\n)"'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
+        self.assertIn('zsh', json.dumps(self.say('claude', 'git commit -m x ~$USER/y', cwd=self.linked('fix-free'))))
+
+    def test_the_mark_survives_a_substitution_and_an_eval(self):
+        for command in ('cd ~\\/repo$(true) && ai-dotfiles worktree rm fix-live --force',
+                        'cd ~"$(echo /repo)" && ai-dotfiles worktree rm fix-live --force',
+                        "eval 'cd ~\\/repo && ai-dotfiles worktree rm fix-live --force'",
+                        "eval 'rm -rf ~\\/repo/.claude/worktrees/fix-live'"):
+            self.assertIn('zsh', json.dumps(self.say('claude', command, cwd=self.repo.parent)), command)
+
+    def test_the_same_words_elsewhere_and_the_plain_forms_are_left_alone(self):
+        for command in ('echo ~"/x"', 'ls ~\\/x', 'echo "~/x" ~/y', 'echo a~"b"', 'cd ~/repo && echo hi',
+                        'ai-dotfiles worktree list --repo=~\\/x'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.repo.parent)), command)
+
+
+class ScopedRemovalTest(LiveWorktrees):
+    """Only a worktree the guard made, or another session works in, is guarded from a raw removal;
+    Claude's own `.claude/worktrees/agent-x` and a folder named .claude elsewhere are not (#293)."""
+
+    def make(self, name):
+        git(self.repo, 'worktree', 'add', '-q', '-b', f'worktree-{name}', str(self.linked(name)))  # Claude's own shape: no sidecar
+
+    def test_a_worktree_the_guard_did_not_make_and_nobody_works_in_passes(self):
+        self.make('agent-abc')
+        for command in ('git worktree remove .claude/worktrees/agent-abc', 'git worktree remove agent-abc',
+                        'rm -rf .claude/worktrees/agent-abc', 'git worktree move .claude/worktrees/agent-abc /tmp/z'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+
+    def test_one_another_session_works_in_is_guarded_with_a_line_of_its_own(self):
+        self.make('agent-abc')
+        self.claim('agent-abc', 'other', ME)  # claimed, no sidecar: `worktree rm` has no record of it
+        for command in ('git worktree remove .claude/worktrees/agent-abc', 'rm -rf .claude/worktrees/agent-abc'):
+            text = json.dumps(self.say('claude', command))
+            self.assertIn('another session works in', text, command)
+            self.assertIn('no record', text, command)
+            self.assertNotIn('Run `ai-dotfiles worktree rm', text, command)
+
+    def test_gits_bare_name_spelling_and_a_move_are_read_like_the_path(self):
+        for cli in CLIS:
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say(cli, 'git worktree remove --force fix-live')), cli)
+        for command in ('git worktree move .claude/worktrees/fix-live /tmp/z', 'git worktree move fix-live /tmp/z',
+                        f'cd {self.repo_q}/.claude/worktrees && git worktree remove fix-free',
+                        'echo fix-live | xargs git worktree remove --force'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+        for command in ('git worktree remove nothing-by-that-name', 'git worktree move /tmp/a /tmp/b'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+
+    def test_a_path_whose_repo_part_the_guard_cannot_read_is_looked_up_in_the_nearest_repo(self):
+        for command in ('rm -rf "$PWD/.claude/worktrees/fix-live"',
+                        'rm -rf "$(git rev-parse --show-toplevel)/.claude/worktrees/fix-live"',
+                        'git worktree remove --force "$PWD/.claude/worktrees/fix-live"',
+                        'rm -rf ~+/.claude/worktrees/fix-live', 'cd "$REPO" && rm -rf .claude/worktrees/fix-live'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+        self.make('agent-abc')
+        self.assertTrue(self.plain(self.say('claude', 'rm -rf "$PWD/.claude/worktrees/agent-abc"')))
+
+    def test_a_prunable_folder_is_guarded_while_its_record_is_there(self):
+        self.linked('fix-free').joinpath('.git').unlink()  # git lists it as prunable, its record is kept
+        for command in ('rm -rf .claude/worktrees/fix-free', 'git worktree remove --force fix-free'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+
+    def test_a_prunable_folder_with_no_record_and_no_claim_is_not_guarded(self):
+        self.linked('fix-free').joinpath('.git').unlink()
+        shutil.rmtree(self.repo / '.git/worktrees/fix-free')
+        self.assertTrue(self.plain(self.say('claude', 'rm -rf .claude/worktrees/fix-free')))
+
+    def test_mv_of_a_guarded_worktree_is_a_removal_in_two_steps(self):
+        for command in ('mv .claude/worktrees/fix-live /tmp/y', 'mv -f .claude/worktrees/fix-free /tmp/y', 'mv .claude/worktrees /tmp/y'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+        self.make('agent-abc')
+        for command in ('mv .claude/worktrees/agent-abc /tmp/y', 'mv build /tmp/y', 'mv /tmp/y .claude/worktrees/fix-live-new',
+                        'mv a.txt .claude/worktrees/fix-free/b.txt'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+
+    def test_the_callers_own_claim_without_a_record_is_not_another_sessions(self):
+        self.make('agent-abc')
+        self.claim('agent-abc', 'mine', ME)
+        self.assertTrue(self.plain(self.say('claude', 'git worktree remove .claude/worktrees/agent-abc', session='mine')))
+        self.assertIn('another session works in', json.dumps(self.say('claude', 'git worktree remove .claude/worktrees/agent-abc', session='other-two')))
+
+    def test_a_bare_name_is_a_worktree_only_to_git(self):
+        (self.repo / 'fix-free').mkdir()  # an ordinary folder that shares a guarded worktree's name
+        for cwd in (self.repo, self.linked('fix-live')):
+            for command in ('rm -rf fix-free', 'git log --format=%h fix-free | xargs rm -rf'):
+                self.assertTrue(self.plain(self.say('claude', command, cwd=cwd)), (cwd, command))
+        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'git worktree remove fix-free')))
+
+    def test_a_folder_named_dot_claude_is_guarded_only_where_it_holds_guarded_worktrees(self):
+        scratch = self.repo.parent / 'fixture'
+        (scratch / '.claude').mkdir(parents=True)
+        for command in (f'rm -rf {shlex.quote(str(scratch))}/.claude', f'rm -rf {shlex.quote(str(scratch))}/.claude/worktrees',
+                        f'rm -rf {shlex.quote(str(scratch))}/.cl*'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+        for command in ('rm -rf .claude', 'rm -rf .claude/worktrees', 'rm -rf .claude/work*'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+
+
+class XargsRmTest(LiveWorktrees):
+    """A recursive rm fed by xargs is refused only where it can reach a guarded worktree (#293)."""
+
+    def test_common_cleanups_pass_everywhere(self):
+        for cwd in (self.repo, self.linked('fix-free'), self.repo.parent):
+            for command in ('find . -name __pycache__ | xargs rm -rf', 'find . -name __pycache__ -print0 | xargs -0 rm -rf',
+                            'git ls-files -z --others --ignored --exclude-standard | xargs -0 rm -rf',
+                            'ls build dist | xargs rm -r', 'echo x | xargs rm'):
+                for cli in CLIS if cwd == self.repo else ('claude',):
+                    self.assertTrue(self.plain(self.say(cli, command, cwd=cwd)), (cwd, command))
+
+    def test_what_can_reach_a_guarded_worktree_is_still_refused(self):
+        worktrees = self.repo / '.claude/worktrees'
+        for command, cwd in (('ls -d .claude/worktrees/* | xargs rm -rf', self.repo),
+                             ('find .claude/worktrees -mindepth 1 -maxdepth 1 | xargs rm -rf', self.repo),
+                             (f'find {self.repo_q}/.claude/worktrees -maxdepth 1 -print0 | xargs -0 rm -rf', self.repo.parent),
+                             ('ls | xargs rm -rf', worktrees), ('ls | xargs rm -rf', self.repo / '.claude'),
+                             ('cd .claude/worktrees && ls | xargs rm -rf', self.repo)):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command, cwd=cwd)), (command, cwd))
+
+
+class WrapperOptionsTest(LiveWorktrees):
+    """`timeout 5 rm -rf ...` and `nice -n 5 ...` run the command after the wrapper's own options (#293)."""
+
+    def test_a_wrapper_with_options_does_not_hide_its_command(self):
+        for wrapper in ('timeout 5', 'timeout -s KILL 5', 'timeout --signal=KILL -k 2 5', 'gtimeout 60', 'nice', 'nice -n 5',
+                        'nice -5', 'nice --adjustment=5', 'nohup', 'stdbuf -oL', 'stdbuf -o L -e0', 'ionice -c 3', 'ionice -c2 -n 7',
+                        'sudo -u root', 'time -p', 'env --', 'sudo --', 'nice --', 'timeout -- 5', 'env -i --'):
+            for command in (f'{wrapper} rm -rf .claude/worktrees/fix-live',
+                            f'{wrapper} ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}'):
+                self.assertNotEqual(self.say('claude', command), None, command)
+
+    def test_zsh_equals_expansion_of_the_program_is_read(self):
+        for command in ('=rm -rf .claude/worktrees/fix-live', '=git worktree remove --force .claude/worktrees/fix-live',
+                        f'=ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}', 'env =rm -rf .claude/worktrees/fix-live'):
+            self.assertNotEqual(self.say('claude', command), None, command)
+        self.assertTrue(self.plain(self.say('claude', 'echo =x', cwd=self.linked('fix-free'))))
+
+    def test_what_follows_the_wrapper_is_still_read_as_its_own_command(self):
+        for command in ('timeout 5 echo hi', 'nice -n 5 make -j4', 'timeout 5 rm -rf build', 'nohup python3 -m pytest -q'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
+
+
+class BrokenWorktreeTest(LiveWorktrees):
+    """git cannot read a worktree whose `.git` is gone: it answers for the main checkout, which hides the
+    worktree's files and commits. Only a person removes such a worktree, with --force (#293)."""
+
+    def broken(self, name='fix-free', file=True, commit=False):
+        linked = self.linked(name)
+        if file:
+            (linked / 'notes.txt').write_text('a day of uncommitted work\n')
+        if commit:
+            (linked / 'a.txt').write_text('detached work\n')
+            git(linked, 'commit', '-q', '-am', 'detached work')
+        (linked / '.git').unlink()
+        return linked
+
+    def refusal(self, name='fix-free'):
+        return f"git can't read {name} (its .git is gone): only a person can remove it, with `ai-dotfiles worktree rm {name} --force`"
+
+    def test_rm_prune_and_the_sweep_keep_it_and_name_it(self):
+        linked = self.broken()
+        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
+        self.assertEqual((status, out.strip()), (1, 'worktree-guard: ' + self.refusal()))
+        self.assertIn(self.refusal(), self.cli('prune', '--repo', str(self.repo))[1])
+        self.assertTrue(any('fix-free' in line for line in guard.sweep(self.repo, gone=True)))
+        self.assertTrue((linked / 'notes.txt').exists())
+
+    def test_a_clean_one_and_one_with_a_detached_commit_are_kept_too(self):
+        clean = self.broken('fix-free', file=False)
+        committed = self.broken('fix-dirty', file=False, commit=True)
+        for name in ('fix-free', 'fix-dirty'):
+            self.assertEqual(self.cli('rm', name, '--repo', str(self.repo))[0], 1)
+        self.cli('prune', '--repo', str(self.repo))
+        guard.sweep(self.repo, gone=True)
+        self.assertTrue(clean.is_dir() and committed.is_dir())
+
+    def test_a_record_without_its_head_is_kept(self):
+        linked = self.broken()
+        (self.repo / '.git/worktrees/fix-free/HEAD').unlink()
+        self.assertEqual(self.cli('rm', 'fix-free', '--repo', str(self.repo))[0], 1)
+        self.assertTrue((linked / 'notes.txt').exists())
+
+    def test_an_agents_rm_force_is_refused_in_every_cli(self):
+        self.broken()
+        for cli in CLIS:
+            reply = self.say(cli, f'ai-dotfiles worktree rm fix-free --force --repo {self.repo_q}')
+            self.assertIn("git cannot read fix-free", json.dumps(reply), cli)
+        self.assertTrue(self.linked('fix-free').is_dir())
+
+    def test_a_persons_force_tags_the_commit_then_removes_it(self):
+        self.broken('fix-free', file=False, commit=True)
+        tip = git(self.repo, 'rev-parse', 'HEAD')  # the main checkout's, not the worktree's
+        status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertNotIn('branch main', out)
+        self.assertIn('archived as archive/free', out)
+        self.assertNotEqual(git(self.repo, 'rev-parse', 'archive/free'), tip)
+        self.assertEqual(git(self.repo, 'log', '-1', '--format=%s', 'archive/free'), 'detached work')
+        self.assertFalse(self.linked('fix-free').exists())
+
+    def test_a_status_that_fails_through_the_record_counts_every_file(self):
+        linked = self.broken()
+        (self.repo / '.git/worktrees/fix-free/index').write_text('not an index')
+        self.assertGreater(guard.changes_in(linked), 1)
+        self.assertEqual(self.cli('rm', 'fix-free', '--repo', str(self.repo))[0], 1)
+
+    def test_a_commit_a_ref_already_holds_gets_no_archive_tag(self):
+        self.broken('fix-free', file=False)
+        git(self.repo, 'branch', 'keeps-it', git(self.repo / '.git/worktrees/fix-free', 'rev-parse', 'HEAD'))
+        status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertNotIn('archived as', out)
+        self.assertEqual(git(self.repo, 'tag', '--list', 'archive/*'), '')
+
+    def test_a_persons_force_says_when_no_head_can_be_read(self):
+        self.broken()
+        shutil.rmtree(self.repo / '.git/worktrees/fix-free')
+        status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertIn('could not read the HEAD of fix-free', out)
+        self.assertNotIn('no commits of its own', out)
+        self.assertFalse(self.linked('fix-free').exists())
+
+    def test_a_prunable_worktree_another_session_works_in_is_still_guarded(self):
+        self.broken('fix-live')
+        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))
 
 
 class BoundTest(OriginRepo):

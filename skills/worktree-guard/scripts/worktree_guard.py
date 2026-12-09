@@ -4,7 +4,8 @@
   worktree-guard list   [--repo DIR]                  linked worktrees: owner, branch, merged, left behind
   worktree-guard done   DESCRIPTION [--path DIR]      a linked worktree's one-line summary
   worktree-guard rm     NAME [--force] [--repo DIR]   archive tag, then remove worktree and branch
-                                                      (--force, people only: another live session's, or uncommitted)
+                                                      (--force, people only: another live session's, or uncommitted;
+                                                      agents use this, not `git worktree remove` or `rm -r`)
   worktree-guard prune  [--repo DIR]                  rm every merged, clean, unowned one
   worktree-guard new    <type>/<slug> [--on <type>/<slug>] [--repo DIR]
                                                       a detached worktree from origin's default branch,
@@ -25,7 +26,8 @@ worktrees; ../feature.json says which events, per CLI. A cloud session runs none
 already works alone on its own branch, and the guard's records belong to a Mac.
 
 A repo that is off (the default) gets nothing: every edit passes, with no owner, no move and no
-message. The guard no longer moves a clashing session into an agent/<cli>-<id8> worktree; ones
+message, and Claude's own worktrees there are left alone (a worktree the guard made earlier keeps
+its guard against a raw removal). The guard no longer moves a clashing session into an agent/<cli>-<id8> worktree; ones
 made before can still be listed and removed. An edit is a file-edit tool or a git command that
 changes the working tree or the index. Subagents share their parent's ownership. A failure never
 blocks an edit; it says the edit was not protected.
@@ -67,6 +69,7 @@ import argparse
 import contextlib
 from dataclasses import replace
 import fcntl
+import fnmatch
 import hashlib
 import json
 import os
@@ -112,6 +115,10 @@ UNCLAIMED_SECONDS = 3600  # a worktree nobody has claimed yet is left alone this
 PERSON_ONLY = frozenset(('release', 'share'))  # worktree commands a person runs
 FORCE_NOTE = ('--force removes it anyway; from an agent the guard refuses it when another live session '
               'owns it or it holds uncommitted files.')
+STDIN_ARGS = '<stdin>'  # stands in a command's arguments for the ones `xargs` adds, which nobody can read
+XARGS_VALUED = frozenset(('-n', '-I', '-P', '-L', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--max-lines',
+                          '--replace', '--delimiter', '--eof', '--arg-file', '--max-chars'))  # xargs options with a value
+UNREADABLE = "xargs would give rm --force names the guard cannot read: run it directly, with the worktree's name"
 OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
@@ -229,7 +236,47 @@ def head_of(worktree):
         git(worktree, 'rev-parse', '-q', '--verify', 'HEAD', check=False) or None
 
 
+def readable(worktree):
+    """Whether git, asked inside `worktree`, answers for that worktree. Where its `.git` is gone git
+    walks up and answers for the main checkout, which also hides the worktree's files."""
+    top = git(worktree, 'rev-parse', '--show-toplevel', check=False)
+    return bool(top) and Path(top).resolve() == Path(worktree).resolve()
+
+
+def admin_dir(worktree):
+    """The folder under the repo's .git/worktrees that records `worktree`, found by the folder it
+    points back to; None when git has none (a folder that was never a worktree, or a pruned one)."""
+    common = git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
+    for gitdir in sorted(Path(common, 'worktrees').glob('*/gitdir')) if common else ():
+        try:
+            if Path(gitdir.read_text().strip()).parent.resolve() == Path(worktree).resolve():
+                return gitdir.parent
+        except OSError:
+            continue
+    return None
+
+
+def record_head(worktree):
+    """The commit a worktree git cannot read was on, read through its record; None when it cannot be."""
+    record = admin_dir(worktree)
+    if record is None:
+        return None
+    return git(worktree, f'--git-dir={record}', 'rev-parse', '-q', '--verify', 'HEAD', check=False) or None
+
+
 def changes_in(worktree):
+    """How many files of a worktree are uncommitted. Where git cannot read the worktree (its `.git`
+    is gone) it is asked through the worktree's record under .git/worktrees; with no record, every
+    file counts (but the stale `.git`): the folder is kept unless a person forces its removal."""
+    worktree = Path(worktree)
+    if not readable(worktree):
+        record = admin_dir(worktree)
+        if record is None:
+            return sum(1 for path in worktree.rglob('*') if path.is_file() and path != worktree / '.git')
+        out = git(worktree, f'--git-dir={record}', f'--work-tree={worktree}', 'status', '--porcelain', check=False)
+        if out is None:  # a record git cannot use: no better than none
+            return sum(1 for path in worktree.rglob('*') if path.is_file() and path != worktree / '.git')
+        return len(out.splitlines()) if out else 0
     out = git(worktree, 'status', '--porcelain', check=False)
     return len(out.splitlines()) if out else 0
 
@@ -284,8 +331,14 @@ def git_changes(command):
     found = []
     for run in shell_reader.read(command):
         words, i = run.words, 0
+        argv, moved = program_of(words)
+        if argv[:1] == ['eval']:  # read as the shell reads its text
+            for inner in git_changes(' '.join(argv[1:])):
+                joined = os.path.join(run.folder, moved, inner)
+                found.append(os.path.normpath(joined) if joined else '')
+            continue
         while i < len(words):
-            if Path(words[i]).name != 'git':
+            if Path(words[i].removeprefix('=')).name != 'git':
                 i += 1
                 continue
             j, where = i + 1, ''
@@ -299,7 +352,7 @@ def git_changes(command):
             sub = words[j] if j < len(words) else ''
             reading = sub == 'stash' and j + 1 < len(words) and words[j + 1] in ('list', 'show')
             if sub in GIT_CHANGES and not reading:
-                base = where if os.path.isabs(where) else os.path.join(run.folder, where)
+                base = where if os.path.isabs(where) else os.path.join(run.folder, moved, where)
                 found.append(os.path.normpath(base) if base else '')
             i = j + 1
     return found
@@ -313,17 +366,70 @@ def commands(command):
     return [(name, rest) for name, rest, _ in commands_in(command)]
 
 
+WRAPPER_VALUED = {  # the options of a wrapper that take a value, which is not the program
+    'timeout': frozenset(('-s', '--signal', '-k', '--kill-after')), 'gtimeout': frozenset(('-s', '--signal', '-k', '--kill-after')),
+    'nice': frozenset(('-n', '--adjustment')), 'ionice': frozenset(('-c', '-n', '-p', '-P', '-u', '--class', '--classdata')),
+    'stdbuf': frozenset(('-i', '-o', '-e', '--input', '--output', '--error')), 'sudo': frozenset(('-u', '-g', '-C', '-h', '-p', '-U')),
+    'env': frozenset(('-u', '--unset', '-S', '--split-string'))}
+
+
+def program_of(words):
+    """(the words from the program on, the folder `env -C` or `env --chdir` moves it to, '' for none):
+    `Command.argv` that also reads a wrapper's own options and `timeout`'s duration."""
+    at, where = 0, ''
+    while at < len(words):
+        word = words[at]
+        name = Path(word).name
+        if shell_reader.ASSIGNMENT.match(word) or word in shell_reader.KEYWORDS:
+            at += 1
+        elif name in shell_reader.WRAPPERS or name in ('stdbuf', 'ionice'):
+            at += 1
+            while at < len(words) and words[at].startswith('-') and words[at] != '--':
+                option, at = words[at], at + 1
+                if name == 'env' and option in ('-C', '--chdir') and at < len(words):
+                    where, at = os.path.join(where, words[at]), at + 1
+                elif name == 'env' and option.startswith('--chdir='):
+                    where = os.path.join(where, option.split('=', 1)[1])
+                elif option in WRAPPER_VALUED.get(name, ()) and at < len(words):
+                    at += 1
+            if at < len(words) and words[at] == '--':
+                at += 1
+            if name in ('timeout', 'gtimeout') and at < len(words):
+                at += 1  # the duration
+        else:
+            break
+    rest = list(words[at:])
+    if rest and rest[0].startswith('=') and len(rest[0]) > 1:
+        rest[0] = rest[0][1:]  # zsh's `=rm` runs /bin/rm
+    return rest, where
+
+
 def commands_in(command):
     """`commands`, each with the folder it runs in, relative to the shell's own ('' for that one):
-    a `cd` before it moves it."""
+    a `cd` or an `env -C` before it moves it. `eval` runs its text as a shell does; `xargs` runs
+    its command with more arguments, marked `STDIN_ARGS`."""
     found = []
     for run in shell_reader.read(command):
-        argv = list(run.argv)
-        while argv and Path(argv[0]).name.startswith('python'):
-            argv.pop(0)  # python3 script.py: the command is the script
-        if argv:
-            found.append((Path(argv[0]).name, argv[1:] + list(run.tail), run.folder))
+        argv, moved = program_of(run.words)
+        found += program_runs(argv, list(run.tail), os.path.join(run.folder, moved))
     return found
+
+
+def program_runs(argv, tail, folder):
+    """[(name, arguments, folder)] for one command: itself, or what `eval` or `xargs` runs."""
+    while argv and Path(argv[0]).name.startswith('python'):
+        argv = argv[1:]  # python3 script.py: the command is the script
+    if not argv:
+        return []
+    name = Path(argv[0]).name
+    if name == 'eval':
+        return [(n, r, os.path.join(folder, f)) for n, r, f in commands_in(' '.join(argv[1:]))]
+    if name == 'xargs':
+        at = 1
+        while at < len(argv) and argv[at].startswith('-') and argv[at] != '--':
+            at += 2 if argv[at] in XARGS_VALUED else 1
+        return program_runs(argv[at:], [STDIN_ARGS, *tail], folder) if at < len(argv) else []
+    return [(name, argv[1:] + tail, folder)]
 
 
 def guard_calls(command):
@@ -387,6 +493,8 @@ def forced_removal_of(event):
         args = own_args(args)
         if verb != 'rm' or '--force' not in args:
             continue
+        if STDIN_ARGS in args:
+            return UNREADABLE
         words, repo, skip = [], None, False
         for n, arg in enumerate(args):
             if skip:
@@ -407,9 +515,176 @@ def forced_removal_of(event):
         claim = owner_of(linked)
         if claim and claim.get('session') != str(event.session) and claim.get('pid') not in lineage(process_table(), os.getpid()):
             return f'{words[0]} belongs to {who(claim)}'
+        if linked.is_dir() and not readable(linked):
+            return f'git cannot read {words[0]} (its .git is gone)'
         if changes_in(linked):
             return f'{words[0]} holds uncommitted files'
     return ''
+
+
+def live_worktrees(main):
+    """The resolved paths of the worktrees git lists for the repo, except a prunable one (its
+    folder is broken or gone: git itself cannot remove it)."""
+    paths, here, prunable = set(), None, False
+    for line in [*(git(main, 'worktree', 'list', '--porcelain', check=False) or '').splitlines(), '']:
+        if line.startswith('worktree '):
+            here, prunable = Path(line[9:]).resolve(), False
+        elif line.startswith('prunable'):
+            prunable = True
+        elif not line and here is not None:
+            if not prunable:
+                paths.add(here)
+            here = None
+    return paths
+
+
+def guarded_children(main, session=None):
+    """{name: 'record' | 'claimed'} for each folder under `main`'s .claude/worktrees the guard looks
+    after: one it made (it has its record, so `worktree rm` can act on it), or one another live
+    session works in (no record). Claude's own `agent-x` worktree, which nobody works in, is none."""
+    folder, found = main / LINKED, {}
+    live = live_worktrees(main) if folder.is_dir() else set()
+    for child in sorted(folder.iterdir()) if folder.is_dir() else ():
+        claim = owner_of(child) if child.is_dir() else None
+        recorded = child.is_dir() and admin_dir(child) is not None  # prunable, yet git still holds its record
+        if child.resolve() not in live and not recorded and not (claim and claim.get('session') != session):
+            continue
+        if child.is_dir() and read_meta(main, child.name) is not None:
+            found[child.name] = 'record'
+        elif claim and claim.get('session') != session:
+            found[child.name] = 'claimed'
+    return found
+
+
+def guarded_by(path, folder, bare=False, session=None):
+    """What the guard looks after that `path` (as a shell command in `folder` names it) reaches, as
+    'record', 'claimed' or '': a guarded worktree itself, or `.claude/worktrees` or the `.claude`
+    that holds them, or a pattern that could match one, when guarded ones are in it. A folder
+    inside a worktree is not reached: an agent clears its own build folders. With `bare`, a bare name
+    is also read as git reads its `worktree remove` and `move` arguments, as a worktree of this repo."""
+    spelled = Path(os.path.realpath(os.path.join(folder, path))).parts
+    options = [spelled]
+    top = worktree_of(folder) if bare and FOLDER_NAME.fullmatch(path) and not set(path) <= {'.'} else None
+    if top is not None:
+        options.append(Path(os.path.realpath(main_of(top) / LINKED / path)).parts)
+    kinds = set()
+    for parts in options:
+        held = [n for n in range(len(parts)) if parts[n:n + 2] == LINKED.parts]
+        if held:
+            main, rest = Path(*parts[:held[0]]), parts[held[0] + 2:]
+            if not main.is_dir() and (near := worktree_of(main)):  # `$PWD/...`: the part the shell fills in is unread
+                main = main_of(near)
+            children = guarded_children(main, session)
+            if len(rest) > 1:
+                continue
+            if rest and not any(char in rest[0] for char in '*?['):
+                children = {name: kind for name, kind in children.items() if name == rest[0]}
+            elif rest:
+                children = {name: kind for name, kind in children.items() if fnmatch.fnmatchcase(name, rest[0])}
+        elif parts[-1:] == ('.claude',):
+            children = guarded_children(Path(*parts[:-1]), session)
+        elif parts[-2:-1] == ('.claude',) and any(char in parts[-1] for char in '*?[') \
+                and fnmatch.fnmatchcase(LINKED.name, parts[-1]):
+            children = guarded_children(Path(*parts[:-2]), session)
+        else:
+            continue
+        kinds |= set(children.values())
+    return 'record' if 'record' in kinds else 'claimed' if kinds else ''
+
+
+def inside_worktree(folder):
+    """Whether `folder` is a linked worktree or a folder in one."""
+    parts = Path(os.path.realpath(folder)).parts
+    return any(parts[n:n + 2] == LINKED.parts and len(parts) - n >= 3 for n in range(len(parts)))
+
+
+def stdin_reaches_worktrees(command, folder, here, session=None):
+    """Whether what feeds an `xargs rm -r` run in `here` can name a guarded worktree: it runs in
+    `.claude/worktrees` or `.claude`, or a command of the line names a path that reaches one. The
+    folder the line runs in, and what is below it, are not that when it is inside a worktree: an
+    agent clears its own."""
+    if guarded_by('.', here, session=session) and not inside_worktree(here):
+        return True
+    for _, args, moved in commands_in(command):
+        there = os.path.join(folder, moved)
+        for word in own_args(args):
+            if word.startswith('-') or word == STDIN_ARGS or not guarded_by(word, there, session=session):
+                continue
+            below = Path(os.path.realpath(os.path.join(there, word))).parts[:len(Path(os.path.realpath(there)).parts)]
+            if not (inside_worktree(there) and below == Path(os.path.realpath(there)).parts):
+                return True
+    return False
+
+
+def raw_removal(command, folder, session=None):
+    """The refusal for a shell command line (run in `folder`) that deletes a worktree the guard looks
+    after without `worktree rm`'s checks, or '': `git worktree remove` or `move` of one, or a
+    recursive `rm` of one. `git worktree prune` only drops the records of folders already gone, so it
+    passes, and so does a worktree the guard did not make and no session works in."""
+    hit, what = '', ''
+    for name, args, moved in commands_in(command):
+        here, args = os.path.join(folder, moved), own_args(args)
+        if name == 'git':
+            at = 0
+            while at < len(args) and args[at].startswith('-'):
+                if args[at] == '-C' and at + 1 < len(args):
+                    here = os.path.join(here, args[at + 1])
+                at += 2 if args[at] in GIT_OPTIONS_WITH_VALUE else 1
+            if args[at:at + 2] in (['worktree', 'remove'], ['worktree', 'move']):
+                words = [word for word in args[at + 2:] if not word.startswith('-')]
+                if args[at + 1] == 'move':
+                    words = words[:1]  # the second is where it goes
+                found = [guarded_by(word, here, bare=True, session=session) for word in words if word != STDIN_ARGS]
+                if STDIN_ARGS in words and (top := worktree_of(here)) and guarded_children(main_of(top), session):
+                    found.append('record')
+                kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
+                if kind and hit != 'record':
+                    hit, what = kind, f'git worktree {args[at + 1]} of a linked worktree'
+        elif name == 'mv':  # the first of its names is moved away, the way `git worktree move` moves one
+            first = [word for word in args if not word.startswith('-')][:1]
+            kind = guarded_by(first[0], here, session=session) if first else ''
+            if kind and hit != 'record':
+                hit, what = kind, 'a mv of a linked worktree'
+        elif name == 'rm':
+            options = [word for word in args[:args.index('--')] if word.startswith('-')] if '--' in args else [
+                word for word in args if word.startswith('-')]
+            if '--recursive' in options or any(re.fullmatch(r'-[A-Za-z]*[rR][A-Za-z]*', word) for word in options):
+                paths = args[args.index('--') + 1:] if '--' in args else [word for word in args if not word.startswith('-')]
+                found = [('record' if stdin_reaches_worktrees(command, folder, here, session) else '') if word == STDIN_ARGS
+                         else guarded_by(word, here, session=session) for word in paths]
+                kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
+                if kind and hit != 'record':
+                    hit, what = kind, 'a recursive rm of a linked worktree'
+    if hit == 'record':
+        return (f"worktree-guard: {what} skips the guard's checks (the owner, uncommitted files, the archive tag). "
+                'Run `ai-dotfiles worktree rm <name>` instead.')
+    if hit == 'claimed':
+        return (f'worktree-guard: {what} would remove a worktree another session works in, and the guard has no '
+                'record of it for `worktree rm`: leave it alone, or ask the user.')
+    return ''
+
+
+def marked(command):
+    """Whether a word of the command line, or of the text an `eval` in it runs, carries the reader's
+    zsh mark (`shell_reader.ZshWord`)."""
+    for run in shell_reader.read(command):
+        if any(isinstance(word, shell_reader.ZshWord) for word in run.words):
+            return True
+        argv, _ = program_of(run.words)
+        if argv[:1] == ['eval'] and marked(' '.join(argv[1:])):
+            return True
+    return False
+
+
+def zsh_tilde(command):
+    """Whether a shell command line has a word that begins with a `~` zsh expands and the reader,
+    reading as bash, does not (`~\\/x`, `~"/x"`, `~$USER`), next to a command the guard judges (a
+    worktree command, a git write, `git` or `rm`): what the path means then depends on the shell, so
+    the guard does not guess. Quoted text and heredocs are no words, so a `~$5` in a message is none."""
+    if not marked(command):
+        return False
+    return bool(guard_runs(command) or git_changes(command)
+                or any(name in ('git', 'rm') for name, _, _ in commands_in(command)))
 
 
 def new_names(command):
@@ -706,7 +981,15 @@ def route(event, state, table=None):
     if event.action == 'shell' and person_only(event.command):
         return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
+    if event.action == 'shell' and zsh_tilde(event.command):
+        return Deny('worktree-guard: zsh reads this ~ as a home folder and the guard cannot tell which; '
+                    'spell the path out, or write ~/ or $HOME/.')
+    raw = raw_removal(event.command, event.command_folder, str(event.session)) if event.action == 'shell' else ''
+    if raw:
+        return Deny(raw)
     forced = forced_removal_of(event) if event.action == 'shell' else ''
+    if forced == UNREADABLE:
+        return Deny(f'worktree-guard: {forced}.')
     if forced:
         return Deny(f"worktree-guard: rm --force: {forced}; that is for a person, run from a terminal. "
                     'Ask the user to run it.')
@@ -801,7 +1084,7 @@ def linked_worktrees(main):
 
 def branch_of(main, name, meta):
     linked = main / LINKED / name
-    current = git(linked, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) if linked.is_dir() else None
+    current = git(linked, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) if linked.is_dir() and readable(linked) else None
     return current or meta.get('branch')
 
 
@@ -811,7 +1094,7 @@ def ref_of(main, name, branch):
     if branch:
         return branch
     linked = main / LINKED / name
-    return git(linked, 'rev-parse', '-q', '--verify', 'HEAD', check=False) if linked.is_dir() else None
+    return git(linked, 'rev-parse', '-q', '--verify', 'HEAD', check=False) if linked.is_dir() and readable(linked) else None
 
 
 def label_of(meta, branch):
@@ -880,7 +1163,19 @@ def remove(main, name, force=False, quiet_refusal=False):
         meta_file(main, name).unlink(missing_ok=True)
         claim_file(linked).unlink(missing_ok=True)
         return True, [f'worktree-guard: removed {name}: worktree and branch {branch} already gone (stale record)']
-    ref = ref_of(main, name, branch)
+    unreadable = linked.is_dir() and not readable(linked)
+    if unreadable and not force:
+        return False, [f"worktree-guard: git can't read {name} (its .git is gone): only a person can remove it, "
+                       f'with `ai-dotfiles worktree rm {name} --force`']
+    notes = []
+    if unreadable:  # its commits are read through its record, and tagged first unless a ref already holds them
+        ref = record_head(linked)
+        if ref is None:
+            notes.append(f'could not read the HEAD of {name}: nothing archived')
+        elif git(main, 'rev-list', '--count', ref, '--not', '--branches', '--tags', '--remotes', check=False) == '0':
+            ref = None  # every commit is on a ref already
+    else:
+        ref = ref_of(main, name, branch)
     was_merged = merged(main, ref, meta)
     problems = []
     claim = owner_of(linked) if linked.is_dir() else None
@@ -889,19 +1184,25 @@ def remove(main, name, force=False, quiet_refusal=False):
     count = changes_in(linked) if linked.is_dir() else 0
     if count:
         problems.append(f'{count} uncommitted change(s)')
-    if not was_merged and not pushed(main, ref, branch):
+    if ref and not was_merged and not pushed(main, ref, branch):  # no ref: git cannot read its commits
         problems.append(f"{branch or meta.get('work')} is neither merged into {target_of(main, meta)} nor pushed")
     if problems and not force:
         return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. {FORCE_NOTE}"]
     tag = archive(main, name, meta, branch, ref, was_merged)
     if linked.is_dir():
-        git(main, 'worktree', 'remove', *(['--force'] if force else []), str(linked))
+        try:
+            git(main, 'worktree', 'remove', *(['--force'] if force else []), str(linked))
+        except RuntimeError:
+            if linked.resolve() in live_worktrees(main):
+                raise
+            shutil.rmtree(linked)  # git lists it as prunable: its record is broken, nothing of git's to keep
+            git(main, 'worktree', 'prune', check=False)
     if branch:
         git(main, 'branch', '-D', branch, check=False)
     meta_file(main, name).unlink(missing_ok=True)
     claim_file(linked).unlink(missing_ok=True)
     lines = [f"worktree-guard: removed {name}{f' and branch {branch}' if branch else ''}"
-             + (f'; archived as {tag}' if tag else '; no commits of its own, no tag')]
+             + (f'; archived as {tag}' if tag else '' if notes else '; no commits of its own, no tag')] + notes
     if tag and git(main, 'remote', 'get-url', 'origin', check=False):
         try:
             lines.append(archive_tag.push_tag(tag, cwd=main).replace(' pushed', ' pushed to origin', 1))
@@ -945,6 +1246,9 @@ def sweep(main, gone=False):
                 continue
             young = time.time() - meta.get('created', 0) < UNCLAIMED_SECONDS
             if not gone and young and not claim_file(linked).exists():
+                continue
+            if not readable(linked):
+                lines.append(f'worktree-guard: kept {name}: git cannot read it (its .git is gone); only a person removes it')
                 continue
             if at_risk(main, name, meta):
                 continue
