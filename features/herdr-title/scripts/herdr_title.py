@@ -117,6 +117,7 @@ DEFAULT_STATE = '~/.local/state/ai-dotfiles/herdr-title'
 KEEP_SECONDS = 7 * 24 * 3600
 SESSIONS = agent_hooks.Store(ENV, DEFAULT_STATE, KEEP_SECONDS)
 PANES = agent_hooks.Store(ENV, DEFAULT_STATE, KEEP_SECONDS, sub='panes')  # the session each pane belongs to
+CHILD_PIDS_ENV = 'AI_DOTFILES_TEST_CHILD_PIDS'  # tests only: a file that lists each detached child's pid
 SWARM = 'claude-swarm-'  # the tmux server Claude Code starts for an agent team's teammates
 # What a session's labels say under Herdr's done and idle states, by the session's mode: normal
 # (a typed prompt; a stop judged done), open (a Codex prompt, until its stop hook answers), pending
@@ -283,6 +284,9 @@ def ask_later(request):
     seconds, and the user's prompt must not wait for it."""
     child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'classify'], stdin=subprocess.PIPE,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if os.environ.get(CHILD_PIDS_ENV):  # lets a test wait for the child before it removes the folder it writes to
+        with open(os.environ[CHILD_PIDS_ENV], 'a') as pids:
+            pids.write(f'{child.pid}\n')
     with contextlib.suppress(OSError):
         child.stdin.write(json.dumps(request).encode())
         child.stdin.close()
