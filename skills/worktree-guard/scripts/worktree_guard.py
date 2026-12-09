@@ -68,6 +68,7 @@ import argparse
 import contextlib
 from dataclasses import replace
 import fcntl
+import fnmatch
 import hashlib
 import json
 import os
@@ -464,23 +465,59 @@ def forced_removal_of(event):
     return ''
 
 
-def touches_worktrees(path, folder):
-    """Whether `path` (as a shell command in `folder` names it) is a linked worktree itself,
-    `.claude/worktrees` or the `.claude` that holds them, or a pattern that could match one. A
-    folder inside a worktree is not: an agent clears its own build folders."""
-    parts = Path(os.path.realpath(os.path.join(folder, path))).parts
-    held = [n for n in range(len(parts)) if parts[n:n + 2] == LINKED.parts]
-    if held:
-        return len(parts) - held[0] <= 3
-    if parts[-1:] == ('.claude',):
-        return True
-    return parts[-2:-1] == ('.claude',) and any(char in parts[-1] for char in '*?[')
+def guarded_children(main):
+    """{name: 'record' | 'claimed'} for each folder under `main`'s .claude/worktrees the guard looks
+    after: one it made (it has its record, so `worktree rm` can act on it), or one another live
+    session works in (no record). Claude's own `agent-x` worktree, which nobody works in, is none."""
+    folder, found = main / LINKED, {}
+    for child in sorted(folder.iterdir()) if folder.is_dir() else ():
+        if child.is_dir() and read_meta(main, child.name) is not None:
+            found[child.name] = 'record'
+        elif child.is_dir() and owner_of(child):
+            found[child.name] = 'claimed'
+    return found
+
+
+def guarded_by(path, folder):
+    """What the guard looks after that `path` (as a shell command in `folder` names it) reaches, as
+    'record', 'claimed' or '': a guarded worktree itself, or `.claude/worktrees` or the `.claude`
+    that holds them, or a pattern that could match one, when guarded ones are in it. A folder
+    inside a worktree is not reached: an agent clears its own build folders. A bare name is also
+    read as git reads it, as a worktree of this repo."""
+    spelled = Path(os.path.realpath(os.path.join(folder, path))).parts
+    options = [spelled]
+    top = worktree_of(folder) if '/' not in path else None
+    if top is not None:
+        options.append(Path(os.path.realpath(main_of(top) / LINKED / path)).parts)
+    kinds = set()
+    for parts in options:
+        held = [n for n in range(len(parts)) if parts[n:n + 2] == LINKED.parts]
+        if held:
+            main, rest = Path(*parts[:held[0]]), parts[held[0] + 2:]
+            children = guarded_children(main)
+            if len(rest) > 1:
+                continue
+            if rest and not any(char in rest[0] for char in '*?['):
+                children = {name: kind for name, kind in children.items() if name == rest[0]}
+            elif rest:
+                children = {name: kind for name, kind in children.items() if fnmatch.fnmatchcase(name, rest[0])}
+        elif parts[-1:] == ('.claude',):
+            children = guarded_children(Path(*parts[:-1]))
+        elif parts[-2:-1] == ('.claude',) and any(char in parts[-1] for char in '*?[') \
+                and fnmatch.fnmatchcase(LINKED.name, parts[-1]):
+            children = guarded_children(Path(*parts[:-2]))
+        else:
+            continue
+        kinds |= set(children.values())
+    return 'record' if 'record' in kinds else 'claimed' if kinds else ''
 
 
 def raw_removal(command, folder):
-    """Why a shell command line (run in `folder`) deletes a linked worktree without `worktree rm`'s
-    checks, or '': `git worktree remove` of one or a recursive `rm` of one (`git worktree prune` only
-    drops the records of folders already gone, so it passes)."""
+    """The refusal for a shell command line (run in `folder`) that deletes a worktree the guard looks
+    after without `worktree rm`'s checks, or '': `git worktree remove` or `move` of one, or a
+    recursive `rm` of one. `git worktree prune` only drops the records of folders already gone, so it
+    passes, and so does a worktree the guard did not make and no session works in."""
+    hit, what = '', ''
     for name, args, moved in commands_in(command):
         here, args = os.path.join(folder, moved), own_args(args)
         if name == 'git':
@@ -489,16 +526,31 @@ def raw_removal(command, folder):
                 if args[at] == '-C' and at + 1 < len(args):
                     here = os.path.join(here, args[at + 1])
                 at += 2 if args[at] in GIT_OPTIONS_WITH_VALUE else 1
-            if args[at:at + 2] == ['worktree', 'remove'] and any(
-                    touches_worktrees(word, here) for word in args[at + 2:] if not word.startswith('-')):
-                return 'git worktree remove of a linked worktree'
+            if args[at:at + 2] in (['worktree', 'remove'], ['worktree', 'move']):
+                words = [word for word in args[at + 2:] if not word.startswith('-')]
+                if args[at + 1] == 'move':
+                    words = words[:1]  # the second is where it goes
+                found = [guarded_by(word, here) for word in words if word != STDIN_ARGS]
+                if STDIN_ARGS in words and (top := worktree_of(here)) and guarded_children(main_of(top)):
+                    found.append('record')
+                kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
+                if kind and hit != 'record':
+                    hit, what = kind, f'git worktree {args[at + 1]} of a linked worktree'
         elif name == 'rm':
             options = [word for word in args[:args.index('--')] if word.startswith('-')] if '--' in args else [
                 word for word in args if word.startswith('-')]
             if '--recursive' in options or any(re.fullmatch(r'-[A-Za-z]*[rR][A-Za-z]*', word) for word in options):
                 paths = args[args.index('--') + 1:] if '--' in args else [word for word in args if not word.startswith('-')]
-                if STDIN_ARGS in paths or any(touches_worktrees(word, here) for word in paths):
-                    return 'a recursive rm of a linked worktree'
+                found = ['record' if word == STDIN_ARGS else guarded_by(word, here) for word in paths]
+                kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
+                if kind and hit != 'record':
+                    hit, what = kind, 'a recursive rm of a linked worktree'
+    if hit == 'record':
+        return (f"worktree-guard: {what} skips the guard's checks (the owner, uncommitted files, the archive tag). "
+                'Run `ai-dotfiles worktree rm <name>` instead.')
+    if hit == 'claimed':
+        return (f'worktree-guard: {what} would remove a worktree another session works in, and the guard has no '
+                'record of it for `worktree rm`: leave it alone, or ask the user.')
     return ''
 
 
@@ -811,8 +863,7 @@ def route(event, state, table=None):
                     'spell the path out, or write ~/ or $HOME/.')
     raw = raw_removal(event.command, event.command_folder) if event.action == 'shell' else ''
     if raw:
-        return Deny(f"worktree-guard: {raw} skips the guard's checks (the owner, uncommitted files, the archive tag). "
-                    'Run `ai-dotfiles worktree rm <name>` instead.')
+        return Deny(raw)
     forced = forced_removal_of(event) if event.action == 'shell' else ''
     if forced == UNREADABLE:
         return Deny(f'worktree-guard: {forced}.')

@@ -1316,6 +1316,48 @@ class ZshTildeTest(LiveWorktrees):
             self.assertTrue(self.plain(self.say('claude', command, cwd=self.repo.parent)), command)
 
 
+class ScopedRemovalTest(LiveWorktrees):
+    """Only a worktree the guard made, or another session works in, is guarded from a raw removal;
+    Claude's own `.claude/worktrees/agent-x` and a folder named .claude elsewhere are not (#293)."""
+
+    def make(self, name):
+        git(self.repo, 'worktree', 'add', '-q', '-b', f'worktree-{name}', str(self.linked(name)))  # Claude's own shape: no sidecar
+
+    def test_a_worktree_the_guard_did_not_make_and_nobody_works_in_passes(self):
+        self.make('agent-abc')
+        for command in ('git worktree remove .claude/worktrees/agent-abc', 'git worktree remove agent-abc',
+                        'rm -rf .claude/worktrees/agent-abc', 'git worktree move .claude/worktrees/agent-abc /tmp/z'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+
+    def test_one_another_session_works_in_is_guarded_with_a_line_of_its_own(self):
+        self.make('agent-abc')
+        self.claim('agent-abc', 'other', ME)  # claimed, no sidecar: `worktree rm` has no record of it
+        for command in ('git worktree remove .claude/worktrees/agent-abc', 'rm -rf .claude/worktrees/agent-abc'):
+            text = json.dumps(self.say('claude', command))
+            self.assertIn('another session works in', text, command)
+            self.assertIn('no record', text, command)
+            self.assertNotIn('Run `ai-dotfiles worktree rm', text, command)
+
+    def test_gits_bare_name_spelling_and_a_move_are_read_like_the_path(self):
+        for cli in CLIS:
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say(cli, 'git worktree remove --force fix-live')), cli)
+        for command in ('git worktree move .claude/worktrees/fix-live /tmp/z', 'git worktree move fix-live /tmp/z',
+                        f'cd {self.repo_q}/.claude/worktrees && git worktree remove fix-free',
+                        'echo fix-live | xargs git worktree remove --force'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+        for command in ('git worktree remove nothing-by-that-name', 'git worktree move /tmp/a /tmp/b'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+
+    def test_a_folder_named_dot_claude_is_guarded_only_where_it_holds_guarded_worktrees(self):
+        scratch = self.repo.parent / 'fixture'
+        (scratch / '.claude').mkdir(parents=True)
+        for command in (f'rm -rf {shlex.quote(str(scratch))}/.claude', f'rm -rf {shlex.quote(str(scratch))}/.claude/worktrees',
+                        f'rm -rf {shlex.quote(str(scratch))}/.cl*'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+        for command in ('rm -rf .claude', 'rm -rf .claude/worktrees', 'rm -rf .claude/work*'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 
