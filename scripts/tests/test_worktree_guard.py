@@ -1541,6 +1541,25 @@ class BrokenWorktreeTest(LiveWorktrees):
         self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))
 
 
+class MoreSpellingsTest(LiveWorktrees):
+    """mv's later names, globs and braces, and more wrappers do not slip a raw removal past (#303)."""
+
+    def refused(self, *commands):
+        for command in commands:
+            for name in ('fix-live', 'fix-dirty'):
+                line = command.replace('NAME', name)
+                self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', line)), line)
+
+    def passes(self, *commands, cwd=None):
+        for command in commands:
+            self.assertTrue(self.plain(self.say('claude', command, cwd=cwd)), command)
+
+    def test_eval_of_an_ansi_c_quoted_string_is_read(self):
+        self.refused("eval $'rm -rf .claude/worktrees/NAME'", "eval $'cd .claude\\nrm -rf worktrees/NAME'",
+                     "bash -c $'rm -rf .claude/worktrees/NAME'")
+        self.passes("echo $'a\\tb' 'rm -rf .claude/worktrees/fix-live'")
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 
