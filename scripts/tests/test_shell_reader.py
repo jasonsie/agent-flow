@@ -91,6 +91,13 @@ class QuoteTest(unittest.TestCase):
         self.assertEqual(words('echo \\`git add x\\`'), [('echo', '`git', 'add', 'x`')])
         self.assertEqual(words('echo `git add x'), [('echo', '`git', 'add', 'x')])  # never closed: a character
 
+    def test_a_word_start_tilde_before_a_quote_backslash_or_dollar_is_marked_for_zsh(self):
+        marked = lambda line: [isinstance(word, shell_reader.ZshWord) for command in shell_reader.read(line) for word in command.words]
+        self.assertEqual(marked('cd ~\\/x'), [False, True])
+        self.assertEqual(marked('cd ~"/x"'), [False, True])
+        self.assertEqual(marked('cd ~$USER/x'), [False, True])
+        self.assertEqual(marked("git commit -m 'by ~$5' ~/x \"~$5\" a~$b"), [False] * 7)
+
     def test_unclosed_substitutions_nested_deep_are_still_read_at_once(self):
         started = time.monotonic()
         shell_reader.read('echo ' + '$(' * 40)

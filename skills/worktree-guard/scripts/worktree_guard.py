@@ -118,7 +118,6 @@ STDIN_ARGS = '<stdin>'  # stands in a command's arguments for the ones `xargs` a
 XARGS_VALUED = frozenset(('-n', '-I', '-P', '-L', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--max-lines',
                           '--replace', '--delimiter', '--eof', '--arg-file', '--max-chars'))  # xargs options with a value
 UNREADABLE = "xargs would give rm --force names the guard cannot read: run it directly, with the worktree's name"
-ZSH_TILDE = re.compile(r'(?:^|[\s;&|(<>])~[\\"\'$]')  # a ~ that zsh expands (`~\\/x`, `~"/x"`, `~$USER`) and bash does not
 OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
@@ -580,10 +579,11 @@ def raw_removal(command, folder):
 
 
 def zsh_tilde(command):
-    """Whether a shell command line has a `~` that zsh expands and the reader, reading as bash, does
-    not, next to a command the guard judges (a worktree command, a git write, `git` or `rm`): what
-    the path means then depends on the shell, so the guard does not guess."""
-    if not ZSH_TILDE.search(command):
+    """Whether a shell command line has a word that begins with a `~` zsh expands and the reader,
+    reading as bash, does not (`~\\/x`, `~"/x"`, `~$USER`), next to a command the guard judges (a
+    worktree command, a git write, `git` or `rm`): what the path means then depends on the shell, so
+    the guard does not guess. Quoted text and heredocs are no words, so a `~$5` in a message is none."""
+    if not any(isinstance(word, shell_reader.ZshWord) for run in shell_reader.read(command) for word in run.words):
         return False
     return bool(guard_runs(command) or git_changes(command)
                 or any(name in ('git', 'rm') for name, _, _ in commands_in(command)))

@@ -1310,6 +1310,14 @@ class ZshTildeTest(LiveWorktrees):
                     reply = self.say(cli, command, cwd=outside)
                     self.assertIn('zsh', json.dumps(reply), (cli, command))
 
+    def test_text_that_is_no_word_of_the_command_is_not_a_tilde(self):
+        message = 'Cuts the bill by ~$5 a month.'
+        for command in (f"git commit -m 'Cuts the bill by ~$5 a month'", f'git commit -m "{message}"',
+                        f"git commit -F - <<'EOF'\nfix(x): y\n\n{message}\nEOF",
+                        f'git commit -m "$(cat <<\'EOF\'\nfix(x): y\n\n{message}\nEOF\n)"'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
+        self.assertIn('zsh', json.dumps(self.say('claude', 'git commit -m x ~$USER/y', cwd=self.linked('fix-free'))))
+
     def test_the_same_words_elsewhere_and_the_plain_forms_are_left_alone(self):
         for command in ('echo ~"/x"', 'ls ~\\/x', 'echo "~/x" ~/y', 'echo a~"b"', 'cd ~/repo && echo hi',
                         'ai-dotfiles worktree list --repo=~\\/x'):

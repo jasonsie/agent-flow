@@ -54,6 +54,11 @@ CHANGE_FOLDER = frozenset(('cd', 'pushd'))
 PIPES = frozenset(('|', '|&', '&'))  # what runs the command before it in a subshell of its own
 
 
+class ZshWord(str):
+    """A word that began with a `~` the shell may or may not expand: bash leaves `~\\/x`, `~"/x"` and
+    `~$USER` as they are, zsh expands them, so a reader that follows bash cannot say what path it is."""
+
+
 @dataclass(frozen=True)
 class Command:
     words: tuple             # the command's words, quotes removed, redirections left out
@@ -110,6 +115,7 @@ class Reader:
         self.text, self.at, self.folder = text, 0, folder
         self.found = []     # an Entry for each command, in order
         self.pending = []   # (terminator, box) for each heredoc opened on this line, in order
+        self.zshy = False   # the word being read began with a ~ that only zsh may expand
         self.unclosed = set()  # where a `$(` was found never to close, so that is learnt once
 
     def peek(self, offset=0):
@@ -242,13 +248,13 @@ class Reader:
 
     def word(self):
         """(the word at the cursor with its quotes removed, whether none were used)."""
-        out, plain = [], True
+        out, plain, self.zshy = [], True, False
         if self.peek() == '~':
             out.append(self.tilde())
         while True:
             char = self.peek()
             if not char or char in STOPS:
-                return ''.join(out), plain
+                return (ZshWord if self.zshy else str)(''.join(out)), plain
             self.at += 1
             home = self.home() if char == '$' else None
             if home is not None:
@@ -284,7 +290,8 @@ class Reader:
             end += 1
         prefix = self.text[self.at:end]
         if end < len(self.text) and self.text[end] not in STOPS and self.text[end] != '/':
-            expanded = prefix  # `~a"b"`: not a tilde-prefix
+            expanded = prefix  # `~a"b"`: not a tilde-prefix in bash; zsh may expand it
+            self.zshy = True
         else:
             expanded = os.path.expanduser(prefix)
         self.at = end
