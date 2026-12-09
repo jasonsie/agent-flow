@@ -256,6 +256,14 @@ def admin_dir(worktree):
     return None
 
 
+def record_head(worktree):
+    """The commit a worktree git cannot read was on, read through its record; None when it cannot be."""
+    record = admin_dir(worktree)
+    if record is None:
+        return None
+    return git(worktree, f'--git-dir={record}', 'rev-parse', '-q', '--verify', 'HEAD', check=False) or None
+
+
 def changes_in(worktree):
     """How many files of a worktree are uncommitted. Where git cannot read the worktree (its `.git`
     is gone) it is asked through the worktree's record under .git/worktrees; with no record, every
@@ -266,6 +274,8 @@ def changes_in(worktree):
         if record is None:
             return sum(1 for path in worktree.rglob('*') if path.is_file() and path != worktree / '.git')
         out = git(worktree, f'--git-dir={record}', f'--work-tree={worktree}', 'status', '--porcelain', check=False)
+        if out is None:  # a record git cannot use: no better than none
+            return sum(1 for path in worktree.rglob('*') if path.is_file() and path != worktree / '.git')
         return len(out.splitlines()) if out else 0
     out = git(worktree, 'status', '--porcelain', check=False)
     return len(out.splitlines()) if out else 0
@@ -505,6 +515,8 @@ def forced_removal_of(event):
         claim = owner_of(linked)
         if claim and claim.get('session') != str(event.session) and claim.get('pid') not in lineage(process_table(), os.getpid()):
             return f'{words[0]} belongs to {who(claim)}'
+        if linked.is_dir() and not readable(linked):
+            return f'git cannot read {words[0]} (its .git is gone)'
         if changes_in(linked):
             return f'{words[0]} holds uncommitted files'
     return ''
@@ -533,11 +545,12 @@ def guarded_children(main, session=None):
     folder, found = main / LINKED, {}
     live = live_worktrees(main) if folder.is_dir() else set()
     for child in sorted(folder.iterdir()) if folder.is_dir() else ():
-        if child.resolve() not in live:
+        claim = owner_of(child) if child.is_dir() else None
+        if child.resolve() not in live and not (claim and claim.get('session') != session):
             continue
         if child.is_dir() and read_meta(main, child.name) is not None:
             found[child.name] = 'record'
-        elif child.is_dir() and (claim := owner_of(child)) and claim.get('session') != session:
+        elif claim and claim.get('session') != session:
             found[child.name] = 'claimed'
     return found
 
@@ -1149,7 +1162,19 @@ def remove(main, name, force=False, quiet_refusal=False):
         meta_file(main, name).unlink(missing_ok=True)
         claim_file(linked).unlink(missing_ok=True)
         return True, [f'worktree-guard: removed {name}: worktree and branch {branch} already gone (stale record)']
-    ref = ref_of(main, name, branch)
+    unreadable = linked.is_dir() and not readable(linked)
+    if unreadable and not force:
+        return False, [f"worktree-guard: git can't read {name} (its .git is gone): only a person can remove it, "
+                       f'with `ai-dotfiles worktree rm {name} --force`']
+    notes = []
+    if unreadable:  # its commits are read through its record, and tagged first unless a ref already holds them
+        ref = record_head(linked)
+        if ref is None:
+            notes.append(f'could not read the HEAD of {name}: nothing archived')
+        elif git(main, 'rev-list', '--count', ref, '--not', '--branches', '--tags', '--remotes', check=False) == '0':
+            ref = None  # every commit is on a ref already
+    else:
+        ref = ref_of(main, name, branch)
     was_merged = merged(main, ref, meta)
     problems = []
     claim = owner_of(linked) if linked.is_dir() else None
@@ -1176,7 +1201,7 @@ def remove(main, name, force=False, quiet_refusal=False):
     meta_file(main, name).unlink(missing_ok=True)
     claim_file(linked).unlink(missing_ok=True)
     lines = [f"worktree-guard: removed {name}{f' and branch {branch}' if branch else ''}"
-             + (f'; archived as {tag}' if tag else '; no commits of its own, no tag')]
+             + (f'; archived as {tag}' if tag else '; no commits of its own, no tag')] + notes
     if tag and git(main, 'remote', 'get-url', 'origin', check=False):
         try:
             lines.append(archive_tag.push_tag(tag, cwd=main).replace(' pushed', ' pushed to origin', 1))
@@ -1220,6 +1245,9 @@ def sweep(main, gone=False):
                 continue
             young = time.time() - meta.get('created', 0) < UNCLAIMED_SECONDS
             if not gone and young and not claim_file(linked).exists():
+                continue
+            if not readable(linked):
+                lines.append(f'worktree-guard: kept {name}: git cannot read it (its .git is gone); only a person removes it')
                 continue
             if at_risk(main, name, meta):
                 continue

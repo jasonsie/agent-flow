@@ -1371,14 +1371,11 @@ class ScopedRemovalTest(LiveWorktrees):
         self.make('agent-abc')
         self.assertTrue(self.plain(self.say('claude', 'rm -rf "$PWD/.claude/worktrees/agent-abc"')))
 
-    def test_a_record_git_no_longer_lists_as_a_live_worktree_is_not_guarded_and_rm_clears_it(self):
-        self.linked('fix-free').joinpath('.git').unlink()  # git lists it as prunable
+    def test_a_record_git_no_longer_lists_as_live_is_not_guarded_against_a_raw_removal(self):
+        self.linked('fix-free').joinpath('.git').unlink()  # git lists it as prunable; nobody works in it
         for command in ('rm -rf .claude/worktrees/fix-free', 'git worktree remove --force fix-free'):
             self.assertTrue(self.plain(self.say('claude', command)), command)
-        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
-        self.assertEqual(status, 0, out)
-        self.assertFalse(self.linked('fix-free').exists())
-        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))  # live ones still are
+        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))  # live ones are
 
     def test_mv_of_a_guarded_worktree_is_a_removal_in_two_steps(self):
         for command in ('mv .claude/worktrees/fix-live /tmp/y', 'mv -f .claude/worktrees/fix-free /tmp/y', 'mv .claude/worktrees /tmp/y'):
@@ -1455,49 +1452,74 @@ class WrapperOptionsTest(LiveWorktrees):
 
 
 class BrokenWorktreeTest(LiveWorktrees):
-    """git cannot read a worktree whose `.git` is gone, and asked inside it answers for the main checkout,
-    which hides the worktree's files: such a folder keeps what is in it unless a person forces (#293)."""
+    """git cannot read a worktree whose `.git` is gone: it answers for the main checkout, which hides the
+    worktree's files and commits. Only a person removes such a worktree, with --force (#293)."""
 
-    def broken(self, name='fix-free'):
+    def broken(self, name='fix-free', file=True, commit=False):
         linked = self.linked(name)
-        (linked / 'notes.txt').write_text('a day of uncommitted work\n')
+        if file:
+            (linked / 'notes.txt').write_text('a day of uncommitted work\n')
+        if commit:
+            (linked / 'a.txt').write_text('detached work\n')
+            git(linked, 'commit', '-q', '-am', 'detached work')
         (linked / '.git').unlink()
         return linked
 
-    def test_rm_prune_and_the_sweep_keep_its_files(self):
+    def refusal(self, name='fix-free'):
+        return f"git can't read {name} (its .git is gone): only a person can remove it, with `ai-dotfiles worktree rm {name} --force`"
+
+    def test_rm_prune_and_the_sweep_keep_it_and_name_it(self):
         linked = self.broken()
         status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
-        self.assertEqual(status, 1, out)
-        self.assertIn('uncommitted', out)
-        self.assertNotIn('branch main', out)
+        self.assertEqual((status, out.strip()), (1, 'worktree-guard: ' + self.refusal()))
+        self.assertIn(self.refusal(), self.cli('prune', '--repo', str(self.repo))[1])
+        self.assertTrue(any('fix-free' in line for line in guard.sweep(self.repo, gone=True)))
+        self.assertTrue((linked / 'notes.txt').exists())
+
+    def test_a_clean_one_and_one_with_a_detached_commit_are_kept_too(self):
+        clean = self.broken('fix-free', file=False)
+        committed = self.broken('fix-dirty', file=False, commit=True)
+        for name in ('fix-free', 'fix-dirty'):
+            self.assertEqual(self.cli('rm', name, '--repo', str(self.repo))[0], 1)
         self.cli('prune', '--repo', str(self.repo))
         guard.sweep(self.repo, gone=True)
-        self.assertTrue((linked / 'notes.txt').exists())
-        self.assertEqual(guard.changes_in(linked), 1)
+        self.assertTrue(clean.is_dir() and committed.is_dir())
 
-    def test_an_agents_rm_force_is_refused_and_a_persons_removes_it(self):
+    def test_a_record_without_its_head_is_kept(self):
         linked = self.broken()
-        self.assertIn('fix-free holds uncommitted files', json.dumps(self.rm('claude', 'fix-free')))
+        (self.repo / '.git/worktrees/fix-free/HEAD').unlink()
+        self.assertEqual(self.cli('rm', 'fix-free', '--repo', str(self.repo))[0], 1)
+        self.assertTrue((linked / 'notes.txt').exists())
+
+    def test_an_agents_rm_force_is_refused_in_every_cli(self):
+        self.broken()
+        for cli in CLIS:
+            reply = self.say(cli, f'ai-dotfiles worktree rm fix-free --force --repo {self.repo_q}')
+            self.assertIn("git cannot read fix-free", json.dumps(reply), cli)
+        self.assertTrue(self.linked('fix-free').is_dir())
+
+    def test_a_persons_force_tags_the_commit_then_removes_it(self):
+        self.broken('fix-free', file=False, commit=True)
+        tip = git(self.repo, 'rev-parse', 'HEAD')  # the main checkout's, not the worktree's
         status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
         self.assertEqual(status, 0, out)
         self.assertNotIn('branch main', out)
-        self.assertFalse(linked.exists())
-        self.assertIn('main', git(self.repo, 'branch', '--format=%(refname:short)').split())
+        self.assertIn('archived as archive/free', out)
+        self.assertNotEqual(git(self.repo, 'rev-parse', 'archive/free'), tip)
+        self.assertEqual(git(self.repo, 'log', '-1', '--format=%s', 'archive/free'), 'detached work')
+        self.assertFalse(self.linked('fix-free').exists())
 
-    def test_with_no_record_at_all_every_file_counts(self):
-        linked = self.broken()
+    def test_a_persons_force_says_when_no_head_can_be_read(self):
+        self.broken()
         shutil.rmtree(self.repo / '.git/worktrees/fix-free')
-        self.assertGreater(guard.changes_in(linked), 1)
-        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
-        self.assertEqual(status, 1, out)
-        self.assertTrue((linked / 'notes.txt').exists())
-
-    def test_one_with_no_files_left_is_still_cleared(self):
-        linked = self.linked('fix-free')
-        (linked / '.git').unlink()  # empty but for the stale record
-        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
+        status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
         self.assertEqual(status, 0, out)
-        self.assertFalse(linked.exists())
+        self.assertIn('could not read the HEAD of fix-free', out)
+        self.assertFalse(self.linked('fix-free').exists())
+
+    def test_a_prunable_worktree_another_session_works_in_is_still_guarded(self):
+        self.broken('fix-live')
+        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))
 
 
 class BoundTest(OriginRepo):
