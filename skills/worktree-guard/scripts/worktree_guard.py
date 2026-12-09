@@ -370,23 +370,29 @@ WRAPPER_VALUED = {  # the options of a wrapper that take a value, which is not t
     'timeout': frozenset(('-s', '--signal', '-k', '--kill-after')), 'gtimeout': frozenset(('-s', '--signal', '-k', '--kill-after')),
     'nice': frozenset(('-n', '--adjustment')), 'ionice': frozenset(('-c', '-n', '-p', '-P', '-u', '--class', '--classdata')),
     'stdbuf': frozenset(('-i', '-o', '-e', '--input', '--output', '--error')), 'sudo': frozenset(('-u', '-g', '-C', '-h', '-p', '-U')),
-    'env': frozenset(('-u', '--unset', '-S', '--split-string'))}
+    'env': frozenset(('-u', '--unset', '-P')), 'caffeinate': frozenset(('-t', '-w'))}
+ENV_SPLIT = re.compile(r'(?:-[iv0]*S|--split-string(?:=|$))(.*)', re.DOTALL)  # env's `-S 'words'`
 
 
 def program_of(words):
     """(the words from the program on, the folder `env -C` or `env --chdir` moves it to, '' for none):
     `Command.argv` that also reads a wrapper's own options and `timeout`'s duration."""
-    at, where = 0, ''
+    words, at, where = list(words), 0, ''
     while at < len(words):
         word = words[at]
         name = Path(word).name
         if shell_reader.ASSIGNMENT.match(word) or word in shell_reader.KEYWORDS:
             at += 1
-        elif name in shell_reader.WRAPPERS or name in ('stdbuf', 'ionice'):
+        elif name in shell_reader.WRAPPERS or name in ('stdbuf', 'ionice', 'caffeinate'):
             at += 1
             while at < len(words) and words[at].startswith('-') and words[at] != '--':
                 option, at = words[at], at + 1
-                if name == 'env' and option in ('-C', '--chdir') and at < len(words):
+                if name == 'env' and (split := ENV_SPLIT.match(option)):  # its string holds the next words
+                    text = split[1]
+                    if not text and at < len(words):
+                        text, at = words[at], at + 1
+                    words[at:at] = [part for run in shell_reader.read(text) for part in run.words]
+                elif name == 'env' and option in ('-C', '--chdir') and at < len(words):
                     where, at = os.path.join(where, words[at]), at + 1
                 elif name == 'env' and option.startswith('--chdir='):
                     where = os.path.join(where, option.split('=', 1)[1])

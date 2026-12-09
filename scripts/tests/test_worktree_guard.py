@@ -1559,6 +1559,13 @@ class MoreSpellingsTest(LiveWorktrees):
                      "bash -c $'rm -rf .claude/worktrees/NAME'")
         self.passes("echo $'a\\tb' 'rm -rf .claude/worktrees/fix-live'")
 
+    def test_env_split_string_and_path_and_caffeinate_are_unwrapped(self):
+        gone = 'rm -rf .claude/worktrees/NAME'
+        self.refused(f"env -S '{gone}'", f"env -S'{gone}'", f"env -iS '{gone}'", f"env --split-string='{gone}'",
+                     f"env -S 'A=1 {gone}'", f'env -P /bin {gone}', f'caffeinate {gone}', f'caffeinate -dimsu {gone}',
+                     f'caffeinate -t 5 {gone}', f'/usr/bin/caffeinate -i {gone}')
+        self.passes("env -S 'ls -l'", 'caffeinate -i make test', 'env -P /bin ls')
+
 
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
