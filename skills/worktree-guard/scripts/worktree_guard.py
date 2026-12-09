@@ -376,8 +376,10 @@ def person_only(command):
 
 def forced_removal_of(event):
     """Why a `worktree rm --force` in this shell call is the person's, or '': it would delete what
-    another live session works in, or uncommitted files nobody here owns. An agent's own
-    worktree, and an unowned one with only unpushed commits (the archive tag keeps those), pass."""
+    another live session works in (one the calling session runs inside counts as its own, as in
+    `take`), or any uncommitted files, even an agent's own: it could take a leftover over by writing
+    one file. An agent's own clean worktree, and an unowned one with only unpushed commits (the
+    archive tag keeps those), pass."""
     for verb, args, folder in guard_runs(event.command):
         args = own_args(args)
         if verb != 'rm' or '--force' not in args:
@@ -400,9 +402,9 @@ def forced_removal_of(event):
         if read_meta(main, words[0]) is None or not linked.is_dir():
             continue
         claim = owner_of(linked)
-        if claim and claim.get('session') != str(event.session):
+        if claim and claim.get('session') != str(event.session) and claim.get('pid') not in lineage(process_table(), os.getpid()):
             return f'{words[0]} belongs to {who(claim)}'
-        if not claim and changes_in(linked):
+        if changes_in(linked):
             return f'{words[0]} holds uncommitted files'
     return ''
 

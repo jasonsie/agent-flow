@@ -1074,14 +1074,24 @@ class ForcedRemovalTest(OriginRepo):
                                              'tool_name': 'Bash', 'tool_input': {'command': command}})
             self.assertIn('for a person', json.dumps(reply), command)
 
-    def test_an_agents_own_worktree_and_an_unowned_one_with_commits_pass(self):
+    def test_any_worktree_holding_uncommitted_files_is_refused_own_or_not(self):
         self.claim('fix-dirty', 'mine', ME)
-        (self.linked('fix-dirty') / 'new.txt').write_text('x\n')
-        self.assertTrue(self.plain(self.rm('claude', 'fix-dirty')))  # its own, even with files
-        (self.linked('fix-free') / 'a.txt').write_text('c\n')
-        git(self.linked('fix-free'), 'commit', '-q', '-am', 'work')  # unowned, committed: the tag keeps it
-        self.assertTrue(self.plain(self.rm('claude', 'fix-free')))
+        (self.linked('fix-dirty') / 'new.txt').write_text('x\n')  # an agent that took over a leftover by writing one file
+        self.assertIn('for a person', json.dumps(self.rm('claude', 'fix-dirty')))
+        self.assertTrue(self.linked('fix-dirty').is_dir())
+
+    def test_an_agents_own_clean_worktree_and_an_unowned_one_with_commits_pass(self):
+        self.claim('fix-free', 'mine', ME)
+        self.assertTrue(self.plain(self.rm('claude', 'fix-free')))  # its own, clean
+        (self.linked('fix-dirty') / 'a.txt').write_text('c\n')
+        git(self.linked('fix-dirty'), 'commit', '-q', '-am', 'work')  # unowned, committed: the tag keeps it
+        self.assertTrue(self.plain(self.rm('claude', 'fix-dirty')))
         self.assertTrue(self.plain(self.shell('claude', 'mine', PARENT, 'ai-dotfiles worktree rm fix-live')))  # no --force
+
+    def test_a_worktree_of_the_session_the_agent_runs_inside_is_its_own(self):
+        guard.claim_file(self.linked('fix-live')).unlink()
+        self.claim('fix-live', 'outer', PARENT)  # a subagent CLI started by the owner, as take() reads it
+        self.assertTrue(self.plain(self.rm('claude', 'fix-live', 'inner')))
 
     def test_an_abbreviated_option_is_not_taken_which_the_hook_would_miss(self):
         for options in (('fix-live', '--forc', '--repo', str(self.repo)), ('--rep', str(self.repo), 'fix-live', '--force')):
