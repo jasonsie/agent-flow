@@ -1423,7 +1423,8 @@ def parser():
     done.add_argument('description')
     done.add_argument('--path', help='a folder in the linked worktree (default: here)')
     done.set_defaults(run=cmd_done)
-    rm = sub.add_parser('rm', help='archive tag, then remove a linked worktree and its branch')
+    rm = sub.add_parser('rm', help='archive tag, then remove a linked worktree and its branch',
+                        allow_abbrev=False)  # the hook reads --force and --repo only in full
     rm.add_argument('name')
     rm.add_argument('--force', action='store_true', help='also when owned, changed or unmerged')
     rm.add_argument('--repo', help='a folder in the repository (default: here)')

@@ -1075,6 +1075,12 @@ class ForcedRemovalTest(OriginRepo):
         self.assertTrue(self.plain(self.rm('claude', 'fix-free')))
         self.assertTrue(self.plain(self.shell('claude', 'mine', PARENT, 'ai-dotfiles worktree rm fix-live')))  # no --force
 
+    def test_an_abbreviated_option_is_not_taken_which_the_hook_would_miss(self):
+        for options in (('fix-live', '--forc', '--repo', str(self.repo)), ('--rep', str(self.repo), 'fix-live', '--force')):
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(['rm', *options]), 2, options)
+            self.assertTrue(self.linked('fix-live').is_dir(), options)
+
     def test_the_person_at_a_terminal_still_forces_it(self):
         status, out = self.cli('rm', 'fix-live', '--force', '--repo', str(self.repo))
         self.assertEqual(status, 0, out)
