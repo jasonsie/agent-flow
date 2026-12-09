@@ -6,6 +6,7 @@ guard alone, or as the CLI runs it, `ai-dotfiles hook`.
 Run: python3 -m unittest discover -s scripts/tests -p 'test_worktree_guard.py' -v
 """
 from contextlib import redirect_stderr, redirect_stdout
+import getpass
 import io
 import json
 import os
@@ -64,6 +65,31 @@ class GitChangesTest(unittest.TestCase):
         self.assertEqual(guard.git_changes('cd x && git -C sub stash'), ['x/sub'])
         self.assertEqual(guard.git_changes('git -c core.x=1 checkout -b y && git add .'), ['', ''])
         self.assertEqual(guard.git_changes('git status; git log | head; git stash list; git worktree add z'), [])
+
+    def test_a_home_spelling_in_c_or_cd_is_the_home_folder_not_a_folder_here(self):
+        with patch.dict(os.environ, {'HOME': '/home/me'}):
+            for target in ('~/x', '$HOME/x', '${HOME}/x'):
+                self.assertEqual(guard.git_changes(f'git -C {target} checkout -b y'), ['/home/me/x'], target)
+                self.assertEqual(guard.git_changes(f'cd {target} && git checkout -b y'), ['/home/me/x'], target)
+            self.assertEqual(guard.git_changes('git -C ~ checkout y'), ['/home/me'])
+            self.assertEqual(guard.git_changes('cd ~/a && cd b && git add .'), ['/home/me/a/b'])
+            for other in ('~nosuchuser9z/x', '$HOMEX/x', '$OTHER/x', 'x/~'):  # not spelled as home: left as they are
+                self.assertEqual(guard.git_changes(f'git -C {other} add .'), [other], other)
+
+    def test_a_named_users_home_expands_too(self):
+        user = getpass.getuser()
+        home = os.path.expanduser(f'~{user}')
+        self.assertEqual(guard.git_changes(f'git -C ~{user}/x add .'), [f'{home}/x'])
+        self.assertEqual(guard.git_changes(f'cd ~{user} && git add .'), [home])
+
+    def test_a_home_spelling_the_shell_leaves_alone_stays_as_written(self):
+        with patch.dict(os.environ, {'HOME': '/home/me'}):
+            for spelled, word in (('"~"', '~'), ("'~'", '~'), ('"~/x"', '~/x'), ("'$HOME'", '$HOME'), ('\\~', '~'),
+                                  ("'$HOME/x'", '$HOME/x'), ('\\$HOME', '$HOME'), ('~"x"', '~x')):
+                self.assertEqual(guard.git_changes(f'git -C {spelled} add .'), [word], spelled)
+                self.assertEqual(guard.git_changes(f'cd {spelled}; git add .'), [word], spelled)
+            for spelled in ('"$HOME/x"', '"${HOME}/x"'):  # double quotes still expand variables
+                self.assertEqual(guard.git_changes(f'git -C {spelled} add .'), ['/home/me/x'], spelled)
 
     def test_a_leading_cd_moves_the_base_for_the_commands_after_it(self):
         self.assertEqual(guard.git_changes('cd repo && git commit -am x'), ['repo'])
@@ -853,7 +879,7 @@ class CapTest(OriginRepo):
 
     def assert_holds_work(self, advice, held):
         self.assertEqual(advice, f'no session owns it, but it holds work ({held}): take it over and ship it; '
-                         'remove it only after that, or if the user says so')
+                         'remove it only after that, or ask the user to remove it')
         for word in ('worktree rm', '--force'):
             self.assertNotIn(word, advice)
 
@@ -1012,6 +1038,157 @@ class CapTest(OriginRepo):
 
 
 CLIS = ('claude', 'codex', 'pi', 'agy')
+
+
+class HomeTargetTest(Repo):
+    """A `-C` or `cd` target named with ~ or $HOME is judged where it is, not as a folder of this repo (#284)."""
+
+    def setUp(self):
+        super().setUp()
+        switch_on(self.repo)
+        self.fork = self.repo.parent / 'home' / 'fork'
+        self.fork.mkdir(parents=True)
+        git(self.fork, 'init', '-q', '-b', 'main')  # flow off: the guard leaves it alone
+        patcher = patch.dict(os.environ, {'HOME': str(self.repo.parent / 'home')})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_flow_off_repo_named_by_home_is_allowed_from_a_flow_on_main_checkout(self):
+        for target in ('~/fork', '$HOME/fork', '${HOME}/fork'):
+            for command in (f'git -C {target} checkout -b x', f'cd {target} && git checkout -b x'):
+                for cli in CLIS:
+                    self.assertTrue(self.plain(self.shell(cli, 's1', PARENT, command)), (cli, command))
+
+    def test_a_quoted_home_spelling_is_no_home_and_stays_refused(self):
+        for spelled in ('"~"', "'~'", "'$HOME'", '\\~', '"~/x"'):
+            for command in (f'cd {spelled}; git add .', f'git -C {spelled} add .'):
+                self.assertFalse(self.plain(self.shell('claude', 's1', PARENT, command)), command)
+
+    def test_a_home_named_target_inside_the_flow_on_main_checkout_is_still_refused(self):
+        with patch.dict(os.environ, {'HOME': str(self.repo)}):
+            reply = self.shell('claude', 's1', PARENT, 'git -C ~/sub checkout -b x')
+        self.assertFalse(self.plain(reply))
+
+
+class ForcedRemovalTest(OriginRepo):
+    """`worktree rm --force` on another live session's worktree, or one holding uncommitted
+    files, is the person's (#283); an agent's own and an unowned one with only commits stay its."""
+
+    def setUp(self):
+        super().setUp()
+        switch_on(self.repo)
+        for name in ('fix/live', 'fix/free', 'fix/dirty'):
+            status, out = self.cli('new', name, '--repo', str(self.repo))
+            self.assertEqual(status, 0, out)
+        for name in ('fix-live', 'fix-free', 'fix-dirty'):  # `new` claimed them for this process's hook session
+            guard.claim_file(self.linked(name)).unlink(missing_ok=True)
+        self.claim('fix-live', 'other', ME)
+
+    @property
+    def repo_q(self):
+        return shlex.quote(str(self.repo))
+
+    def cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            status = guard.main(list(args))
+        return status, out.getvalue() + err.getvalue()
+
+    def claim(self, folder, session, pid):
+        guard.take(self.linked(folder), {'session': session, 'cli': 'claude', 'pid': pid, 'started': guard.started(pid)},
+                   guard.process_table())
+
+    def rm(self, cli, name, session='mine', *options):
+        return self.shell(cli, session, PARENT, f'ai-dotfiles worktree rm {name} --force --repo {self.repo_q} {" ".join(options)}')
+
+    def test_another_live_sessions_worktree_is_refused_in_every_cli(self):
+        for cli in CLIS:
+            reply = self.rm(cli, 'fix-live') if cli != 'agy' else self.run_hook('agy', {
+                'conversationId': 'mine', 'workspacePaths': [str(self.repo)], 'pid': PARENT,
+                'toolCall': {'name': 'run_command', 'args': {
+                    'CommandLine': f'ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}', 'Cwd': str(self.repo)}}})
+            self.assertIn('fix-live belongs to claude session other', json.dumps(reply), cli)
+            self.assertIn('for a person', json.dumps(reply), cli)
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_an_unowned_one_with_uncommitted_files_is_refused(self):
+        (self.linked('fix-free') / 'new.txt').write_text('x\n')
+        self.assertIn('for a person', json.dumps(self.rm('claude', 'fix-free')))
+
+    def test_every_spelling_of_the_command_is_read(self):
+        for command in (f'ai-dotfiles worktree rm --force fix-live --repo {self.repo_q}',
+                        f'ai-dotfiles worktree rm fix-live --repo={self.repo_q} --force',
+                        f'cd {self.repo_q} && ai-dotfiles worktree rm fix-live --force'):
+            reply = self.shell('claude', 'mine', PARENT, command)
+            self.assertIn('for a person', json.dumps(reply), command)
+
+    def test_a_cd_before_it_moves_the_repo_it_acts_in(self):
+        outside = self.repo.parent  # a folder in no repo, where Codex and Pi sessions often start
+        for command in (f'cd {self.repo_q} && ai-dotfiles worktree rm fix-live --force',
+                        f'cd {shlex.quote(str(self.repo / ".claude"))} && ai-dotfiles worktree rm fix-live --force --repo ..'):
+            reply = self.run_hook('claude', {'session_id': 'mine', 'cwd': str(outside), 'pid': PARENT,
+                                             'tool_name': 'Bash', 'tool_input': {'command': command}})
+            self.assertIn('for a person', json.dumps(reply), command)
+
+    def test_any_worktree_holding_uncommitted_files_is_refused_own_or_not(self):
+        self.claim('fix-dirty', 'mine', ME)
+        (self.linked('fix-dirty') / 'new.txt').write_text('x\n')  # an agent that took over a leftover by writing one file
+        self.assertIn('fix-dirty holds uncommitted files', json.dumps(self.rm('claude', 'fix-dirty')))
+        self.assertTrue(self.linked('fix-dirty').is_dir())
+
+    def test_a_quoted_repo_spelling_that_is_no_home_is_read_as_written(self):
+        for spelled in ("'~'", '"~"', "'$HOME'", '\\~'):  # the command gets the literal word: a folder of the cwd
+            reply = self.shell('claude', 'mine', PARENT, f'ai-dotfiles worktree rm fix-live --force --repo {spelled}')
+            self.assertIn('for a person', json.dumps(reply), spelled)
+
+    def test_an_unquoted_home_repo_is_the_home_folder(self):
+        with patch.dict(os.environ, {'HOME': str(self.repo)}):
+            for command in ('cd ~ && ai-dotfiles worktree rm fix-live --force',
+                            'ai-dotfiles worktree rm fix-live --force --repo ~',
+                            'ai-dotfiles worktree rm fix-live --force --repo "$HOME"'):
+                reply = self.run_hook('claude', {'session_id': 'mine', 'cwd': str(self.repo.parent), 'pid': PARENT,
+                                                 'tool_name': 'Bash', 'tool_input': {'command': command}})
+                self.assertIn('for a person', json.dumps(reply), command)
+
+    def test_an_agents_own_clean_worktree_and_an_unowned_one_with_commits_pass(self):
+        self.claim('fix-free', 'mine', ME)
+        self.assertTrue(self.plain(self.rm('claude', 'fix-free')))  # its own, clean
+        (self.linked('fix-dirty') / 'a.txt').write_text('c\n')
+        git(self.linked('fix-dirty'), 'commit', '-q', '-am', 'work')  # unowned, committed: the tag keeps it
+        self.assertTrue(self.plain(self.rm('claude', 'fix-dirty')))
+        self.assertTrue(self.plain(self.shell('claude', 'mine', PARENT, 'ai-dotfiles worktree rm fix-live')))  # no --force
+
+    def test_a_worktree_of_the_session_the_agent_runs_inside_is_its_own(self):
+        guard.claim_file(self.linked('fix-live')).unlink()
+        self.claim('fix-live', 'outer', PARENT)  # a subagent CLI started by the owner, as take() reads it
+        self.assertTrue(self.plain(self.rm('claude', 'fix-live', 'inner')))
+
+    def test_an_abbreviated_option_is_not_taken_which_the_hook_would_miss(self):
+        for options in (('fix-live', '--forc', '--repo', str(self.repo)), ('--rep', str(self.repo), 'fix-live', '--force')):
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(guard.main(['rm', *options]), 2, options)
+            self.assertTrue(self.linked('fix-live').is_dir(), options)
+
+    def test_only_a_bare_folder_name_is_a_worktree_to_remove(self):
+        for name in ('../worktrees/fix-live', f'{self.linked("fix-live")}', 'fix-live/', '.'):
+            status, out = self.cli('rm', name, '--force', '--repo', str(self.repo))
+            self.assertEqual(status, 1, name)
+            self.assertIn('is not a worktree folder name', out)
+            self.assertTrue(self.linked('fix-live').is_dir(), name)
+        self.assertEqual(self.cli('rm', '../worktrees/fix-free', '--repo', str(self.repo))[0], 1)  # nor without --force
+        self.assertTrue(self.linked('fix-free').is_dir())
+
+    def test_the_person_at_a_terminal_still_forces_it(self):
+        status, out = self.cli('rm', 'fix-live', '--force', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertFalse(self.linked('fix-live').exists())
+
+    def test_the_refusal_names_force_and_what_the_guard_does_with_it(self):
+        status, out = self.cli('rm', 'fix-live', '--repo', str(self.repo))  # the same text with or without a terminal
+        self.assertEqual(status, 1)
+        self.assertIn('still works there', out)
+        self.assertIn('--force removes it anyway; from an agent the guard refuses it when another live session '
+                      'owns it or it holds uncommitted files.', out)
 
 
 class BoundTest(OriginRepo):

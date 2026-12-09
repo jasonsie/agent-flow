@@ -4,6 +4,7 @@
   worktree-guard list   [--repo DIR]                  linked worktrees: owner, branch, merged, left behind
   worktree-guard done   DESCRIPTION [--path DIR]      a linked worktree's one-line summary
   worktree-guard rm     NAME [--force] [--repo DIR]   archive tag, then remove worktree and branch
+                                                      (--force, people only: another live session's, or uncommitted)
   worktree-guard prune  [--repo DIR]                  rm every merged, clean, unowned one
   worktree-guard new    <type>/<slug> [--on <type>/<slug>] [--repo DIR]
                                                       a detached worktree from origin's default branch,
@@ -109,6 +110,8 @@ NAMING_SECONDS = 600  # how long the hook's note of a `worktree new` call stays 
 NAMING_KEEP_SECONDS = 3600  # after this a note is deleted, used or not
 UNCLAIMED_SECONDS = 3600  # a worktree nobody has claimed yet is left alone this long: its first edit is coming
 PERSON_ONLY = frozenset(('release', 'share'))  # worktree commands a person runs
+FORCE_NOTE = ('--force removes it anyway; from an agent the guard refuses it when another live session '
+              'owns it or it holds uncommitted files.')
 OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
@@ -307,26 +310,37 @@ def commands(command):
     `&&`, `;`, `|`, a newline or a parenthesis, behind `VAR=x`, `sudo`, `env`..., or inside
     `sh -c '...'`. The same words in a quote, a heredoc, a comment or an argument do not count.
     The arguments run to the end of the line, separators included."""
+    return [(name, rest) for name, rest, _ in commands_in(command)]
+
+
+def commands_in(command):
+    """`commands`, each with the folder it runs in, relative to the shell's own ('' for that one):
+    a `cd` before it moves it."""
     found = []
     for run in shell_reader.read(command):
         argv = list(run.argv)
         while argv and Path(argv[0]).name.startswith('python'):
             argv.pop(0)  # python3 script.py: the command is the script
         if argv:
-            found.append((Path(argv[0]).name, argv[1:] + list(run.tail)))
+            found.append((Path(argv[0]).name, argv[1:] + list(run.tail), run.folder))
     return found
 
 
 def guard_calls(command):
     """[(verb, arguments)] for each worktree command (`ai-dotfiles worktree <verb> ...`, or the
     guard script with a verb) a shell command line runs, read as `commands` reads it."""
+    return [(verb, args) for verb, args, _ in guard_runs(command)]
+
+
+def guard_runs(command):
+    """`guard_calls`, each with the folder it runs in (see `commands_in`)."""
     found = []
-    for name, rest in commands(command):
+    for name, rest, folder in commands_in(command):
         if name == 'ai-dotfiles':
             if rest[:1] == ['worktree'] and rest[1:2]:
-                found.append((rest[1], rest[2:]))
+                found.append((rest[1], rest[2:], folder))
         elif name in GUARD_NAMES and rest[:1]:
-            found.append((rest[0], rest[1:]))
+            found.append((rest[0], rest[1:], folder))
     return found
 
 
@@ -361,6 +375,41 @@ def person_only(command):
     `pr` that passes the cap."""
     return any(verb in PERSON_ONLY or (verb in ('new', 'pr') and OVER_CAP in own_args(args))
                for verb, args in guard_calls(command))
+
+
+def forced_removal_of(event):
+    """Why a `worktree rm --force` in this shell call is the person's, or '': it would delete what
+    another live session works in (one the calling session runs inside counts as its own, as in
+    `take`), or any uncommitted files, even an agent's own: it could take a leftover over by writing
+    one file. An agent's own clean worktree, and an unowned one with only unpushed commits (the
+    archive tag keeps those), pass."""
+    for verb, args, folder in guard_runs(event.command):
+        args = own_args(args)
+        if verb != 'rm' or '--force' not in args:
+            continue
+        words, repo, skip = [], None, False
+        for n, arg in enumerate(args):
+            if skip:
+                repo, skip = arg, False
+            elif arg == '--repo':
+                skip = True
+            elif arg.startswith('--repo='):
+                repo = arg.split('=', 1)[1]
+            elif not arg.startswith('-'):
+                words.append(arg)
+        where = worktree_of(os.path.normpath(os.path.join(event.command_folder, folder, repo or '')))
+        if not where or not words:
+            continue
+        main = main_of(where)
+        linked = main / LINKED / words[0]
+        if read_meta(main, words[0]) is None or not linked.is_dir():
+            continue
+        claim = owner_of(linked)
+        if claim and claim.get('session') != str(event.session) and claim.get('pid') not in lineage(process_table(), os.getpid()):
+            return f'{words[0]} belongs to {who(claim)}'
+        if changes_in(linked):
+            return f'{words[0]} holds uncommitted files'
+    return ''
 
 
 def new_names(command):
@@ -657,6 +706,10 @@ def route(event, state, table=None):
     if event.action == 'shell' and person_only(event.command):
         return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
+    forced = forced_removal_of(event) if event.action == 'shell' else ''
+    if forced:
+        return Deny(f"worktree-guard: rm --force: {forced}; that is for a person, run from a terminal. "
+                    'Ask the user to run it.')
     if event.action == 'shell' and flow_writes(event.command):
         return Deny('worktree-guard: the worktree flow switch is the person\'s; ask them to run /worktree-flow.')
     moved, steered = state.get('moved'), None
@@ -814,6 +867,8 @@ def archive(main, name, meta, branch, ref, was_merged):
 
 def remove(main, name, force=False, quiet_refusal=False):
     """Archive and remove one linked worktree; (done, lines to print)."""
+    if not FOLDER_NAME.fullmatch(name):  # a path would miss the claim, which is filed under the real one
+        return False, [f'worktree-guard: {name!r} is not a worktree folder name (see `worktree list`)']
     meta = read_meta(main, name)
     if meta is None:
         return False, [f'worktree-guard: no linked worktree named {name} in {main}']
@@ -837,8 +892,7 @@ def remove(main, name, force=False, quiet_refusal=False):
     if not was_merged and not pushed(main, ref, branch):
         problems.append(f"{branch or meta.get('work')} is neither merged into {target_of(main, meta)} nor pushed")
     if problems and not force:
-        return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. "
-                                               f"--force removes it anyway."]
+        return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. {FORCE_NOTE}"]
     tag = archive(main, name, meta, branch, ref, was_merged)
     if linked.is_dir():
         git(main, 'worktree', 'remove', *(['--force'] if force else []), str(linked))
@@ -1022,7 +1076,7 @@ def advice(main, name, meta, session):
         risk = at_risk(main, name, meta)
         if risk:
             return (f'no session owns it, but it holds work ({held_work(risk)}): take it over and ship it; '
-                    'remove it only after that, or if the user says so')
+                    'remove it only after that, or ask the user to remove it')
         return ('no session owns it: take it over (enter it and finish it) or remove it '
                 f'(ai-dotfiles worktree rm {name})')
     if claim.get('session') == session:
@@ -1385,9 +1439,12 @@ def parser():
     done.add_argument('description')
     done.add_argument('--path', help='a folder in the linked worktree (default: here)')
     done.set_defaults(run=cmd_done)
-    rm = sub.add_parser('rm', help='archive tag, then remove a linked worktree and its branch')
+    rm = sub.add_parser('rm', help='archive tag, then remove a linked worktree and its branch',
+                        allow_abbrev=False)  # the hook reads --force and --repo only in full
     rm.add_argument('name')
-    rm.add_argument('--force', action='store_true', help='also when owned, changed or unmerged')
+    rm.add_argument('--force', action='store_true',
+                    help='also when owned, changed or unmerged (for people when another live session '
+                         'owns it or it holds uncommitted files)')
     rm.add_argument('--repo', help='a folder in the repository (default: here)')
     rm.set_defaults(run=cmd_rm)
     new = sub.add_parser('new', help='start work in its own worktree, from origin\'s default branch, with no branch',

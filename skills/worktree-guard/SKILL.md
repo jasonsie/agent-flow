@@ -16,8 +16,11 @@ does the gating; this skill is what a session does.
 `ai-dotfiles worktree new | pr | shipped | list | done | rm | prune | release | share`; `--help`
 describes each. `shipped` is what `ship-pr` runs; `approve`, run inside a worktree, deletes it the
 same way once its PR is merged. `release` (clear a stale owner) and `share` (let every session
-edit a worktree) are the person's, run in a terminal, as is `--over-cap` on `new` and `pr`; the
-guard refuses them from an agent, so ask the user.
+edit a worktree) are the person's, run in a terminal, as is `--over-cap` on `new` and `pr`. So is
+`rm --force` on a worktree another live session owns or one holding uncommitted files, even the
+agent's own. The guard refuses all of them from an agent, so ask the user. An agent may still
+`rm --force` its own clean worktree, or an unowned one with only unpushed commits (the archive tag
+keeps them).
 
 ## Where the work shows
 
@@ -56,7 +59,8 @@ or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them
    starts a new task.
 5. **Gone for good.** Work that was never shipped: `list` shows a worktree with no branch as `<type>/<slug> (no branch)`;
    `rm` tags its tip `archive/<slug>`, and refuses unpushed or uncommitted work without
-   `--force`.
+   `--force`; from an agent the guard refuses that when another live session owns it or it holds
+   uncommitted files.
 
 ## Parallel work
 
@@ -111,7 +115,8 @@ uncommitted`.
   edit there: you own it, and the guard names the uncommitted files and unpushed commits you
   now hold. Finish or discard them, then push.
 - **Or drop it.** `ai-dotfiles worktree rm <name>` archive-tags its tip as `archive/<name>`,
-  then deletes it; it refuses unpushed or uncommitted work without `--force`.
+  then deletes it; it refuses unpushed or uncommitted work without `--force`; the guard refuses `--force`
+  from an agent where another live session owns it or it holds uncommitted files.
 
 ## Claude's own worktrees
 
