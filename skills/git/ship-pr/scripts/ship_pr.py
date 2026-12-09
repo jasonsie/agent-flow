@@ -9,7 +9,8 @@ rerun from the same worktree:
 
   preflight   committed (no tracked changes), commits ahead of the base           (git_run)
   checks      the commands of the repo's AGENTS.md "Verify" block, in the worktree; the first
-              failure stops the run before anything is pushed, and so does a repo with no
+              failure stops the run before anything is pushed, naming the command and its
+              failing lines, with the whole output kept in a file; so does a repo with no
               Verify block, unless --no-checks is passed
   push        HEAD as the new branch <type>/<slug>; a branch of that name already on origin at
               another commit is refused                                           (git push)
@@ -40,6 +41,7 @@ from pathlib import Path
 import os
 import re
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import git_run  # noqa: E402  (the bundle's runner, in skills/git/scripts)
@@ -55,6 +57,9 @@ HEADING = re.compile(r'^#{1,6}\s+(.*?)\s*$')
 FENCE = re.compile(r'^\s*```\s*(\S*)\s*$')
 SHELLS = {'', 'bash', 'sh', 'shell', 'zsh'}
 COMMENT = re.compile(r'\s+#.*$')
+FAILURE = re.compile(r'\s*(FAIL|FAILED|ERROR)\b')
+DETAIL = ' ' * 10  # the healthcheck's indent under a FAIL line
+NAMED_MOST, TAIL = 40, 20
 
 
 def checks_of(text):
@@ -77,6 +82,29 @@ def checks_of(text):
     return commands
 
 
+def failing_lines(output):
+    """The lines that name a failure (unittest's ERROR:, FAIL: and FAILED, the healthcheck's FAIL
+    with its indented detail), else the end of the output."""
+    picked, detail = [], False
+    for line in output.splitlines():
+        named = bool(FAILURE.match(line))
+        detail = named or (detail and line.startswith(DETAIL))
+        if detail:
+            picked.append(line)
+    if len(picked) > NAMED_MOST:
+        return [*picked[:NAMED_MOST], f'... {len(picked) - NAMED_MOST} more in the full output']
+    return picked or [line for line in output.splitlines() if line.strip()][-TAIL:]
+
+
+def failed(command, code, stdout, stderr):
+    """The Stop for a failed check; its whole output is kept in a file outside the worktree."""
+    output = '\n'.join(part for part in (stdout, stderr) if part)
+    with tempfile.NamedTemporaryFile('w', prefix='ship-pr-check-', suffix='.log', delete=False) as log:
+        log.write(output + '\n')
+    lines = ''.join(f'\n    {line}' for line in failing_lines(output))
+    return Stop(f'checks: `{command}` failed (exit {code}); full output: {log.name}{lines}')
+
+
 def checks(top, dry, skip=False):
     """Run the repo's checks in the worktree; the first failure stops the run. A repo with no
     Verify block stops it too, unless `skip` (--no-checks): shipping unchecked is a choice."""
@@ -92,8 +120,7 @@ def checks(top, dry, skip=False):
             continue
         code, stdout, stderr = git_run.sh(['bash', '-c', command], cwd=str(top))
         if code != 0:
-            last = (stderr or stdout or f'exit {code}').splitlines()[-1]
-            raise Stop(f'checks: `{command}` failed (exit {code}): {last}')
+            raise failed(command, code, stdout, stderr)
     return f'{len(commands)} passed' if not dry else f'{len(commands)} to run'
 
 

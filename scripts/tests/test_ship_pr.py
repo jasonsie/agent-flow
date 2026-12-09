@@ -6,6 +6,7 @@ Run: python3 -m unittest discover -s scripts/tests -p 'test_ship_pr.py' -v
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -111,7 +112,8 @@ class ShipTest(unittest.TestCase):
     def test_a_failing_check_stops_before_the_push_naming_the_command(self):
         code, output, err, fake = self.ship(**{'bash -c shellcheck': (2, 'SC1000', 'bad quoting')})
         self.assertEqual(code, 1)
-        self.assertIn('checks: `shellcheck scripts/*.sh scripts/ai-dotfiles` failed (exit 2): bad quoting', err)
+        self.assertIn('checks: `shellcheck scripts/*.sh scripts/ai-dotfiles` failed (exit 2)', err)
+        self.assertIn('bad quoting', err)
         self.assertEqual(fake.ran('bash -c'), ['bash -c ' + c for c in CHECKS[:2]], 'later checks do not run')
         for mutating in ('git push', 'gh pr create'):
             self.assertEqual(fake.ran(mutating), [], mutating)
@@ -242,6 +244,98 @@ class ShipTest(unittest.TestCase):
         code, output, err, fake = self.ship(['--no-checks', '--title', 't', '--body-file', str(self.body)])
         self.assertEqual(code, 0, err)
         self.assertEqual(fake.ran('bash -c'), [])
+
+
+RUN_TESTS = '''..F.E
+======================================================================
+ERROR: test_slow (test_a.Case.test_slow)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+OSError: Directory not empty
+======================================================================
+FAIL: test_order (test_b.Case.test_order)
+----------------------------------------------------------------------
+AssertionError: Lists differ
+----------------------------------------------------------------------
+Ran 5 tests in 0.1s
+
+FAILED (failures=1, errors=1)'''
+HEALTHCHECK = '''-- pending changes (install.sh --dry-run)
+  ok    no pending changes
+-- tests
+  FAIL  unit tests (run: python3 scripts/run_tests.py)
+          FAIL: test_order (test_b.Case.test_order)
+-- command
+  ok    on PATH
+
+1 check(s) failed'''
+SHELLCHECK = '''
+In scripts/x.sh line 3:
+echo $1
+     ^-- SC2086 (info): Double quote to prevent globbing and word splitting.'''
+INSTALL = 'Traceback (most recent call last):\nValueError: bad ai-clis.json'
+
+
+class FailedCheckTest(unittest.TestCase):
+    """What a failed check says: its command, the lines that name the failure, the full output's file."""
+
+    def failure(self, command, stdout='', stderr=''):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'AGENTS.md').write_text(f'## Verify\n\n```bash\n{command}\n```\n')
+            with patch.object(ship.git_run, 'sh', Mock(return_value=(1, stdout, stderr))), \
+                    self.assertRaises(ship.Stop) as caught:
+                ship.checks(folder, dry=False)
+        said = str(caught.exception)
+        log = Path(said.split('full output: ')[1].splitlines()[0])
+        self.addCleanup(log.unlink, missing_ok=True)
+        self.assertIn(f'checks: `{command}` failed (exit 1)', said)
+        full = log.read_text()
+        for text in (stdout, stderr):
+            self.assertIn(text, full)
+        return [line.strip() for line in said.splitlines()[1:]]
+
+    def test_the_test_suite_names_the_failing_tests(self):
+        self.assertEqual(self.failure('python3 scripts/run_tests.py', stderr=RUN_TESTS),
+                         ['ERROR: test_slow (test_a.Case.test_slow)', 'FAIL: test_order (test_b.Case.test_order)',
+                          'FAILED (failures=1, errors=1)'])
+
+    def test_the_healthcheck_gives_its_fail_lines_and_their_detail(self):
+        self.assertEqual(self.failure('bash scripts/healthcheck.sh', stdout=HEALTHCHECK),
+                         ['FAIL  unit tests (run: python3 scripts/run_tests.py)',
+                          'FAIL: test_order (test_b.Case.test_order)'])
+
+    def test_shellcheck_gives_the_end_of_its_output(self):
+        said = self.failure('shellcheck scripts/*.sh', stdout=SHELLCHECK)
+        self.assertIn('In scripts/x.sh line 3:', said)
+        self.assertTrue(said[-1].startswith('^-- SC2086'))
+
+    def test_a_dry_run_install_gives_the_end_of_its_output(self):
+        self.assertEqual(self.failure('bash scripts/install.sh --dry-run', stderr=INSTALL), INSTALL.splitlines())
+
+    def test_a_long_output_is_cut_to_its_end_and_kept_whole_in_the_file(self):
+        output = '\n'.join(f'line {n}' for n in range(200))
+        said = self.failure('shellcheck x', stdout=output)
+        self.assertEqual((said[0], said[-1], len(said)), ('line 180', 'line 199', 20))
+
+    def test_a_check_that_says_nothing_still_names_itself(self):
+        self.assertEqual(self.failure('false'), [])
+
+
+class HealthcheckTestsTest(unittest.TestCase):
+    """The healthcheck runs the tests quietly: when they fail it still names them."""
+
+    def test_failing_tests_are_named_under_the_fail_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / 'python'
+            fake.write_text('#!/bin/sh\ncase "$*" in\n*run_tests.py) echo "FAIL: test_order (test_b.Case.test_order)" >&2\n'
+                            '  echo "AssertionError" >&2; exit 1 ;;\n*) echo x ;;\nesac\n')
+            fake.chmod(0o755)
+            run = subprocess.run(['bash', str(ROOT / 'scripts/healthcheck.sh')], capture_output=True, text=True,
+                                 timeout=60, env={'PATH': '/usr/bin:/bin', 'HOME': folder, 'PYTHON': str(fake)})
+        lines = run.stdout.splitlines()
+        found = next(n for n, line in enumerate(lines) if line.startswith('  FAIL  unit tests'))
+        self.assertEqual(lines[found + 1], '          FAIL: test_order (test_b.Case.test_order)')
+        self.assertNotIn('AssertionError', run.stdout)
 
 
 class StackedShipTest(unittest.TestCase):
