@@ -681,7 +681,9 @@ gets its setup from the committed `.claude/settings.json`:
   deleted. The person's `approve <n>` follows.
 - **Leftover:** a linked worktree whose owner is gone. One with nothing to lose is deleted when a
   worktree is made or a session ends; one holding uncommitted files or unpushed commits stays,
-  listed as LEFT BEHIND, until a session takes it over or `worktree rm` drops it (`rm --force` on another live session's or an uncommitted worktree is the person's: the guard refuses it from an agent).
+  listed as LEFT BEHIND, until a session takes it over or `worktree rm` drops it
+  (`rm --force` is the person's, not an agent's, on a worktree another live session owns or
+  one holding uncommitted files).
 - **Label:** the line on an agent's row in Herdr's sidebar, type › status › result: what the
   prompt is for, whose move it is, and what the move is when it is the person's
   (`execute › wait › ask`). The `herdr-title` hook sets it; see `features/herdr-title/SKILL.md`.

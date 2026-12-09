@@ -4,6 +4,7 @@
   worktree-guard list   [--repo DIR]                  linked worktrees: owner, branch, merged, left behind
   worktree-guard done   DESCRIPTION [--path DIR]      a linked worktree's one-line summary
   worktree-guard rm     NAME [--force] [--repo DIR]   archive tag, then remove worktree and branch
+                                                      (--force, people only: another live session's, or uncommitted)
   worktree-guard prune  [--repo DIR]                  rm every merged, clean, unowned one
   worktree-guard new    <type>/<slug> [--on <type>/<slug>] [--repo DIR]
                                                       a detached worktree from origin's default branch,
@@ -1441,7 +1442,8 @@ def parser():
     rm = sub.add_parser('rm', help='archive tag, then remove a linked worktree and its branch',
                         allow_abbrev=False)  # the hook reads --force and --repo only in full
     rm.add_argument('name')
-    rm.add_argument('--force', action='store_true', help='also when owned, changed or unmerged')
+    rm.add_argument('--force', action='store_true', help='also when owned, changed or unmerged (for people when another live session owns it '
+                         'or it holds uncommitted files)')
     rm.add_argument('--repo', help='a folder in the repository (default: here)')
     rm.set_defaults(run=cmd_rm)
     new = sub.add_parser('new', help='start work in its own worktree, from origin\'s default branch, with no branch',
