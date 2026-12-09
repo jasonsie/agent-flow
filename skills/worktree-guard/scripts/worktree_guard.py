@@ -325,24 +325,34 @@ def commands(command):
     return [(name, rest) for name, rest, _ in commands_in(command)]
 
 
+WRAPPER_VALUED = {  # the options of a wrapper that take a value, which is not the program
+    'timeout': frozenset(('-s', '--signal', '-k', '--kill-after')), 'gtimeout': frozenset(('-s', '--signal', '-k', '--kill-after')),
+    'nice': frozenset(('-n', '--adjustment')), 'ionice': frozenset(('-c', '-n', '-p', '-P', '-u', '--class', '--classdata')),
+    'stdbuf': frozenset(('-i', '-o', '-e', '--input', '--output', '--error')), 'sudo': frozenset(('-u', '-g', '-C', '-h', '-p', '-U')),
+    'env': frozenset(('-u', '--unset', '-S', '--split-string'))}
+
+
 def program_of(words):
     """(the words from the program on, the folder `env -C` or `env --chdir` moves it to, '' for none):
-    `Command.argv` that also reads `env`'s own options."""
+    `Command.argv` that also reads a wrapper's own options and `timeout`'s duration."""
     at, where = 0, ''
     while at < len(words):
         word = words[at]
+        name = Path(word).name
         if shell_reader.ASSIGNMENT.match(word) or word in shell_reader.KEYWORDS:
             at += 1
-        elif Path(word).name in shell_reader.WRAPPERS:
+        elif name in shell_reader.WRAPPERS or name in ('stdbuf', 'ionice'):
             at += 1
-            while Path(word).name == 'env' and at < len(words) and words[at].startswith('-') and words[at] != '--':
+            while at < len(words) and words[at].startswith('-') and words[at] != '--':
                 option, at = words[at], at + 1
-                if option in ('-C', '--chdir') and at < len(words):
+                if name == 'env' and option in ('-C', '--chdir') and at < len(words):
                     where, at = os.path.join(where, words[at]), at + 1
-                elif option.startswith('--chdir='):
+                elif name == 'env' and option.startswith('--chdir='):
                     where = os.path.join(where, option.split('=', 1)[1])
-                elif option in ('-u', '--unset', '-S', '--split-string') and at < len(words):
+                elif option in WRAPPER_VALUED.get(name, ()) and at < len(words):
                     at += 1
+            if name in ('timeout', 'gtimeout') and at < len(words):
+                at += 1  # the duration
         else:
             break
     return list(words[at:]), where

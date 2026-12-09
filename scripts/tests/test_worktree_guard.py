@@ -1387,6 +1387,22 @@ class XargsRmTest(LiveWorktrees):
             self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command, cwd=cwd)), (command, cwd))
 
 
+class WrapperOptionsTest(LiveWorktrees):
+    """`timeout 5 rm -rf ...` and `nice -n 5 ...` run the command after the wrapper's own options (#293)."""
+
+    def test_a_wrapper_with_options_does_not_hide_its_command(self):
+        for wrapper in ('timeout 5', 'timeout -s KILL 5', 'timeout --signal=KILL -k 2 5', 'gtimeout 60', 'nice', 'nice -n 5',
+                        'nice -5', 'nice --adjustment=5', 'nohup', 'stdbuf -oL', 'stdbuf -o L -e0', 'ionice -c 3', 'ionice -c2 -n 7',
+                        'sudo -u root', 'time -p'):
+            for command in (f'{wrapper} rm -rf .claude/worktrees/fix-live',
+                            f'{wrapper} ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}'):
+                self.assertNotEqual(self.say('claude', command), None, command)
+
+    def test_what_follows_the_wrapper_is_still_read_as_its_own_command(self):
+        for command in ('timeout 5 echo hi', 'nice -n 5 make -j4', 'timeout 5 rm -rf build', 'nohup python3 -m pytest -q'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 
