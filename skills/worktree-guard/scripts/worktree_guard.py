@@ -307,26 +307,37 @@ def commands(command):
     `&&`, `;`, `|`, a newline or a parenthesis, behind `VAR=x`, `sudo`, `env`..., or inside
     `sh -c '...'`. The same words in a quote, a heredoc, a comment or an argument do not count.
     The arguments run to the end of the line, separators included."""
+    return [(name, rest) for name, rest, _ in commands_in(command)]
+
+
+def commands_in(command):
+    """`commands`, each with the folder it runs in, relative to the shell's own ('' for that one):
+    a `cd` before it moves it."""
     found = []
     for run in shell_reader.read(command):
         argv = list(run.argv)
         while argv and Path(argv[0]).name.startswith('python'):
             argv.pop(0)  # python3 script.py: the command is the script
         if argv:
-            found.append((Path(argv[0]).name, argv[1:] + list(run.tail)))
+            found.append((Path(argv[0]).name, argv[1:] + list(run.tail), run.folder))
     return found
 
 
 def guard_calls(command):
     """[(verb, arguments)] for each worktree command (`ai-dotfiles worktree <verb> ...`, or the
     guard script with a verb) a shell command line runs, read as `commands` reads it."""
+    return [(verb, args) for verb, args, _ in guard_runs(command)]
+
+
+def guard_runs(command):
+    """`guard_calls`, each with the folder it runs in (see `commands_in`)."""
     found = []
-    for name, rest in commands(command):
+    for name, rest, folder in commands_in(command):
         if name == 'ai-dotfiles':
             if rest[:1] == ['worktree'] and rest[1:2]:
-                found.append((rest[1], rest[2:]))
+                found.append((rest[1], rest[2:], folder))
         elif name in GUARD_NAMES and rest[:1]:
-            found.append((rest[0], rest[1:]))
+            found.append((rest[0], rest[1:], folder))
     return found
 
 
@@ -367,7 +378,7 @@ def forced_removal_of(event):
     """Why a `worktree rm --force` in this shell call is the person's, or '': it would delete what
     another live session works in, or uncommitted files nobody here owns. An agent's own
     worktree, and an unowned one with only unpushed commits (the archive tag keeps those), pass."""
-    for verb, args in guard_calls(event.command):
+    for verb, args, folder in guard_runs(event.command):
         args = own_args(args)
         if verb != 'rm' or '--force' not in args:
             continue
@@ -381,7 +392,7 @@ def forced_removal_of(event):
                 repo = arg.split('=', 1)[1]
             elif not arg.startswith('-'):
                 words.append(arg)
-        where = worktree_of(os.path.normpath(os.path.join(event.command_folder, repo or '')))
+        where = worktree_of(os.path.normpath(os.path.join(event.command_folder, folder, repo or '')))
         if not where or not words:
             continue
         main = main_of(where)

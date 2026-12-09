@@ -1066,6 +1066,14 @@ class ForcedRemovalTest(OriginRepo):
             reply = self.shell('claude', 'mine', PARENT, command)
             self.assertIn('for a person', json.dumps(reply), command)
 
+    def test_a_cd_before_it_moves_the_repo_it_acts_in(self):
+        outside = self.repo.parent  # a folder in no repo, where Codex and Pi sessions often start
+        for command in (f'cd {self.repo_q} && ai-dotfiles worktree rm fix-live --force',
+                        f'cd {shlex.quote(str(self.repo / ".claude"))} && ai-dotfiles worktree rm fix-live --force --repo ..'):
+            reply = self.run_hook('claude', {'session_id': 'mine', 'cwd': str(outside), 'pid': PARENT,
+                                             'tool_name': 'Bash', 'tool_input': {'command': command}})
+            self.assertIn('for a person', json.dumps(reply), command)
+
     def test_an_agents_own_worktree_and_an_unowned_one_with_commits_pass(self):
         self.claim('fix-dirty', 'mine', ME)
         (self.linked('fix-dirty') / 'new.txt').write_text('x\n')
