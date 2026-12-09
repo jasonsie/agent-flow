@@ -879,7 +879,7 @@ class CapTest(OriginRepo):
 
     def assert_holds_work(self, advice, held):
         self.assertEqual(advice, f'no session owns it, but it holds work ({held}): take it over and ship it; '
-                         'remove it only after that, or if the user says so')
+                         'remove it only after that, or ask the user to remove it')
         for word in ('worktree rm', '--force'):
             self.assertNotIn(word, advice)
 

@@ -1076,7 +1076,7 @@ def advice(main, name, meta, session):
         risk = at_risk(main, name, meta)
         if risk:
             return (f'no session owns it, but it holds work ({held_work(risk)}): take it over and ship it; '
-                    'remove it only after that, or if the user says so')
+                    'remove it only after that, or ask the user to remove it')
         return ('no session owns it: take it over (enter it and finish it) or remove it '
                 f'(ai-dotfiles worktree rm {name})')
     if claim.get('session') == session:
@@ -1442,8 +1442,9 @@ def parser():
     rm = sub.add_parser('rm', help='archive tag, then remove a linked worktree and its branch',
                         allow_abbrev=False)  # the hook reads --force and --repo only in full
     rm.add_argument('name')
-    rm.add_argument('--force', action='store_true', help='also when owned, changed or unmerged (for people when another live session owns it '
-                         'or it holds uncommitted files)')
+    rm.add_argument('--force', action='store_true',
+                    help='also when owned, changed or unmerged (for people when another live session '
+                         'owns it or it holds uncommitted files)')
     rm.add_argument('--repo', help='a folder in the repository (default: here)')
     rm.set_defaults(run=cmd_rm)
     new = sub.add_parser('new', help='start work in its own worktree, from origin\'s default branch, with no branch',
