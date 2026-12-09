@@ -1249,6 +1249,54 @@ class UnreadWrappersTest(LiveWorktrees):
         self.refused(self.say('claude', 'echo `git add .`'), 'worktree')
 
 
+class RawRemovalTest(LiveWorktrees):
+    """`git worktree remove`, `git worktree prune` and a recursive `rm` of a linked worktree skip
+    `worktree rm`'s checks, so an agent gets a line naming the command instead (#288)."""
+
+    def refused(self, command, cli='claude', cwd=None):
+        reply = self.say(cli, command, cwd=cwd)
+        text = json.dumps(reply)
+        self.assertIn('ai-dotfiles worktree rm', text, command)
+        self.assertIn('skips', text, command)
+
+    def test_git_worktree_remove_and_prune_are_refused_in_every_cli(self):
+        for cli in CLIS:
+            self.refused('git worktree remove --force .claude/worktrees/fix-live', cli)
+        for command in ('git worktree remove .claude/worktrees/fix-free', f'git worktree remove {self.repo_q}/.claude/worktrees/fix-free',
+                        f'git -C {self.repo_q} worktree remove -f -f .claude/worktrees/fix-live', 'git worktree prune',
+                        'git worktree prune --expire now'):
+            self.refused(command)
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_every_spelling_of_a_recursive_rm_of_a_worktree_is_refused(self):
+        for cli in CLIS:
+            self.refused('rm -rf .claude/worktrees/fix-live', cli)
+        for command in ('rm -r .claude/worktrees/fix-free', 'rm -fr .claude/worktrees/fix-free', 'rm -R .claude/worktrees/fix-free',
+                        'rm --recursive --force .claude/worktrees/fix-free', 'rm -r -f .claude/worktrees/fix-free',
+                        'rm -rf -- .claude/worktrees/fix-free', 'rm -rf .claude/worktrees', 'rm -rf .claude',
+                        'rm -rf .claude/worktrees/*', 'rm -rf .claude/worktrees/fix-free/', 'rm -rf .claude/worktrees/fix-f*', 'rm -rf ./.claude/../.claude/worktrees/fix-free',
+                        'rm -rf x .claude/worktrees/fix-free', f'rm -rf {self.repo_q}/.claude/worktrees/fix-live'):
+            self.refused(command)
+        self.refused('rm -rf fix-free', cwd=self.repo / '.claude/worktrees')
+        self.refused('rm -rf ../fix-free', cwd=self.linked('fix-live'))
+        self.refused('rm -rf .', cwd=self.linked('fix-live'))
+        self.refused(f'cd {self.repo_q} && rm -rf .claude/worktrees/fix-live', cwd=self.repo.parent)
+        self.refused(f'env -C {self.repo_q} rm -rf .claude/worktrees/fix-live', cwd=self.repo.parent)
+        self.refused('eval "rm -rf .claude/worktrees/fix-live"')
+        self.refused('echo `rm -rf .claude/worktrees/fix-live`')
+        self.refused('echo fix-live | xargs rm -rf')
+        self.assertTrue(self.linked('fix-live').is_dir())
+
+    def test_what_agents_run_legitimately_is_not_refused(self):
+        scratch = self.repo.parent / 'scratch'
+        for command in (f'rm -rf {shlex.quote(str(scratch))}', 'rm -rf build dist', 'rm -rf sub/dir', 'rm -rf .claude/worktrees/fix-free/sub', 'rm a.txt', 'rm .claude/worktrees/fix-free/a.txt',
+                        'rm -f .claude/worktrees/fix-free/a.txt', 'rm -rf .claude/worktrees-old', 'rm -rf .claudex',
+                        'git worktree list', 'git worktree add ../x', f'git worktree remove {shlex.quote(str(scratch))}/wt', 'git worktree lock x',
+                        'ai-dotfiles worktree rm fix-free', 'ai-dotfiles worktree shipped fix-free', 'ai-dotfiles ship-pr --dry-run',
+                        'git status', 'echo rm -rf .claude/worktrees/fix-live', 'git commit -m "rm -rf .claude/worktrees/x"'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 

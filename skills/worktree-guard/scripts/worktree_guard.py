@@ -462,6 +462,45 @@ def forced_removal_of(event):
     return ''
 
 
+def touches_worktrees(path, folder):
+    """Whether `path` (as a shell command in `folder` names it) is a linked worktree itself,
+    `.claude/worktrees` or the `.claude` that holds them, or a pattern that could match one. A
+    folder inside a worktree is not: an agent clears its own build folders."""
+    parts = Path(os.path.realpath(os.path.join(folder, path))).parts
+    held = [n for n in range(len(parts)) if parts[n:n + 2] == LINKED.parts]
+    if held:
+        return len(parts) - held[0] <= 3
+    if parts[-1:] == ('.claude',):
+        return True
+    return parts[-2:-1] == ('.claude',) and any(char in parts[-1] for char in '*?[')
+
+
+def raw_removal(command, folder):
+    """Why a shell command line (run in `folder`) deletes a linked worktree without `worktree rm`'s
+    checks, or '': `git worktree remove` of one, `git worktree prune`, or a recursive `rm` of one."""
+    for name, args, moved in commands_in(command):
+        here, args = os.path.join(folder, moved), own_args(args)
+        if name == 'git':
+            at = 0
+            while at < len(args) and args[at].startswith('-'):
+                if args[at] == '-C' and at + 1 < len(args):
+                    here = os.path.join(here, args[at + 1])
+                at += 2 if args[at] in GIT_OPTIONS_WITH_VALUE else 1
+            if args[at:at + 2] == ['worktree', 'prune']:
+                return 'git worktree prune'
+            if args[at:at + 2] == ['worktree', 'remove'] and any(
+                    touches_worktrees(word, here) for word in args[at + 2:] if not word.startswith('-')):
+                return 'git worktree remove of a linked worktree'
+        elif name == 'rm':
+            options = [word for word in args[:args.index('--')] if word.startswith('-')] if '--' in args else [
+                word for word in args if word.startswith('-')]
+            if '--recursive' in options or any(re.fullmatch(r'-[A-Za-z]*[rR][A-Za-z]*', word) for word in options):
+                paths = args[args.index('--') + 1:] if '--' in args else [word for word in args if not word.startswith('-')]
+                if STDIN_ARGS in paths or any(touches_worktrees(word, here) for word in paths):
+                    return 'a recursive rm of a linked worktree'
+    return ''
+
+
 def new_names(command):
     """The work a shell command line names to `worktree new` (<type>/<slug>) or `worktree pr` (#<n>)."""
     names = []
@@ -756,6 +795,10 @@ def route(event, state, table=None):
     if event.action == 'shell' and person_only(event.command):
         return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
+    raw = raw_removal(event.command, event.command_folder) if event.action == 'shell' else ''
+    if raw:
+        return Deny(f"worktree-guard: {raw} skips the guard's checks (the owner, uncommitted files, the archive tag). "
+                    'Run `ai-dotfiles worktree rm <name>` instead.')
     forced = forced_removal_of(event) if event.action == 'shell' else ''
     if forced == UNREADABLE:
         return Deny(f'worktree-guard: {forced}.')
