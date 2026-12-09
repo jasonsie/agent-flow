@@ -546,7 +546,8 @@ def guarded_children(main, session=None):
     live = live_worktrees(main) if folder.is_dir() else set()
     for child in sorted(folder.iterdir()) if folder.is_dir() else ():
         claim = owner_of(child) if child.is_dir() else None
-        if child.resolve() not in live and not (claim and claim.get('session') != session):
+        recorded = child.is_dir() and admin_dir(child) is not None  # prunable, yet git still holds its record
+        if child.resolve() not in live and not recorded and not (claim and claim.get('session') != session):
             continue
         if child.is_dir() and read_meta(main, child.name) is not None:
             found[child.name] = 'record'
@@ -1201,7 +1202,7 @@ def remove(main, name, force=False, quiet_refusal=False):
     meta_file(main, name).unlink(missing_ok=True)
     claim_file(linked).unlink(missing_ok=True)
     lines = [f"worktree-guard: removed {name}{f' and branch {branch}' if branch else ''}"
-             + (f'; archived as {tag}' if tag else '; no commits of its own, no tag')] + notes
+             + (f'; archived as {tag}' if tag else '' if notes else '; no commits of its own, no tag')] + notes
     if tag and git(main, 'remote', 'get-url', 'origin', check=False):
         try:
             lines.append(archive_tag.push_tag(tag, cwd=main).replace(' pushed', ' pushed to origin', 1))

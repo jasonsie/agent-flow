@@ -27,7 +27,7 @@ lists as live that the guard made, which has its record, or that another live se
 `git worktree remove`, `move` or `mv` of one, and a recursive `rm` of one, of `.claude/worktrees`
 or of `.claude` holding such worktrees (a folder inside a worktree is fine). Use `ai-dotfiles
 worktree rm <name>`. A worktree no one works in that the guard did not make (Claude's own `agent-x`),
-a folder git lists as prunable and no one claims, `git worktree prune`, and a `.claude` without such worktrees
+a folder git lists as prunable that has no record under `.git/worktrees` and no live claim, `git worktree prune`, and a `.claude` without such worktrees
 pass. A recursive `rm` fed by `xargs` is refused only where it can reach one. It reads `env -C`,
 `eval`, backticks, a wrapper's options (`timeout 5`, `nice -n 5`, `--`) and zsh's `=rm` as the
 shell runs them, and a path with a variable in it by the repo it sits in; `xargs` cannot hand

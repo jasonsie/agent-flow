@@ -1371,11 +1371,15 @@ class ScopedRemovalTest(LiveWorktrees):
         self.make('agent-abc')
         self.assertTrue(self.plain(self.say('claude', 'rm -rf "$PWD/.claude/worktrees/agent-abc"')))
 
-    def test_a_record_git_no_longer_lists_as_live_is_not_guarded_against_a_raw_removal(self):
-        self.linked('fix-free').joinpath('.git').unlink()  # git lists it as prunable; nobody works in it
+    def test_a_prunable_folder_is_guarded_while_its_record_is_there(self):
+        self.linked('fix-free').joinpath('.git').unlink()  # git lists it as prunable, its record is kept
         for command in ('rm -rf .claude/worktrees/fix-free', 'git worktree remove --force fix-free'):
-            self.assertTrue(self.plain(self.say('claude', command)), command)
-        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))  # live ones are
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+
+    def test_a_prunable_folder_with_no_record_and_no_claim_is_not_guarded(self):
+        self.linked('fix-free').joinpath('.git').unlink()
+        shutil.rmtree(self.repo / '.git/worktrees/fix-free')
+        self.assertTrue(self.plain(self.say('claude', 'rm -rf .claude/worktrees/fix-free')))
 
     def test_mv_of_a_guarded_worktree_is_a_removal_in_two_steps(self):
         for command in ('mv .claude/worktrees/fix-live /tmp/y', 'mv -f .claude/worktrees/fix-free /tmp/y', 'mv .claude/worktrees /tmp/y'):
@@ -1509,12 +1513,27 @@ class BrokenWorktreeTest(LiveWorktrees):
         self.assertEqual(git(self.repo, 'log', '-1', '--format=%s', 'archive/free'), 'detached work')
         self.assertFalse(self.linked('fix-free').exists())
 
+    def test_a_status_that_fails_through_the_record_counts_every_file(self):
+        linked = self.broken()
+        (self.repo / '.git/worktrees/fix-free/index').write_text('not an index')
+        self.assertGreater(guard.changes_in(linked), 1)
+        self.assertEqual(self.cli('rm', 'fix-free', '--repo', str(self.repo))[0], 1)
+
+    def test_a_commit_a_ref_already_holds_gets_no_archive_tag(self):
+        self.broken('fix-free', file=False)
+        git(self.repo, 'branch', 'keeps-it', git(self.repo / '.git/worktrees/fix-free', 'rev-parse', 'HEAD'))
+        status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertNotIn('archived as', out)
+        self.assertEqual(git(self.repo, 'tag', '--list', 'archive/*'), '')
+
     def test_a_persons_force_says_when_no_head_can_be_read(self):
         self.broken()
         shutil.rmtree(self.repo / '.git/worktrees/fix-free')
         status, out = self.cli('rm', 'fix-free', '--force', '--repo', str(self.repo))
         self.assertEqual(status, 0, out)
         self.assertIn('could not read the HEAD of fix-free', out)
+        self.assertNotIn('no commits of its own', out)
         self.assertFalse(self.linked('fix-free').exists())
 
     def test_a_prunable_worktree_another_session_works_in_is_still_guarded(self):
