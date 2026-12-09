@@ -829,8 +829,10 @@ class CapTest(OriginRepo):
         self.assertIn('cannot start fix/d: 3 worktrees here are not shipped (the limit is 3)', out)
         for name, why in (('a', 'nothing pushed yet'), ('b', '1 commit not pushed'), ('c', '1 file uncommitted')):
             self.assertRegex(out, rf'fix-{name}  fix/{name} \(no branch\)  from origin/main .*owner: none.*\n +counts: .*{why}')
-        for name in 'abc':
-            self.assertIn(f'take it over (enter it and finish it) or remove it (ai-dotfiles worktree rm fix-{name})', out)
+        self.assertEqual(self.advice(out, 'fix-a'), 'no session owns it: take it over (enter it and finish it) '
+                         'or remove it (ai-dotfiles worktree rm fix-a)')
+        self.assert_holds_work(self.advice(out, 'fix-b'), '1 commit not pushed')
+        self.assert_holds_work(self.advice(out, 'fix-c'), '1 file uncommitted')
         self.assertIn('Only the person can pass the limit, once: --over-cap.', out)
 
     def claim(self, folder, session, pid):
@@ -849,6 +851,19 @@ class CapTest(OriginRepo):
         for word in ('worktree rm', '--force'):
             self.assertNotIn(word, advice)
 
+    def assert_holds_work(self, advice, held):
+        self.assertEqual(advice, f'no session owns it, but it holds work ({held}): take it over and ship it; '
+                         'remove it only after that, or if the user says so')
+        for word in ('worktree rm', '--force'):
+            self.assertNotIn(word, advice)
+
+    def test_an_unowned_one_holding_both_kinds_of_work_names_both(self):
+        self.fill()
+        (self.commit('fix-a') / 'new.txt').write_text('x\n')
+        status, out = self.new('fix/d')
+        self.assertEqual(status, 1, out)
+        self.assert_holds_work(self.advice(out, 'fix-a'), '1 commit not pushed, 1 file uncommitted')
+
     def test_each_rows_advice_follows_who_owns_it(self):
         self.fill('fix/live', 'fix/gone')
         self.claim('fix-live', 's9', ME)
@@ -858,8 +873,7 @@ class CapTest(OriginRepo):
         status, _, err = self.create('agent-y')
         self.assertNotEqual(status, 0)
         self.assert_leaves_alone(self.advice(err, 'fix-live'))
-        self.assertEqual(self.advice(err, 'fix-gone'), 'no session owns it: take it over (enter it and finish it) '
-                         'or remove it (ai-dotfiles worktree rm fix-gone)')
+        self.assert_holds_work(self.advice(err, 'fix-gone'), '1 file uncommitted')
         self.assertEqual(self.advice(err, 'mine'), 'yours: ship it (ship-pr)')
         self.assertNotIn('--force', err)
 

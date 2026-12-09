@@ -67,8 +67,10 @@ no PR: once its session ends, only `list` knows it. So:
   is in [limits.json](limits.json)), `new`, `pr` and Claude Code's own creation refuse another
   and list them, each with why it counts and what to do. Not shipped: nothing pushed yet,
   commits on no remote (also after a push), or uncommitted files; an untouched `worktree pr`
-  checkout does not count. Ship your own; one no session owns, take over or `rm`; one another
-  session works in, leave alone. `--over-cap` passes it once and is the person's.
+  checkout does not count. Ship your own; leave alone one
+  another session works in; one no session owns, take over or `rm`, but one holding work is
+  taken over and shipped, not removed unless the user says so. `--over-cap` passes it once and
+  is the person's.
 - **Build on main, stack when you must.** Stack a task only when it needs another's unlanded
   work, or edits the same lines or files. Ship the lower one first (`ship-pr`), then
   `ai-dotfiles worktree new <type>/<slug> --on <the lower one's type>/<slug>`: it starts from

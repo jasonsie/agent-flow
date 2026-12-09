@@ -907,11 +907,15 @@ def counted(n, noun, what):
     return f"{n} {noun}{'' if n == 1 else 's'} {what}" if n else ''
 
 
+def held_work(risk):
+    """`2 commits not pushed, 1 file uncommitted`, from what at_risk found."""
+    return ', '.join(filter(None, (counted(risk.get('unpushed', 0), 'commit', 'not pushed'),
+                                   counted(risk.get('uncommitted', 0), 'file', 'uncommitted'))))
+
+
 def left_behind(risk):
     """`owner gone, 2 commits not pushed, 1 file uncommitted`: what an owner-less worktree holds."""
-    parts = (counted(risk.get('unpushed', 0), 'commit', 'not pushed'),
-             counted(risk.get('uncommitted', 0), 'file', 'uncommitted'))
-    return ', '.join(['owner gone', *filter(None, parts)])
+    return ', '.join(filter(None, ('owner gone', held_work(risk))))
 
 
 def shipped(main, name):
@@ -994,9 +998,7 @@ def unshipped(main, name, meta):
     risk = at_risk(main, name, meta)
     head = git(main / LINKED / name, 'rev-parse', '-q', '--verify', 'HEAD', check=False)
     nothing = not risk.get('unpushed') and head == meta.get('base') and not meta.get('pr')
-    return ', '.join(filter(None, ('nothing pushed yet' if nothing else '',
-                                  counted(risk.get('unpushed', 0), 'commit', 'not pushed'),
-                                  counted(risk.get('uncommitted', 0), 'file', 'uncommitted'))))
+    return ', '.join(filter(None, ('nothing pushed yet' if nothing else '', held_work(risk))))
 
 
 def cap():
@@ -1012,13 +1014,17 @@ def cap():
     return limit
 
 
-def advice(linked, session):
-    """What the session refused may do about one counted worktree. Nothing that removes another
-    live session's: its uncommitted files would go with it."""
-    claim = owner_of(linked)
+def advice(main, name, meta, session):
+    """What the session refused may do about one counted worktree. `rm` is named only where it
+    loses nothing: not on another live session's, nor on one holding work."""
+    claim = owner_of(main / LINKED / name)
     if not claim:
+        risk = at_risk(main, name, meta)
+        if risk:
+            return (f'no session owns it, but it holds work ({held_work(risk)}): take it over and ship it; '
+                    'remove it only after that, or if the user says so')
         return ('no session owns it: take it over (enter it and finish it) or remove it '
-                f'(ai-dotfiles worktree rm {linked.name})')
+                f'(ai-dotfiles worktree rm {name})')
     if claim.get('session') == session:
         return 'yours: ship it (ship-pr)'
     return 'another session works there: leave it alone; ship your own work or ask the user'
@@ -1036,7 +1042,7 @@ def full(main, session=None, passing=f': {OVER_CAP}.'):
             if (main / LINKED / name).is_dir() and (why := unshipped(main, name, meta))]
     if len(held) < limit:
         return ''
-    rows = ''.join(f'\n  {listing(main, name, meta)}\n    counts: {why}\n    advice: {advice(main / LINKED / name, session)}'
+    rows = ''.join(f'\n  {listing(main, name, meta)}\n    counts: {why}\n    advice: {advice(main, name, meta, session)}'
                    for name, meta, why in held)
     return (f'{len(held)} worktrees here are not shipped (the limit is {limit}):{rows}\n'
             f'Free a slot as the advice says. Only the person can pass the limit, once{passing}')
