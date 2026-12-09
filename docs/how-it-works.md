@@ -661,6 +661,9 @@ gets its setup from the committed `.claude/settings.json`:
 - **First-edit gate:** in a repo that is on, a session's first edit in the main checkout is
   stopped with "name this work"; `ai-dotfiles worktree new <type>/<slug>` makes the worktree, and
   the edits go there. Only the main checkout and `.claude/worktrees/` are gated or claimed.
+- **Cap:** in a repo that is on, no new worktree while it holds the limit of ones not shipped
+  (`skills/worktree-guard/limits.json`, 3): nothing pushed, or uncommitted files. The person
+  passes it once with `--over-cap`.
 - **Ship:** an agent's finish in its worktree (`ai-dotfiles ship-pr`): checks, push, PR, worktree
   deleted. The person's `approve <n>` follows.
 - **Leftover:** a linked worktree whose owner is gone. One with nothing to lose is deleted when a

@@ -16,8 +16,8 @@ does the gating; this skill is what a session does.
 `ai-dotfiles worktree new | pr | shipped | list | done | rm | prune | release | share`; `--help`
 describes each. `shipped` is what `ship-pr` runs; `approve`, run inside a worktree, deletes it the
 same way once its PR is merged. `release` (clear a stale owner) and `share` (let every session
-edit a worktree) are the person's, run in a terminal; the guard refuses them from an agent,
-so ask the user.
+edit a worktree) are the person's, run in a terminal, as is `--over-cap` on `new` and `pr`; the
+guard refuses them from an agent, so ask the user.
 
 ## Where the work shows
 
@@ -63,8 +63,10 @@ or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them
 Agents build faster than the person lands PRs, and a worktree not shipped has no branch and
 no PR: once its session ends, only `list` knows it. So:
 
-- **Cap.** Before `worktree new`, run `list`: with three worktrees of this repo not yet
-  shipped, ship or finish one of them first.
+- **Cap.** The guard enforces it: with three worktrees of this repo not yet shipped (nothing
+  pushed, or uncommitted files; the number is in [limits.json](limits.json)), `new`, `pr` and
+  Claude Code's own creation refuse another and list them, each with why it counts. Ship one,
+  take one over or `rm` one first. `--over-cap` passes it once and is the person's.
 - **Build on main, stack when you must.** Stack a task only when it needs another's unlanded
   work, or edits the same lines or files. Ship the lower one first (`ship-pr`), then
   `ai-dotfiles worktree new <type>/<slug> --on <the lower one's type>/<slug>`: it starts from
