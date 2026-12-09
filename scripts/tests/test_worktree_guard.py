@@ -1572,6 +1572,18 @@ class MoreSpellingsTest(LiveWorktrees):
                      'mv --target-directory /tmp/z .claude/worktrees/NAME', 'mv -T .claude/worktrees/NAME /tmp/z')
         self.passes('mv x y .claude/worktrees/NAME', 'mv -t .claude/worktrees/fix-live x y', 'mv a b /tmp')
 
+    def test_globs_and_braces_are_read_against_the_folders_there(self):
+        self.refused('rm -rf .cl*', 'rm -rf .[c]laude', 'rm -rf .claude/{worktrees,x}', 'rm -rf .claude/*/NAME',
+                     'rm -rf .{claude,x}/worktrees/NAME', 'mv .cl* /tmp/z', 'git worktree remove --force .cl*/*/NAME',
+                     'mv .claude/worktrees/NAME{,.bak}')
+
+    def test_ordinary_globs_in_the_agents_own_worktree_pass(self):
+        own = self.linked('fix-free')
+        (own / 'build').mkdir()
+        (own / '.cache').mkdir()
+        self.passes('rm -rf *', 'rm -rf .c*', 'rm -rf build/{a,b} dist*', 'mv *.txt build/', 'rm -rf ./{build,.cache}', cwd=own)
+        self.passes('rm -rf *', 'rm -rf x{1,2}', 'rm -rf .claude/worktrees/*/build')
+
 
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""

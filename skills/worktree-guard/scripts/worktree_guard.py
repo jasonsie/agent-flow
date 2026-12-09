@@ -70,6 +70,7 @@ import contextlib
 from dataclasses import replace
 import fcntl
 import fnmatch
+import glob
 import hashlib
 import json
 import os
@@ -622,6 +623,36 @@ def stdin_reaches_worktrees(command, folder, here, session=None):
     return False
 
 
+def braced(word):
+    """`a{b,c}d` as bash splits it into words; `{}` and `${x}` are not braces to split."""
+    for match in re.finditer(r'(?<!\$)\{', word):
+        depth, commas = 0, []
+        for at in range(match.start(), len(word)):
+            depth += {'{': 1, '}': -1}.get(word[at], 0)
+            if word[at] == ',' and depth == 1:
+                commas.append(at)
+            if not depth:
+                if commas:
+                    head, tail = word[:match.start()], word[at + 1:]
+                    cuts = [match.start(), *commas, at]
+                    return [out for a, b in zip(cuts, cuts[1:]) for out in braced(head + word[a + 1:b] + tail)]
+                break
+    return [word]
+
+
+def expanded(words, folder):
+    """The words as bash hands them to the program run in `folder`: braces split, and a pattern
+    replaced by what it matches there; one that matches nothing stays as written."""
+    out = []
+    for word in (part for word in words for part in braced(word)):
+        matches = []
+        if any(char in word for char in '*?['):
+            root = '' if os.path.isabs(word) else os.path.join(glob.escape(folder or '.'), '')
+            matches = sorted(glob.glob(root + word))
+        out += matches or [word]
+    return out
+
+
 def mv_sources(args):
     """The names an `mv` takes away: all but the last, which is where they go, or all of them when
     `-t` / `--target-directory` says where."""
@@ -657,7 +688,7 @@ def raw_removal(command, folder, session=None):
                     here = os.path.join(here, args[at + 1])
                 at += 2 if args[at] in GIT_OPTIONS_WITH_VALUE else 1
             if args[at:at + 2] in (['worktree', 'remove'], ['worktree', 'move']):
-                words = [word for word in args[at + 2:] if not word.startswith('-')]
+                words = expanded([word for word in args[at + 2:] if not word.startswith('-')], here)
                 if args[at + 1] == 'move':
                     words = words[:1]  # the second is where it goes
                 found = [guarded_by(word, here, bare=True, session=session) for word in words if word != STDIN_ARGS]
@@ -667,7 +698,7 @@ def raw_removal(command, folder, session=None):
                 if kind and hit != 'record':
                     hit, what = kind, f'git worktree {args[at + 1]} of a linked worktree'
         elif name == 'mv':  # what it takes away is moved the way `git worktree move` moves a worktree
-            found = [guarded_by(word, here, session=session) for word in mv_sources(args)]
+            found = [guarded_by(word, here, session=session) for word in mv_sources(expanded(args, here))]
             kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
             if kind and hit != 'record':
                 hit, what = kind, 'a mv of a linked worktree'
@@ -677,7 +708,7 @@ def raw_removal(command, folder, session=None):
             if '--recursive' in options or any(re.fullmatch(r'-[A-Za-z]*[rR][A-Za-z]*', word) for word in options):
                 paths = args[args.index('--') + 1:] if '--' in args else [word for word in args if not word.startswith('-')]
                 found = [('record' if stdin_reaches_worktrees(command, folder, here, session) else '') if word == STDIN_ARGS
-                         else guarded_by(word, here, session=session) for word in paths]
+                         else guarded_by(word, here, session=session) for word in expanded(paths, here)]
                 kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
                 if kind and hit != 'record':
                     hit, what = kind, 'a recursive rm of a linked worktree'
