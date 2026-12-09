@@ -22,16 +22,19 @@ agent's own. The guard refuses all of them from an agent, so ask the user. An ag
 `rm --force` its own clean worktree, or an unowned one with only unpushed commits (the archive tag
 keeps them).
 
-The guard also refuses, from an agent, the other ways to delete a worktree it looks after (one it
-made, which has its record, or one another live session works in): `git worktree remove` or `move`
-of one, and a recursive `rm` of one, of `.claude/worktrees` or of `.claude` holding such worktrees
-(a folder inside a worktree is fine). Use `ai-dotfiles worktree rm <name>`. A worktree no one works
-in that the guard did not make (Claude's own `agent-x`), `git worktree prune`, and a `.claude`
-without such worktrees pass. A recursive `rm` fed by `xargs` is refused only where it can reach one.
-It reads `env -C`, `eval`, backticks and a wrapper's options (`timeout 5`, `nice -n 5`) as the shell
-runs them; `xargs` cannot hand `rm --force` its names, so give the name directly. A word that
-begins with a `~` zsh expands and bash does not (`~\/x`, `~"/x"`, `~$USER`) next to such a command
-is refused: spell the path out.
+The guard also refuses, from an agent, the other ways to delete a worktree it looks after (one git
+lists as live that the guard made, which has its record, or that another live session works in):
+`git worktree remove`, `move` or `mv` of one, and a recursive `rm` of one, of `.claude/worktrees`
+or of `.claude` holding such worktrees (a folder inside a worktree is fine). Use `ai-dotfiles
+worktree rm <name>`. A worktree no one works in that the guard did not make (Claude's own `agent-x`),
+a broken one git lists as prunable, `git worktree prune`, and a `.claude` without such worktrees
+pass. A recursive `rm` fed by `xargs` is refused only where it can reach one. It reads `env -C`,
+`eval`, backticks, a wrapper's options (`timeout 5`, `nice -n 5`, `--`) and zsh's `=rm` as the
+shell runs them, and a path with a variable in it by the repo it sits in; `xargs` cannot hand
+`rm --force` its names, so give the name directly. A word that begins with a `~` zsh expands and
+bash does not (`~\/x`, `~"/x"`, `~$USER`) next to such a command is refused: spell the path out.
+Not read, so they pass: `find -delete`, a glob above `.claude` (`.cl*`, `.[c]laude`), braces,
+`eval $'...'`, `env -S`, a symlink to a worktree.
 
 ## Where the work shows
 
