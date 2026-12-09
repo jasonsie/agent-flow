@@ -1051,7 +1051,7 @@ class ForcedRemovalTest(OriginRepo):
                 'conversationId': 'mine', 'workspacePaths': [str(self.repo)], 'pid': PARENT,
                 'toolCall': {'name': 'run_command', 'args': {
                     'CommandLine': f'ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}', 'Cwd': str(self.repo)}}})
-            self.assertIn('rm --force on another session', json.dumps(reply), cli)
+            self.assertIn('fix-live belongs to claude session other', json.dumps(reply), cli)
             self.assertIn('for a person', json.dumps(reply), cli)
         self.assertTrue(self.linked('fix-live').is_dir())
 
@@ -1077,7 +1077,7 @@ class ForcedRemovalTest(OriginRepo):
     def test_any_worktree_holding_uncommitted_files_is_refused_own_or_not(self):
         self.claim('fix-dirty', 'mine', ME)
         (self.linked('fix-dirty') / 'new.txt').write_text('x\n')  # an agent that took over a leftover by writing one file
-        self.assertIn('for a person', json.dumps(self.rm('claude', 'fix-dirty')))
+        self.assertIn('fix-dirty holds uncommitted files', json.dumps(self.rm('claude', 'fix-dirty')))
         self.assertTrue(self.linked('fix-dirty').is_dir())
 
     def test_an_agents_own_clean_worktree_and_an_unowned_one_with_commits_pass(self):

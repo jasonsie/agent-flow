@@ -705,9 +705,10 @@ def route(event, state, table=None):
     if event.action == 'shell' and person_only(event.command):
         return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
-    if event.action == 'shell' and forced_removal_of(event):
-        return Deny('worktree-guard: rm --force on another session\'s worktree, or one holding uncommitted '
-                    'files, is for a person, run from a terminal; ask the user to run it.')
+    forced = forced_removal_of(event) if event.action == 'shell' else ''
+    if forced:
+        return Deny(f"worktree-guard: rm --force: {forced}; that is for a person, run from a terminal. "
+                    'Ask the user to run it.')
     if event.action == 'shell' and flow_writes(event.command):
         return Deny('worktree-guard: the worktree flow switch is the person\'s; ask them to run /worktree-flow.')
     moved, steered = state.get('moved'), None
