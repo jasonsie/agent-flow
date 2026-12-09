@@ -403,19 +403,6 @@ change to the look fails the other's tests until it matches.
   reset has passed is left out. The figures are those of the session's last API response: the
   CLI re-runs the script on changes in the session and at each reset time, not on a clock, so
   they can lag what other sessions have spent since.
-- **Behind a gateway** such as Magpie, Claude Code signs in with `ANTHROPIC_AUTH_TOKEN` and sends
-  no `rate_limits`: it sends them for a claude.ai sign-in only. With neither `rate_limits` nor
-  `quota` in the payload and `ANTHROPIC_BASE_URL` on this machine (`127.0.0.1`, `localhost`,
-  `::1`), the script asks the gateway's quotas route instead (`GET /v1/magpie/quotas`, no key):
-  the account of the provider the model names (`codex/…`), Claude's for a model with no
-  provider, the one that answered last for a routing group (`group/…`). Its `5 hours` and
-  `7 days` show with no label; other windows keep the gateway's names
-  (`7 days · Fable 45% → Thu 08:00`). A gateway on another machine is never asked, and one that
-  does not answer within 0.3 s shows nothing. Each refresh asks anew. Pi's footer asks through
-  `ai-dotfiles statusline limits --json` (its model's base URL as the gateway), in the background
-  at session start, on a model change, at each turn end and at the next reset; when no gateway
-  answers it keeps the windows it shows until they reset. Magpie logs Pi's requests with no
-  session id, so a routing group in Pi takes the account that answered last.
 - **Codex** runs no script: `tui.status_line` lists its own items (`current-dir`, `git-branch`,
   `model-with-reasoning`, `codex-version`, `context-remaining`, `five-hour-limit`,
   `weekly-limit`) and cannot follow a steered session, so its footer keeps showing the main checkout: **a gap, not emulated**. Instead
@@ -428,7 +415,7 @@ change to the look fails the other's tests until it matches.
   each omitted when there is none (a free plan has one 30-day window, shown by the first); they
   fill in behind a gateway too, since Codex reads them from its own responses.
   **Pi**'s footer is ours (`scripts/statusline.ts`): line 1 shows the session's name after the
-  folder, the model's name, its route through a gateway (`agy-cli`), the thinking level in place
+  folder, the model's name, the provider its id names (`agy-cli`), the thinking level in place
   of an effort, `→ model` for the model a virtual one sent the last request to, and Pi's version;
   other extensions' statuses get a fourth line. A narrow pane drops, in order, the version, the
   session name and the route, then shortens the folder from the left (`…/ai/ai_dotfiles`), down to
@@ -555,6 +542,7 @@ gets its setup from the committed `.claude/settings.json`:
   install.sh --cloud  ~/.claude/CLAUDE.md, the settings keys, context7, the skills config/cloud.json
                       does not keep local, small-commits' hook; no plugins step, no launchd
   ai-dotfiles         linked into /usr/local/bin
+  folder hook         a SessionStart hook in the VM's ~/.claude/settings.json (below)
   plugins             each one config/plugins.json gives Claude, at its release tag, in /opt/ai-plugins;
                       then the plugin's own cloud/setup.sh, with every pin as <NAME>_REF
   report              /opt/ai-dotfiles-setup.txt, ok or FAIL per step; the setup never fails a session
@@ -572,6 +560,27 @@ gets its setup from the committed `.claude/settings.json`:
     project).
   - **Platforms.** This amends ADR-0005 Q3 (macOS only): a cloud session's Linux VM is a second
     platform, for Claude Code alone. launchd steps aside off macOS.
+- **A person's folder, through the one command** (#212, beside the installer above until #213). Set
+  `AI_DOTFILES_FOLDER=<git URL>` on the environment. Each session then clones it and runs the command there:
+
+  ```text
+  SessionStart (VM's ~/.claude/settings.json)   scripts/cloud_session.py folder
+    clone $AI_DOTFILES_FOLDER → /opt/ai-dotfiles-folder (used again if there)
+    npx --yes /opt/ai-dotfiles                  no terminal, so nothing waits
+    reply: rules.md as context, reloadSkills; or what failed, to you and to Claude
+    log: /opt/ai-dotfiles-folder.log
+  ```
+
+  - **A hook, not the setup script:** the setup script does not see the environment's variables.
+  - **Left out:** the skills in `config/cloud.json`'s `local_only`, a plugin's of the same name too, and each
+    core feature whose skills are all in that list.
+  - **Beside the old installer:** where the folder places a file over one of its links, the folder wins. Its
+    `ai-dotfiles` command, core skill links and door entry stay.
+  - **The installer version** `config.json` names does the run, so it must be one that knows cloud runs.
+  - **A failure** leaves what the cloud setup installed.
+  - **Unverified until a real session:** that the GitHub proxy lets a session fetch repositories it is not on
+    (the folder, a `github:` source; the spike proved it for the setup script only), and that settings keys,
+    MCP servers and personas placed at session start apply to that session. A private folder cannot be cloned.
 - **Remote Control has no gaps:** the phone drives a session on the Mac, with every tool, while
   the Mac is awake.
 - **Check a session:** paste this probe into a cloud session on this repo. On another repo, ask for
@@ -652,8 +661,10 @@ gets its setup from the committed `.claude/settings.json`:
 - **Emitted vs verified:** writing a config is not proof that it works. Verified means the
   CLI itself reports it (`mcp list`, a session listing the skill, `codex debug prompt-input`).
 - **Flow switch:** the repo-local git config `worktree-guard.flow`, toggled by the person's
-  `/worktree-flow` once they click OK in its macOS dialog; no agent and no prompt the person did
-  not type can click it, and the guard refuses an agent's `git config` write of the key. A repo
+  `/worktree-flow` once they say yes: OK in a dialog on macOS; on Linux, a shown code typed at the
+  controlling terminal (`/dev/tty`, never stdin), refused where there is none. An agent's call
+  and a prompt the person did not type do not answer it (a program that drives a terminal of its
+  own and reads the code could), and the guard refuses an agent's `git config` write of the key. A repo
   that is off gets nothing from the guard. Claude's `WorktreeCreate` hook still runs there, only to
   reproduce Claude's own default (a branch `worktree-<name>` from the session's HEAD).
 - **Work name:** `<type>/<slug>` (for example `fix/prune-worktrees`), what a task is called. It

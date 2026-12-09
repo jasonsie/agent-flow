@@ -32,8 +32,6 @@ FEATURE_FILES = ('scripts/statusline.py', 'scripts/cloud_session.py',
 ALLOWED = {
     ('features/herdr-title/scripts/herdr_title.py', 'claude'):
         'the `claude -p` binary it starts to ask a small model; Claude Code run as a tool, not the session\'s CLI',
-    ('scripts/statusline.py', 'claude'):
-        'the name a model gateway gives Anthropic as a provider (`codex/gpt-6` names another); not a session\'s CLI',
 }
 CLI_IDS = frozenset(adapters.CLIS)
 ACTIONS = frozenset(features.ACTIONS)
