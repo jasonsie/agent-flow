@@ -164,7 +164,7 @@ class Reader:
         self.found.append(entry)
         argv = entry.command().argv
         if argv[:1] and argv[0] in CHANGE_FOLDER and moves and argv[1:2] and not argv[1].startswith('-'):
-            self.folder = os.path.join(self.folder, expand_home(argv[1]))
+            self.folder = os.path.join(self.folder, argv[1])
 
     def substitution(self):
         """Read a `$(...)` whose `$(` was just read: its commands join self.found, and the text
@@ -243,12 +243,17 @@ class Reader:
     def word(self):
         """(the word at the cursor with its quotes removed, whether none were used)."""
         out, plain = [], True
+        if self.peek() == '~':
+            out.append(self.tilde())
         while True:
             char = self.peek()
             if not char or char in STOPS:
                 return ''.join(out), plain
             self.at += 1
-            if char == '\\':
+            home = self.home() if char == '$' else None
+            if home is not None:
+                out.append(home)
+            elif char == '\\':
                 escaped = self.peek()
                 self.at += 1 if escaped else 0
                 if escaped != '\n':  # a backslash and a newline join the lines
@@ -267,6 +272,36 @@ class Reader:
             else:
                 out.append(char)
 
+    def tilde(self):
+        """The unquoted word's leading `~` or `~user`, as the shell expands it (cursor at the `~`):
+        the home folder when the prefix, up to a `/` or the word's end, names one; else as written.
+        A quote, a backslash or a `$` in the prefix means no tilde expansion."""
+        end = self.at + 1
+        while end < len(self.text) and self.text[end] not in STOPS and self.text[end] not in '/\'"\\$':
+            end += 1
+        prefix = self.text[self.at:end]
+        if end < len(self.text) and self.text[end] not in STOPS and self.text[end] != '/':
+            expanded = prefix  # `~a"b"`: not a tilde-prefix
+        else:
+            expanded = os.path.expanduser(prefix)
+        self.at = end
+        return expanded
+
+    def home(self):
+        """`$HOME` or `${HOME}` just after the `$` the cursor passed, as the shell expands it where
+        it expands variables (unquoted and in double quotes, not in single quotes): the home folder,
+        with the cursor after the name; None when it is not that variable, or HOME is not set."""
+        for name in ('{HOME}', 'HOME'):
+            end = self.at + len(name)
+            if self.text.startswith(name, self.at) and (name == '{HOME}' or not (
+                    self.text[end:end + 1].isalnum() or self.text[end:end + 1] == '_')):
+                value = os.environ.get('HOME')
+                if value is None:
+                    return None
+                self.at = end
+                return value
+        return None
+
     def quoted(self, quote):
         """The text of the quote whose opening mark was just read, or None when it never closes
         (the cursor stays where it was)."""
@@ -280,6 +315,8 @@ class Reader:
                 if self.peek() != '\n':
                     out.append(self.peek())
                 self.at += 1
+            elif char == '$' and quote == '"' and (home := self.home()) is not None:
+                out.append(home)
             elif char == '$' and quote == '"' and self.peek() == '(':  # its own quotes and lines are its own
                 self.at += 1
                 out.append(self.substitution() or char)
@@ -288,15 +325,6 @@ class Reader:
         self.at = start
         del self.found[found:]  # what its substitutions read is read again, without the quote
         return None
-
-
-def expand_home(word):
-    """`word` with a leading `~`, `$HOME` or `${HOME}` (alone or before a `/`) spelled as the home
-    folder, as the shell does before `cd` or `git -C` see it; other words, and other variables, as they are."""
-    for lead in ('~', '$HOME', '${HOME}'):
-        if word == lead or word.startswith(lead + '/'):
-            return os.path.expanduser('~') + word[len(lead):]
-    return word
 
 
 def read(line, folder=''):

@@ -6,6 +6,7 @@ guard alone, or as the CLI runs it, `ai-dotfiles hook`.
 Run: python3 -m unittest discover -s scripts/tests -p 'test_worktree_guard.py' -v
 """
 from contextlib import redirect_stderr, redirect_stdout
+import getpass
 import io
 import json
 import os
@@ -72,8 +73,23 @@ class GitChangesTest(unittest.TestCase):
                 self.assertEqual(guard.git_changes(f'cd {target} && git checkout -b y'), ['/home/me/x'], target)
             self.assertEqual(guard.git_changes('git -C ~ checkout y'), ['/home/me'])
             self.assertEqual(guard.git_changes('cd ~/a && cd b && git add .'), ['/home/me/a/b'])
-            for other in ('~other/x', '$HOMEX/x', '$OTHER/x', 'x/~'):  # not spelled as home: left as they are
+            for other in ('~nosuchuser9z/x', '$HOMEX/x', '$OTHER/x', 'x/~'):  # not spelled as home: left as they are
                 self.assertEqual(guard.git_changes(f'git -C {other} add .'), [other], other)
+
+    def test_a_named_users_home_expands_too(self):
+        user = getpass.getuser()
+        home = os.path.expanduser(f'~{user}')
+        self.assertEqual(guard.git_changes(f'git -C ~{user}/x add .'), [f'{home}/x'])
+        self.assertEqual(guard.git_changes(f'cd ~{user} && git add .'), [home])
+
+    def test_a_home_spelling_the_shell_leaves_alone_stays_as_written(self):
+        with patch.dict(os.environ, {'HOME': '/home/me'}):
+            for spelled, word in (('"~"', '~'), ("'~'", '~'), ('"~/x"', '~/x'), ("'$HOME'", '$HOME'), ('\\~', '~'),
+                                  ("'$HOME/x'", '$HOME/x'), ('\\$HOME', '$HOME'), ('~"x"', '~x')):
+                self.assertEqual(guard.git_changes(f'git -C {spelled} add .'), [word], spelled)
+                self.assertEqual(guard.git_changes(f'cd {spelled}; git add .'), [word], spelled)
+            for spelled in ('"$HOME/x"', '"${HOME}/x"'):  # double quotes still expand variables
+                self.assertEqual(guard.git_changes(f'git -C {spelled} add .'), ['/home/me/x'], spelled)
 
     def test_a_leading_cd_moves_the_base_for_the_commands_after_it(self):
         self.assertEqual(guard.git_changes('cd repo && git commit -am x'), ['repo'])
@@ -1043,6 +1059,11 @@ class HomeTargetTest(Repo):
                 for cli in CLIS:
                     self.assertTrue(self.plain(self.shell(cli, 's1', PARENT, command)), (cli, command))
 
+    def test_a_quoted_home_spelling_is_no_home_and_stays_refused(self):
+        for spelled in ('"~"', "'~'", "'$HOME'", '\\~', '"~/x"'):
+            for command in (f'cd {spelled}; git add .', f'git -C {spelled} add .'):
+                self.assertFalse(self.plain(self.shell('claude', 's1', PARENT, command)), command)
+
     def test_a_home_named_target_inside_the_flow_on_main_checkout_is_still_refused(self):
         with patch.dict(os.environ, {'HOME': str(self.repo)}):
             reply = self.shell('claude', 's1', PARENT, 'git -C ~/sub checkout -b x')
@@ -1114,6 +1135,20 @@ class ForcedRemovalTest(OriginRepo):
         (self.linked('fix-dirty') / 'new.txt').write_text('x\n')  # an agent that took over a leftover by writing one file
         self.assertIn('fix-dirty holds uncommitted files', json.dumps(self.rm('claude', 'fix-dirty')))
         self.assertTrue(self.linked('fix-dirty').is_dir())
+
+    def test_a_quoted_repo_spelling_that_is_no_home_is_read_as_written(self):
+        for spelled in ("'~'", '"~"', "'$HOME'", '\\~'):  # the command gets the literal word: a folder of the cwd
+            reply = self.shell('claude', 'mine', PARENT, f'ai-dotfiles worktree rm fix-live --force --repo {spelled}')
+            self.assertIn('for a person', json.dumps(reply), spelled)
+
+    def test_an_unquoted_home_repo_is_the_home_folder(self):
+        with patch.dict(os.environ, {'HOME': str(self.repo)}):
+            for command in ('cd ~ && ai-dotfiles worktree rm fix-live --force',
+                            'ai-dotfiles worktree rm fix-live --force --repo ~',
+                            'ai-dotfiles worktree rm fix-live --force --repo "$HOME"'):
+                reply = self.run_hook('claude', {'session_id': 'mine', 'cwd': str(self.repo.parent), 'pid': PARENT,
+                                                 'tool_name': 'Bash', 'tool_input': {'command': command}})
+                self.assertIn('for a person', json.dumps(reply), command)
 
     def test_an_agents_own_clean_worktree_and_an_unowned_one_with_commits_pass(self):
         self.claim('fix-free', 'mine', ME)

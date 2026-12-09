@@ -292,7 +292,7 @@ def git_changes(command):
             while j < len(words) and words[j].startswith('-'):
                 if words[j] in GIT_OPTIONS_WITH_VALUE:
                     if words[j] == '-C' and j + 1 < len(words):
-                        where = os.path.join(where, shell_reader.expand_home(words[j + 1]))
+                        where = os.path.join(where, words[j + 1])
                     j += 2
                 else:
                     j += 1
@@ -397,7 +397,7 @@ def forced_removal_of(event):
                 repo = arg.split('=', 1)[1]
             elif not arg.startswith('-'):
                 words.append(arg)
-        where = worktree_of(os.path.normpath(os.path.join(event.command_folder, folder, shell_reader.expand_home(repo or ''))))
+        where = worktree_of(os.path.normpath(os.path.join(event.command_folder, folder, repo or '')))
         if not where or not words:
             continue
         main = main_of(where)
