@@ -1113,14 +1113,12 @@ class ForcedRemovalTest(OriginRepo):
         self.assertEqual(status, 0, out)
         self.assertFalse(self.linked('fix-live').exists())
 
-    def test_the_refusal_offers_force_only_to_a_terminal(self):
-        status, out = self.cli('rm', 'fix-live', '--repo', str(self.repo))
+    def test_the_refusal_names_force_and_what_the_guard_does_with_it(self):
+        status, out = self.cli('rm', 'fix-live', '--repo', str(self.repo))  # the same text with or without a terminal
         self.assertEqual(status, 1)
         self.assertIn('still works there', out)
-        self.assertNotIn('--force', out)
-        self.assertIn("is the person's: ask the user", out)
-        with patch('sys.stdin.isatty', return_value=True):
-            self.assertIn('--force removes it anyway', self.cli('rm', 'fix-live', '--repo', str(self.repo))[1])
+        self.assertIn('--force removes it anyway; from an agent the guard refuses it when another live session '
+                      'owns it or it holds uncommitted files.', out)
 
 
 class BoundTest(OriginRepo):

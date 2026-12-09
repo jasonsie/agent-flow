@@ -109,6 +109,8 @@ NAMING_SECONDS = 600  # how long the hook's note of a `worktree new` call stays 
 NAMING_KEEP_SECONDS = 3600  # after this a note is deleted, used or not
 UNCLAIMED_SECONDS = 3600  # a worktree nobody has claimed yet is left alone this long: its first edit is coming
 PERSON_ONLY = frozenset(('release', 'share'))  # worktree commands a person runs
+FORCE_NOTE = ('--force removes it anyway; from an agent the guard refuses it when another live session '
+              'owns it or it holds uncommitted files.')
 OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
@@ -861,7 +863,7 @@ def archive(main, name, meta, branch, ref, was_merged):
                                cwd=main, extra=extra, ref=ref)
 
 
-def remove(main, name, force=False, quiet_refusal=False, offer_force=False):
+def remove(main, name, force=False, quiet_refusal=False):
     """Archive and remove one linked worktree; (done, lines to print)."""
     if not FOLDER_NAME.fullmatch(name):  # a path would miss the claim, which is filed under the real one
         return False, [f'worktree-guard: {name!r} is not a worktree folder name (see `worktree list`)']
@@ -888,9 +890,7 @@ def remove(main, name, force=False, quiet_refusal=False, offer_force=False):
     if not was_merged and not pushed(main, ref, branch):
         problems.append(f"{branch or meta.get('work')} is neither merged into {target_of(main, meta)} nor pushed")
     if problems and not force:
-        then = ('--force removes it anyway.' if offer_force
-                else 'Removing it anyway is the person\'s: ask the user.')
-        return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. {then}"]
+        return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. {FORCE_NOTE}"]
     tag = archive(main, name, meta, branch, ref, was_merged)
     if linked.is_dir():
         git(main, 'worktree', 'remove', *(['--force'] if force else []), str(linked))
@@ -1125,8 +1125,7 @@ def cmd_done(args):
 
 
 def cmd_rm(args):
-    done, lines = remove(repo_main(args.repo), args.name, args.force,
-                        offer_force=sys.stdin.isatty())  # an agent's shell has no terminal
+    done, lines = remove(repo_main(args.repo), args.name, args.force)
     print('\n'.join(lines), file=sys.stdout if done else sys.stderr)
     return 0 if done else 1
 
