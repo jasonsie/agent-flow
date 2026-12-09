@@ -999,12 +999,25 @@ def unshipped(main, name, meta):
                                   counted(risk.get('uncommitted', 0), 'file', 'uncommitted'))))
 
 
+def cap():
+    """The limit in LIMITS, or None, said in one line, when it gives none: a failure never blocks."""
+    try:
+        limit = json.loads(LIMITS.read_text())['unshipped_worktrees']
+        if type(limit) is not int:  # a bool is an int to isinstance
+            raise ValueError(f'unshipped_worktrees is {limit!r}, not a whole number')
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f'worktree-guard: the limit on unshipped worktrees is not checked: cannot read it from {LIMITS} '
+              f'({type(error).__name__}: {error})', file=sys.stderr)
+        return None
+    return limit
+
+
 def full(main):
     """Why the repo takes no new worktree, or '': it holds the limit of ones not shipped. Only a
     repo that is on has a limit. Callers sweep first, so a leftover about to go does not count."""
-    if not flow_on(main):
+    limit = cap() if flow_on(main) else None
+    if limit is None:
         return ''
-    limit = json.loads(LIMITS.read_text())['unshipped_worktrees']
     held = [(name, meta, why) for name, meta in linked_worktrees(main).items()
             if (main / LINKED / name).is_dir() and (why := unshipped(main, name, meta))]
     if len(held) < limit:

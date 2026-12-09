@@ -913,6 +913,33 @@ class CapTest(OriginRepo):
         self.assertEqual(status, 1, out)
         self.assertIn('(the limit is 1)', out)
 
+    def test_a_bad_limit_file_warns_in_one_line_and_checks_nothing(self):
+        self.fill()
+        bad = {'missing': None, 'malformed': '{', 'no key': '{}', 'string': '{"unshipped_worktrees": "3"}',
+               'boolean': '{"unshipped_worktrees": true}', 'a list': '[3]'}
+        for n, (what, text) in enumerate(bad.items()):
+            with self.subTest(what):
+                limits = self.repo.parent / f'limits-{n}.json'
+                if text is not None:
+                    limits.write_text(text)
+                with patch.object(guard, 'LIMITS', limits):
+                    status, out = self.new(f'fix/bad-{n}')
+                self.assertEqual(status, 0, out)
+                self.assertTrue(self.linked(f'fix-bad-{n}').exists())
+                warnings = [line for line in out.splitlines() if str(limits) in line]
+                self.assertEqual(len(warnings), 1, out)
+                self.assertIn('not checked', warnings[0])
+
+    def test_a_bad_limit_file_does_not_stop_the_hooks_creation(self):
+        self.fill()
+        limits = self.repo.parent / 'absent.json'
+        with patch.object(guard, 'LIMITS', limits):
+            status, out, err = self.create()
+        self.assertEqual(status, 0, err)
+        self.assertTrue(self.linked('agent-x').exists())
+        self.assertIn(str(limits), err)
+        self.assertNotIn(str(limits), out)  # stdout is the new worktree's path alone
+
 
 CLIS = ('claude', 'codex', 'pi', 'agy')
 
