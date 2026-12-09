@@ -37,6 +37,12 @@ record naming the branch or the PR), that worktree ends as in the one-run form: 
 worktree after it. Any other worktree is left alone, and so is that one while it holds uncommitted
 files or commits the PR's head lacks: then its branch and folder stay (a skipped: worktree line).
 
+An open PR whose base is not the default branch, such as a stacked one (`worktree new --on`), is
+refused in both forms at `base`: the base's PR is open, closed or missing, or it has landed and
+this PR still points at it. Land the base first; GitHub then points the stacked PR at the default
+branch, and it lands like any other. After a merge, the open PRs based on the merged branch are
+pointed at its base (retarget) before the branch is deleted.
+
 With --dry-run nothing is fetched (a fetch writes refs): the plan reads what the last fetch left.
 When the run's worktree is deleted, the last line says where the session is: the main checkout.
 
@@ -86,6 +92,43 @@ def tag(repo, pr, dry, ref=None):
     return archive_tag.push_tag(name, dry=dry)
 
 
+def refuse_stacked(number, base):
+    """Stop unless PR #number's base is the default branch: a merge into any other puts the work
+    there, not on the default one, even when that branch was abandoned. The base's own PR only
+    picks the message."""
+    default = git_run.default_branch()
+    if not base or base == default:
+        return
+    text = git_run.out(['gh', 'pr', 'list', '--head', base, '--state', 'all', '--limit', '5',
+                        '--json', 'number,url,state'], what='gh pr list')
+    states = {pr['state']: pr['number'] for pr in json.loads(text or '[]')}
+    point = f'gh pr edit {number} --base {default}'
+    if 'OPEN' in states:
+        raise Stop(f'base: PR #{number} is stacked on {base}, whose PR #{states["OPEN"]} is still open; land that '
+                   f'first (approve {states["OPEN"]}), then rerun')
+    if 'MERGED' in states:
+        raise Stop(f'base: {base} has landed but PR #{number} still points at it; point it at {default} '
+                   f'({point}), then rerun')
+    if 'CLOSED' in states:
+        raise Stop(f'base: PR #{number} is based on {base}, whose PR #{states["CLOSED"]} was closed, not merged; '
+                   f'reopen and land that first, or point this one at {default} ({point}) and check its diff, '
+                   'then rerun')
+    raise Stop(f'base: PR #{number} is based on {base}, which is not {default} and has no PR, so it has not '
+               f'landed; land it first, or point this PR at {default} ({point}) and check its diff, then rerun')
+
+
+def retarget(repo, base, dry):
+    """Point the open PRs stacked on the branch just merged at `base`, the merged PR's own, before
+    the branch goes.
+    GitHub's auto-delete does this itself, but deleting the branch by push first closes them."""
+    text = git_run.out(['gh', 'pr', 'list', '--base', repo.branch, '--state', 'open', '--json', 'number'],
+                       what='gh pr list')
+    for above in json.loads(text or '[]'):
+        git_run.act(['gh', 'api', '-X', 'PATCH', f'repos/{repo.slug}/pulls/{above["number"]}', '-f',
+                     f'base={base}', '--silent'], dry)
+        git_run.step('retarget', f'#{above["number"]} -> {base}')
+
+
 def pull_request(number, dry=False):
     """(Repo, pr) from GitHub's view of PR #number; the PR's head is fetched so it can be tagged
     (a dry run fetches nothing: a fetch writes refs)."""
@@ -106,11 +149,14 @@ def run_number(args):
     step = git_run.step
     repo, pr = at('pr', pull_request, args.pr, dry)
     step('pr', f'#{pr["number"]} {pr["state"].lower()}: {repo.branch} -> {repo.base} in {repo.slug}, by {repo.author}')
+    if pr['state'] == 'OPEN':
+        at('base', refuse_stacked, pr['number'], repo.base)
     login, token = at('reviewer', approve_pr.reviewer, repo, args.reviewer, dry)
     step('reviewer', login)
     step('review', at('review', approve_pr.review, pr, login, token, dry))
     step('tag', at('tag', tag, repo, pr, dry, ref=repo.tip))
     step('merge', at('merge', merge_pr.merge, pr, dry))
+    at('retarget', retarget, repo, repo.base, dry)
     step('branch', 'deleted on origin' if at('branch', prune_branch.delete_remote, repo.branch, dry) else 'gone already')
     back = at('prune', prune_branch.finish, repo, dry, number=pr['number'])
     print(('would land ' if dry else 'landed ') + pr['url'])
@@ -130,9 +176,12 @@ def run(args):
     step('push', at('push', push_branch.push, repo, dry))
     pr, said = at('pr', open_pr.pull_request, repo, args.title, args.body_file, dry)
     step('pr', said)
+    if pr['state'] == 'OPEN':
+        at('base', refuse_stacked, pr['number'], pr.get('baseRefName'))
     step('review', at('review', approve_pr.review, pr, login, token, dry))
     step('tag', at('tag', tag, repo, pr, dry))
     step('merge', at('merge', merge_pr.merge, pr, dry))
+    at('retarget', retarget, repo, pr.get('baseRefName') or repo.base, dry)  # repo.base is the default
     back = at('prune', prune_branch.finish, repo, dry)
     print(('would land ' if dry else 'landed ') + pr['url'])
     if back:

@@ -403,19 +403,6 @@ change to the look fails the other's tests until it matches.
   reset has passed is left out. The figures are those of the session's last API response: the
   CLI re-runs the script on changes in the session and at each reset time, not on a clock, so
   they can lag what other sessions have spent since.
-- **Behind a gateway** such as Magpie, Claude Code signs in with `ANTHROPIC_AUTH_TOKEN` and sends
-  no `rate_limits`: it sends them for a claude.ai sign-in only. With neither `rate_limits` nor
-  `quota` in the payload and `ANTHROPIC_BASE_URL` on this machine (`127.0.0.1`, `localhost`,
-  `::1`), the script asks the gateway's quotas route instead (`GET /v1/magpie/quotas`, no key):
-  the account of the provider the model names (`codex/…`), Claude's for a model with no
-  provider, the one that answered last for a routing group (`group/…`). Its `5 hours` and
-  `7 days` show with no label; other windows keep the gateway's names
-  (`7 days · Fable 45% → Thu 08:00`). A gateway on another machine is never asked, and one that
-  does not answer within 0.3 s shows nothing. Each refresh asks anew. Pi's footer asks through
-  `ai-dotfiles statusline limits --json` (its model's base URL as the gateway), in the background
-  at session start, on a model change, at each turn end and at the next reset; when no gateway
-  answers it keeps the windows it shows until they reset. Magpie logs Pi's requests with no
-  session id, so a routing group in Pi takes the account that answered last.
 - **Codex** runs no script: `tui.status_line` lists its own items (`current-dir`, `git-branch`,
   `model-with-reasoning`, `codex-version`, `context-remaining`, `five-hour-limit`,
   `weekly-limit`) and cannot follow a steered session, so its footer keeps showing the main checkout: **a gap, not emulated**. Instead
@@ -428,7 +415,7 @@ change to the look fails the other's tests until it matches.
   each omitted when there is none (a free plan has one 30-day window, shown by the first); they
   fill in behind a gateway too, since Codex reads them from its own responses.
   **Pi**'s footer is ours (`scripts/statusline.ts`): line 1 shows the session's name after the
-  folder, the model's name, its route through a gateway (`agy-cli`), the thinking level in place
+  folder, the model's name, the provider its id names (`agy-cli`), the thinking level in place
   of an effort, `→ model` for the model a virtual one sent the last request to, and Pi's version;
   other extensions' statuses get a fourth line. A narrow pane drops, in order, the version, the
   session name and the route, then shortens the folder from the left (`…/ai/ai_dotfiles`), down to
@@ -483,6 +470,9 @@ skills/git/                          a bundle; the installer links each skill by
   `<type>/<slug>` (made by `claude -w` or a subagent), unless `--work <type>/<slug>` names the
   branch. In a worktree `worktree pr <n>` made it pushes to that PR's own branch, fast-forward
   only, and opens no PR. It makes no archive tag: `approve <n>` tags the PR's head.
+- **Stacked:** `worktree new <type>/<slug> --on <type>/<slug>` starts from another work's pushed
+  branch and records it; `ship-pr` opens the PR against it. `approve` refuses any PR whose base
+  is not the default branch; after a merge it points the PRs above at the merged branch's base.
 - **The reviewer:** GitHub refuses self-approval, so each repo names its own reviewer login,
   cached in `git config --local approve.reviewer`. None cached: exit 3, and the agent asks
   the user and reruns with `--reviewer LOGIN`. A login is cached only once it has a `gh auth`

@@ -233,6 +233,81 @@ class ByNumberTest(unittest.TestCase):
         self.assertIn('--title and --body-file', err)
 
 
+ON_A = {'gh pr view 7 --json number': json.dumps(dict(PR, headRefName='feat/x', baseRefName='feat/a', headRefOid=TIP,
+                                                     author={'login': 'owner'}))}
+BASE_PR = {'number': 5, 'url': 'https://github.com/o/r/pull/5', 'state': 'OPEN', 'title': 'feat(a): below'}
+UNTOUCHED = ('gh pr review', 'git tag', 'gh pr merge', 'git push')
+
+
+class StackedTest(unittest.TestCase):
+    """A PR whose base is another work's branch (`worktree new --on`)."""
+
+    def test_it_is_refused_while_the_base_pr_is_open(self):
+        code, _, err, fake = run(['7'], **BEHIND, **ON_A, **{'gh pr list --head feat/a': json.dumps([BASE_PR])})
+        self.assertEqual(code, 1)
+        self.assertIn('approve stopped at base: PR #7 is stacked on feat/a, whose PR #5 is still open', err)
+        self.assertIn('approve 5', err)
+        for prefix in UNTOUCHED:
+            self.assertEqual(fake.ran(prefix), [], prefix)
+
+    def test_the_one_run_form_is_refused_the_same_way(self):
+        code, _, err, fake = run(**{'gh pr list': json.dumps([dict(PR, baseRefName='feat/a')]),
+                                    'gh pr list --head feat/a': json.dumps([BASE_PR])})
+        self.assertEqual(code, 1)
+        self.assertIn('approve stopped at base: PR #7 is stacked on feat/a', err)
+        for prefix in ('gh pr review', 'git tag', 'gh pr merge'):
+            self.assertEqual(fake.ran(prefix), [], prefix)
+
+    def test_a_pr_still_pointing_at_a_landed_base_is_not_merged_into_it(self):
+        landed = dict(BASE_PR, state='MERGED')
+        code, _, err, fake = run(['7'], **BEHIND, **ON_A, **{'gh pr list --head feat/a': json.dumps([landed])})
+        self.assertEqual(code, 1)
+        self.assertIn('feat/a has landed but PR #7 still points at it', err)
+        self.assertIn('gh pr edit 7 --base main', err)
+        for prefix in UNTOUCHED:
+            self.assertEqual(fake.ran(prefix), [], prefix)
+
+    def test_a_base_whose_pr_was_closed_is_not_merged_into(self):
+        closed = dict(BASE_PR, state='CLOSED')
+        code, _, err, fake = run(['7'], **BEHIND, **ON_A, **{'gh pr list --head feat/a': json.dumps([closed])})
+        self.assertEqual(code, 1)
+        self.assertIn("approve stopped at base: PR #7 is based on feat/a, whose PR #5 was closed, not merged", err)
+        self.assertIn('gh pr edit 7 --base main', err)
+        for prefix in UNTOUCHED:
+            self.assertEqual(fake.ran(prefix), [], prefix)
+
+    def test_a_base_with_no_pr_is_not_merged_into_whatever_its_name(self):
+        for base in ('feat/a', 'release/v2', 'develop'):
+            on = dict(PR, headRefName='feat/x', baseRefName=base, headRefOid=TIP, author={'login': 'owner'})
+            code, _, err, fake = run(['7'], **BEHIND, **{'gh pr view 7 --json number': json.dumps(on),
+                                                        f'gh pr list --head {base}': '[]'})
+            self.assertEqual(code, 1, base)
+            self.assertIn(f'approve stopped at base: PR #7 is based on {base}, which is not main and has no PR', err)
+            self.assertIn('gh pr edit 7 --base main', err)
+            for prefix in UNTOUCHED:
+                self.assertEqual(fake.ran(prefix), [], prefix)
+
+    def test_landing_a_base_points_the_prs_above_it_at_main_before_its_branch_goes(self):
+        for argv, answers in ((['7'], BEHIND), ([], {})):
+            code, output, err, fake = run(argv, **answers, **{
+                'gh pr list --base feat/x': json.dumps([{'number': 9}]), 'gh api -X PATCH': OK})
+            self.assertEqual(code, 0, output + err)
+            self.assertIn('retarget   #9 -> main', output)
+            calls = [c for c, _ in fake.calls]
+            order = [next(i for i, c in enumerate(calls) if c.startswith(p))
+                     for p in ('gh pr merge', 'gh api -X PATCH repos/o/r/pulls/9 -f base=main', 'git push -q origin --delete')]
+            self.assertEqual(order, sorted(order), argv)
+
+    def test_the_one_run_form_moves_the_prs_above_to_the_merged_prs_own_base(self):
+        """A rerun after PR #7 merged into feat/a: preflight's base is main, the PR's is not."""
+        merged = dict(PR, state='MERGED', baseRefName='feat/a')
+        code, output, err, fake = run(**{'gh pr list': json.dumps([merged]),
+                                         'gh pr list --base feat/x': json.dumps([{'number': 9}]), 'gh api -X PATCH': OK})
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('retarget   #9 -> feat/a', output)
+        self.assertTrue(fake.ran('gh api -X PATCH repos/o/r/pulls/9 -f base=feat/a'))
+
+
 class FastForwardTest(unittest.TestCase):
     """The main checkout moves only when git can do it without touching uncommitted files."""
 

@@ -29,8 +29,7 @@ OWN = (
     ('update', 'update [flags]', 'pull this repo, then install (install.sh --update)'),
     ('uninstall', 'uninstall [flags]', 'remove what points into this repo (scripts/uninstall.sh)'),
     ('check', 'check', 'verify live state (scripts/healthcheck.sh)'),
-    ('statusline', 'statusline', 'the status line Claude Code and Antigravity run: session JSON in, lines out; '
-                                 '`limits --json` gives a gateway\'s windows for Pi\'s footer'),
+    ('statusline', 'statusline', 'the status line Claude Code and Antigravity run: session JSON in, lines out'),
     ('hook', 'hook <kind> --cli <cli>', "what every CLI hook runs: the event's JSON in, every feature's reply out"),
 )
 NOTE = 'Flags pass through, e.g. --dry-run, --target=claude; see each command\'s --help.'

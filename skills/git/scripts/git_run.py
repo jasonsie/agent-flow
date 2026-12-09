@@ -77,16 +77,22 @@ def github():
     return slug, author
 
 
-def preflight(work=None):
+def default_branch():
+    """origin's default branch, as this clone knows it."""
+    code, head, _ = sh(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
+    return head.split('/', 1)[1] if code == 0 and '/' in head else 'main'
+
+
+def preflight(work=None, onto=None):
     """The branch to land: checked out, not the base, no tracked changes. A worktree with no
-    branch is landed under its `work` name (<type>/<slug>), the branch it will be pushed as."""
+    branch is landed under its `work` name (<type>/<slug>), the branch it will be pushed as.
+    The base is `onto` (stacked work's branch on origin), else origin's default branch."""
     if sh(['git', 'rev-parse', '--is-inside-work-tree'])[0] != 0:
         raise Stop('preflight: not in a git repository')
     branch = work or out(['git', 'branch', '--show-current'])
     if not branch:
         raise Stop('preflight: detached HEAD; check out the branch to land')
-    code, head, _ = sh(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
-    base = head.split('/', 1)[1] if code == 0 and '/' in head else 'main'
+    base = onto or default_branch()
     if branch == base:
         raise Stop(f'preflight: on {base}; the work to land must be on its own branch')
     if out(['git', 'status', '--porcelain', '--untracked-files=no']):
