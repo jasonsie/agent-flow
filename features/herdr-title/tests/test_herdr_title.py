@@ -400,6 +400,9 @@ class StopTest(Sandbox):
                              {'mode': 'ask', 'typed_turn': False, 'typed': 1, 'type': 'execute'}, prompt[:20])
         self.hook('prompt', prompt='check the build twice')  # typed: no scheduled prompt says exactly this
         self.assertEqual((self.state()['mode'], self.state()['typed']), ('normal', 5))  # the fifth event
+        # The typed prompt detached a classify turn, which makes state/model before it asks the model;
+        # the sandbox must not be removed while that is still to come.
+        self.assertEqual(len(self.calls('claude', wait=1)), 1)
 
     def test_a_late_verdict_after_a_newer_prompt_is_dropped(self):
         self.hook('prompt', prompt='/tdd')
