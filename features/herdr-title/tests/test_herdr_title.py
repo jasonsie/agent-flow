@@ -55,6 +55,8 @@ class Sandbox(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.home = Path(self.tmp.name)
+        self.child_pids = self.home / 'child_pids'
+        self.addCleanup(self.wait_for_children)  # runs first: the children write into the folder tmp removes
         self.bin, self.log = self.home / 'bin', self.home / 'calls.jsonl'
         self.bin.mkdir()
         for name in ('herdr', 'claude'):
@@ -62,10 +64,33 @@ class Sandbox(unittest.TestCase):
             (self.bin / name).chmod(0o755)
         self.env = {'PATH': f'{self.bin}:/usr/bin:/bin', 'HOME': str(self.home), 'FAKE_LOG': str(self.log),
                     'HERDR_TITLE_STATE': str(self.home / 'state'), 'PYTHON': sys.executable,
+                    'AI_DOTFILES_TEST_CHILD_PIDS': str(self.child_pids),
                     'HERDR_ENV': '1', 'HERDR_PANE_ID': 'w1:p1', 'HERDR_SOCKET_PATH': '/tmp/herdr.sock'}
         self.reader = self.home / load('install/plugins.py').SHARE / 'daily-log/skills/daily-log/scripts/agent_sessions.py'
         self.reader.parent.mkdir(parents=True)  # the daily-log plugin's checkout, as the plugins step leaves it
         shutil.copy(FAKE_SESSIONS, self.reader)
+
+    def wait_for_children(self):
+        """Wait for each classify or judge turn a hook detached: it creates state/model and saves state
+        after the hook returned, so the folder cannot be removed while one still runs."""
+        for pid in map(int, self.child_pids.read_text().split()) if self.child_pids.exists() else ():
+            deadline = time.time() + 30
+            while self.running(pid):
+                if time.time() > deadline:
+                    self.fail(f'the detached turn {pid} still runs after 30 s')
+                time.sleep(0.01)
+
+    @staticmethod
+    def running(pid):
+        """Whether `pid` is alive and not a zombie that nothing reaped (a container's pid 1 may not)."""
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        try:
+            return Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0] != 'Z'
+        except OSError:  # no /proc (macOS): a signalled-to pid that exists is alive
+            return True
 
     def transcript(self, last=None, note=None):
         """A transcript whose last reply is `last`, with `note` from the harness after the prompt."""
@@ -400,9 +425,6 @@ class StopTest(Sandbox):
                              {'mode': 'ask', 'typed_turn': False, 'typed': 1, 'type': 'execute'}, prompt[:20])
         self.hook('prompt', prompt='check the build twice')  # typed: no scheduled prompt says exactly this
         self.assertEqual((self.state()['mode'], self.state()['typed']), ('normal', 5))  # the fifth event
-        # The typed prompt detached a classify turn, which makes state/model before it asks the model;
-        # the sandbox must not be removed while that is still to come.
-        self.assertEqual(len(self.calls('claude', wait=1)), 1)
 
     def test_a_late_verdict_after_a_newer_prompt_is_dropped(self):
         self.hook('prompt', prompt='/tdd')
