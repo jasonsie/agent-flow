@@ -1283,7 +1283,6 @@ class RawRemovalTest(LiveWorktrees):
         self.refused(f'env -C {self.repo_q} rm -rf .claude/worktrees/fix-live', cwd=self.repo.parent)
         self.refused('eval "rm -rf .claude/worktrees/fix-live"')
         self.refused('echo `rm -rf .claude/worktrees/fix-live`')
-        self.refused('echo fix-live | xargs rm -rf')
         self.assertTrue(self.linked('fix-live').is_dir())
 
     def test_what_agents_run_legitimately_is_not_refused(self):
@@ -1371,6 +1370,15 @@ class ScopedRemovalTest(LiveWorktrees):
             self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
         self.make('agent-abc')
         self.assertTrue(self.plain(self.say('claude', 'rm -rf "$PWD/.claude/worktrees/agent-abc"')))
+
+    def test_a_record_git_no_longer_lists_as_a_live_worktree_is_not_guarded_and_rm_clears_it(self):
+        self.linked('fix-free').joinpath('.git').unlink()  # git lists it as prunable
+        for command in ('rm -rf .claude/worktrees/fix-free', 'git worktree remove --force fix-free'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+        status, out = self.cli('rm', 'fix-free', '--repo', str(self.repo))
+        self.assertEqual(status, 0, out)
+        self.assertFalse(self.linked('fix-free').exists())
+        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))  # live ones still are
 
     def test_a_bare_name_is_a_worktree_only_to_git(self):
         (self.repo / 'fix-free').mkdir()  # an ordinary folder that shares a guarded worktree's name

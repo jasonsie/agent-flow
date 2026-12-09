@@ -480,12 +480,31 @@ def forced_removal_of(event):
     return ''
 
 
+def live_worktrees(main):
+    """The resolved paths of the worktrees git lists for the repo, except a prunable one (its
+    folder is broken or gone: git itself cannot remove it)."""
+    paths, here, prunable = set(), None, False
+    for line in [*(git(main, 'worktree', 'list', '--porcelain', check=False) or '').splitlines(), '']:
+        if line.startswith('worktree '):
+            here, prunable = Path(line[9:]).resolve(), False
+        elif line.startswith('prunable'):
+            prunable = True
+        elif not line and here is not None:
+            if not prunable:
+                paths.add(here)
+            here = None
+    return paths
+
+
 def guarded_children(main):
     """{name: 'record' | 'claimed'} for each folder under `main`'s .claude/worktrees the guard looks
     after: one it made (it has its record, so `worktree rm` can act on it), or one another live
     session works in (no record). Claude's own `agent-x` worktree, which nobody works in, is none."""
     folder, found = main / LINKED, {}
+    live = live_worktrees(main) if folder.is_dir() else set()
     for child in sorted(folder.iterdir()) if folder.is_dir() else ():
+        if child.resolve() not in live:
+            continue
         if child.is_dir() and read_meta(main, child.name) is not None:
             found[child.name] = 'record'
         elif child.is_dir() and owner_of(child):
@@ -1110,7 +1129,13 @@ def remove(main, name, force=False, quiet_refusal=False):
         return False, [] if quiet_refusal else [f"worktree-guard: kept {name}: {'; '.join(problems)}. {FORCE_NOTE}"]
     tag = archive(main, name, meta, branch, ref, was_merged)
     if linked.is_dir():
-        git(main, 'worktree', 'remove', *(['--force'] if force else []), str(linked))
+        try:
+            git(main, 'worktree', 'remove', *(['--force'] if force else []), str(linked))
+        except RuntimeError:
+            if linked.resolve() in live_worktrees(main):
+                raise
+            shutil.rmtree(linked)  # git lists it as prunable: its record is broken, nothing of git's to keep
+            git(main, 'worktree', 'prune', check=False)
     if branch:
         git(main, 'branch', '-D', branch, check=False)
     meta_file(main, name).unlink(missing_ok=True)
