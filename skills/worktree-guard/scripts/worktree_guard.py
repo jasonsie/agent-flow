@@ -116,6 +116,7 @@ STDIN_ARGS = '<stdin>'  # stands in a command's arguments for the ones `xargs` a
 XARGS_VALUED = frozenset(('-n', '-I', '-P', '-L', '-s', '-d', '-E', '-a', '--max-args', '--max-procs', '--max-lines',
                           '--replace', '--delimiter', '--eof', '--arg-file', '--max-chars'))  # xargs options with a value
 UNREADABLE = "xargs would give rm --force names the guard cannot read: run it directly, with the worktree's name"
+ZSH_TILDE = re.compile(r'(?:^|[\s;&|(<>])~[\\"\'$]')  # a ~ that zsh expands (`~\\/x`, `~"/x"`, `~$USER`) and bash does not
 OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
@@ -501,6 +502,16 @@ def raw_removal(command, folder):
     return ''
 
 
+def zsh_tilde(command):
+    """Whether a shell command line has a `~` that zsh expands and the reader, reading as bash, does
+    not, next to a command the guard judges (a worktree command, a git write, `git` or `rm`): what
+    the path means then depends on the shell, so the guard does not guess."""
+    if not ZSH_TILDE.search(command):
+        return False
+    return bool(guard_runs(command) or git_changes(command)
+                or any(name in ('git', 'rm') for name, _, _ in commands_in(command)))
+
+
 def new_names(command):
     """The work a shell command line names to `worktree new` (<type>/<slug>) or `worktree pr` (#<n>)."""
     names = []
@@ -795,6 +806,9 @@ def route(event, state, table=None):
     if event.action == 'shell' and person_only(event.command):
         return Deny(f'worktree-guard: release, share and {OVER_CAP} are for a person, run from a terminal; '
                     'ask the user to run it.')
+    if event.action == 'shell' and zsh_tilde(event.command):
+        return Deny('worktree-guard: zsh reads this ~ as a home folder and the guard cannot tell which; '
+                    'spell the path out, or write ~/ or $HOME/.')
     raw = raw_removal(event.command, event.command_folder) if event.action == 'shell' else ''
     if raw:
         return Deny(f"worktree-guard: {raw} skips the guard's checks (the owner, uncommitted files, the archive tag). "

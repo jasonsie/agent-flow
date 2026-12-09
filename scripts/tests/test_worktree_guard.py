@@ -1297,6 +1297,26 @@ class RawRemovalTest(LiveWorktrees):
             self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
 
 
+class ZshTildeTest(LiveWorktrees):
+    """zsh expands `~\\/x`, `~"/x"` and `~$USER`, bash and the reader do not: next to a worktree
+    command, a git write or an rm, such a `~` is refused rather than guessed (#288)."""
+
+    def test_a_tilde_zsh_expands_is_refused_beside_a_command_the_guard_judges(self):
+        outside = self.repo.parent
+        for spelled in ('~\\/repo', '~"/repo"', "~'/repo'", '~$USER/repo'):
+            for command in (f'cd {spelled} && ai-dotfiles worktree rm fix-live --force',
+                            f'ai-dotfiles worktree rm fix-live --force --repo {spelled}',
+                            f'cd {spelled} && git add .', f'cd {spelled} && rm -rf .claude/worktrees/fix-live'):
+                for cli in CLIS:
+                    reply = self.say(cli, command, cwd=outside)
+                    self.assertIn('zsh', json.dumps(reply), (cli, command))
+
+    def test_the_same_words_elsewhere_and_the_plain_forms_are_left_alone(self):
+        for command in ('echo ~"/x"', 'ls ~\\/x', 'echo "~/x" ~/y', 'echo a~"b"', 'cd ~/repo && echo hi',
+                        'ai-dotfiles worktree list --repo=~\\/x'):
+            self.assertTrue(self.plain(self.say('claude', command, cwd=self.repo.parent)), command)
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 
