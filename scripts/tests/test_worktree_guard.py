@@ -829,8 +829,51 @@ class CapTest(OriginRepo):
         self.assertIn('cannot start fix/d: 3 worktrees here are not shipped (the limit is 3)', out)
         for name, why in (('a', 'nothing pushed yet'), ('b', '1 commit not pushed'), ('c', '1 file uncommitted')):
             self.assertRegex(out, rf'fix-{name}  fix/{name} \(no branch\)  from origin/main .*owner: none.*\n +counts: .*{why}')
-        for advice in ('ship-pr', 'take one over', 'worktree rm <name>', '--over-cap'):
-            self.assertIn(advice, out)
+        for name in 'abc':
+            self.assertIn(f'take it over (enter it and finish it) or remove it (ai-dotfiles worktree rm fix-{name})', out)
+        self.assertIn('Only the person can pass the limit, once: --over-cap.', out)
+
+    def claim(self, folder, session, pid):
+        guard.take(self.linked(folder), {'session': session, 'cli': 'claude', 'pid': pid, 'started': guard.started(pid)},
+                   guard.process_table())
+
+    def advice(self, out, folder):
+        """The advice line of one row of a refusal."""
+        lines = out.splitlines()
+        row = next(n for n, line in enumerate(lines) if line.startswith(f'  {folder}  '))
+        self.assertTrue(lines[row + 2].startswith('    advice: '), out)
+        return lines[row + 2].removeprefix('    advice: ')
+
+    def assert_leaves_alone(self, advice):
+        self.assertEqual(advice, 'another session works there: leave it alone; ship your own work or ask the user')
+        for word in ('worktree rm', '--force'):
+            self.assertNotIn(word, advice)
+
+    def test_each_rows_advice_follows_who_owns_it(self):
+        self.fill('fix/live', 'fix/gone')
+        self.claim('fix-live', 's9', ME)
+        (self.linked('fix-gone') / 'new.txt').write_text('x\n')  # or the sweep takes it
+        self.claim('fix-gone', 's8', dead_pid())
+        self.assertEqual(self.create('mine')[0], 0)  # owned by the hook's session, s1
+        status, _, err = self.create('agent-y')
+        self.assertNotEqual(status, 0)
+        self.assert_leaves_alone(self.advice(err, 'fix-live'))
+        self.assertEqual(self.advice(err, 'fix-gone'), 'no session owns it: take it over (enter it and finish it) '
+                         'or remove it (ai-dotfiles worktree rm fix-gone)')
+        self.assertEqual(self.advice(err, 'mine'), 'yours: ship it (ship-pr)')
+        self.assertNotIn('--force', err)
+
+    def test_the_command_knows_its_own_sessions_rows_and_a_person_has_none(self):
+        self.fill()
+        self.claim('fix-a', 'aaaa1111', ME)
+        self.claim('fix-b', 's9', ME)
+        status, out = self.new('fix/d')  # no hook saw it: a person at a terminal
+        self.assert_leaves_alone(self.advice(out, 'fix-a'))
+        self.shell('claude', 'aaaa1111', ME, 'ai-dotfiles worktree new fix/d')
+        status, out = self.new('fix/d')
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.advice(out, 'fix-a'), 'yours: ship it (ship-pr)')
+        self.assert_leaves_alone(self.advice(out, 'fix-b'))
 
     def test_a_shipped_one_frees_a_slot_even_while_its_session_still_owns_it(self):
         self.fill()

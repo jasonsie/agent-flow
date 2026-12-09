@@ -1012,9 +1012,22 @@ def cap():
     return limit
 
 
-def full(main):
+def advice(linked, session):
+    """What the session refused may do about one counted worktree. Nothing that removes another
+    live session's: its uncommitted files would go with it."""
+    claim = owner_of(linked)
+    if not claim:
+        return ('no session owns it: take it over (enter it and finish it) or remove it '
+                f'(ai-dotfiles worktree rm {linked.name})')
+    if claim.get('session') == session:
+        return 'yours: ship it (ship-pr)'
+    return 'another session works there: leave it alone; ship your own work or ask the user'
+
+
+def full(main, session=None):
     """Why the repo takes no new worktree, or '': it holds the limit of ones not shipped. Only a
-    repo that is on has a limit. Callers sweep first, so a leftover about to go does not count."""
+    repo that is on has a limit. `session` is who asks (None: no session known). Callers sweep
+    first, so a leftover about to go does not count."""
     limit = cap() if flow_on(main) else None
     if limit is None:
         return ''
@@ -1022,10 +1035,10 @@ def full(main):
             if (main / LINKED / name).is_dir() and (why := unshipped(main, name, meta))]
     if len(held) < limit:
         return ''
-    rows = ''.join(f'\n  {listing(main, name, meta)}\n    counts: {why}' for name, meta, why in held)
+    rows = ''.join(f'\n  {listing(main, name, meta)}\n    counts: {why}\n    advice: {advice(main / LINKED / name, session)}'
+                   for name, meta, why in held)
     return (f'{len(held)} worktrees here are not shipped (the limit is {limit}):{rows}\n'
-            'First ship one (ship-pr), take one over (enter it and finish it) or remove one '
-            f'(ai-dotfiles worktree rm <name>). Only the person can pass the limit, once: {OVER_CAP}.')
+            f'Free a slot as the advice says. Only the person can pass the limit, once: {OVER_CAP}.')
 
 
 def cmd_list(args):
@@ -1124,7 +1137,8 @@ def cmd_new(args):
     main, folder = repo_main(args.repo), name.replace('/', '-')
     for line in sweep(main):
         print(line)
-    why = '' if args.over_cap else full(main)
+    note, me = naming_for(name)
+    why = '' if args.over_cap else full(main, me and me['session'])
     if why:
         print(f'worktree-guard: cannot start {name}: {why}', file=sys.stderr)
         return 1
@@ -1142,7 +1156,6 @@ def cmd_new(args):
                   '(ship that work first, with ship-pr), or it has landed (start without --on).', file=sys.stderr)
             return 1
     base = git(main, 'rev-parse', f'{ref}^{{commit}}')
-    note, me = naming_for(name)
     try:
         linked = make_worktree(main, folder, base, None, source=main, owner=me, table=process_table() if me else None,
                                sweep_first=False, meta={'work': name, 'from': ref, 'busy': str(main),
@@ -1218,11 +1231,11 @@ def cmd_pr(args):
         return refuse(f'origin has no current {branch}' + (f' ({why})' if not fetched else ''))
     for line in sweep(main):
         print(line)
-    why = '' if args.over_cap else full(main)
+    note, me = naming_for(f'#{number}')
+    why = '' if args.over_cap else full(main, me and me['session'])
     if why:
         print(f'worktree-guard: cannot fix PR #{number}: {why}', file=sys.stderr)
         return 1
-    note, me = naming_for(f'#{number}')
     try:
         linked = make_worktree(main, folder, base, None, source=main, owner=me, table=process_table() if me else None,
                                sweep_first=False,
@@ -1283,7 +1296,7 @@ def native_create(event):
         copy_included(main, linked)
         return linked
     sweep(main)
-    why = full(main)
+    why = full(main, str(event.session))
     if why:
         raise ValueError(f'cannot start {event.name}: {why}')
     ref, notes = start_point(main, HOOK_FETCH_SECONDS)
