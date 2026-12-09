@@ -861,6 +861,8 @@ def archive(main, name, meta, branch, ref, was_merged):
 
 def remove(main, name, force=False, quiet_refusal=False, offer_force=False):
     """Archive and remove one linked worktree; (done, lines to print)."""
+    if not FOLDER_NAME.fullmatch(name):  # a path would miss the claim, which is filed under the real one
+        return False, [f'worktree-guard: {name!r} is not a worktree folder name (see `worktree list`)']
     meta = read_meta(main, name)
     if meta is None:
         return False, [f'worktree-guard: no linked worktree named {name} in {main}']

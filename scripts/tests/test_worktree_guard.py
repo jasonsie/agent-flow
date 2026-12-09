@@ -1089,6 +1089,15 @@ class ForcedRemovalTest(OriginRepo):
                 self.assertEqual(guard.main(['rm', *options]), 2, options)
             self.assertTrue(self.linked('fix-live').is_dir(), options)
 
+    def test_only_a_bare_folder_name_is_a_worktree_to_remove(self):
+        for name in ('../worktrees/fix-live', f'{self.linked("fix-live")}', 'fix-live/', '.'):
+            status, out = self.cli('rm', name, '--force', '--repo', str(self.repo))
+            self.assertEqual(status, 1, name)
+            self.assertIn('is not a worktree folder name', out)
+            self.assertTrue(self.linked('fix-live').is_dir(), name)
+        self.assertEqual(self.cli('rm', '../worktrees/fix-free', '--repo', str(self.repo))[0], 1)  # nor without --force
+        self.assertTrue(self.linked('fix-free').is_dir())
+
     def test_the_person_at_a_terminal_still_forces_it(self):
         status, out = self.cli('rm', 'fix-live', '--force', '--repo', str(self.repo))
         self.assertEqual(status, 0, out)
