@@ -19,9 +19,9 @@ from git_run import Stop  # noqa: E402
 
 
 def find_pr(repo):
-    """The branch's open or merged PR as {number, url, state, title}; None when there is none."""
+    """The branch's open or merged PR as {number, url, state, title, baseRefName}; None when there is none."""
     text = git_run.out(['gh', 'pr', 'list', '--head', repo.branch, '--state', 'all', '--limit', '5',
-                        '--json', 'number,url,state,title'], what='gh pr list')
+                        '--json', 'number,url,state,title,baseRefName'], what='gh pr list')
     prs = [pr for pr in json.loads(text or '[]') if pr['state'] != 'CLOSED']
     return prs[0] if prs else None
 

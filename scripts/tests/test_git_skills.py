@@ -75,6 +75,7 @@ DEFAULTS = {
     'gh pr list': json.dumps([PR]),
     'gh pr view 7 --json reviews': '',
     'gh pr review': OK,
+    'gh pr list --base': '[]',   # no PR is stacked on the branch being landed
     'git rev-parse --verify -q feat/x^{commit}': TIP,
     'git rev-list -n 1 archive/x': FAIL,
     'git log --format=%ad --date=format:%Y-%m-%d origin/main..feat/x': '2026-11-03\n2026-11-02',

@@ -244,6 +244,49 @@ class ShipTest(unittest.TestCase):
         self.assertEqual(fake.ran('bash -c'), [])
 
 
+class StackedShipTest(unittest.TestCase):
+    """A worktree `worktree new fix/x --on feat/a` made: its record holds the base."""
+
+    made = ShipTest.setUp
+    ship = ShipTest.ship
+
+    def setUp(self):
+        self.made()
+        (self.main / '.claude/worktrees/fix-x.json').write_text(
+            json.dumps({'name': 'fix-x', 'work': 'fix/x', 'onto': 'feat/a', 'base': OLD}))
+        self.answers.update({'git ls-remote --heads origin refs/heads/feat/a': f'{OLD}\trefs/heads/feat/a',
+                             'git rev-list origin/feat/a..HEAD': 'c1'})
+
+    def test_the_pr_opens_against_the_recorded_base(self):
+        code, output, err, fake = self.ship()
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('preflight  fix/x -> feat/a', output)
+        self.assertTrue(fake.ran('git fetch -q origin feat/a'))
+        self.assertTrue(fake.ran('gh pr create --base feat/a --head fix/x'))
+        self.assertEqual(fake.ran('git rev-list origin/main..HEAD'), [])
+
+    def test_the_bases_commits_are_not_counted_as_this_works(self):
+        code, _, err, fake = self.ship(**{'git rev-list origin/feat/a..HEAD': ''})  # main would count the base's
+        self.assertEqual(code, 1)
+        self.assertIn('nothing to ship: no commits ahead of origin/feat/a', err)
+        self.assertEqual(fake.ran('bash -c') + fake.ran('git push'), [])
+
+    def test_a_base_that_landed_and_is_gone_ships_against_the_default_branch(self):
+        code, output, err, fake = self.ship(**{'git ls-remote --heads origin refs/heads/feat/a': '',
+                                               f'git merge-base --is-ancestor {OLD} origin/main': OK})
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('feat/a has landed', output)
+        self.assertTrue(fake.ran('gh pr create --base main --head fix/x'))
+
+    def test_a_base_gone_without_landing_stops_before_anything(self):
+        code, _, err, fake = self.ship(**{'git ls-remote --heads origin refs/heads/feat/a': '',
+                                          f'git merge-base --is-ancestor {OLD} origin/main': FAIL})
+        self.assertEqual(code, 1)
+        self.assertIn('preflight: the base feat/a is gone from origin and has not landed', err)
+        self.assertEqual(fake.ran('bash -c') + fake.ran('git push') + fake.ran('gh pr create'), [])
+        self.shipped.assert_not_called()
+
+
 class FixShipTest(unittest.TestCase):
     """A worktree `worktree pr 7` made: detached on origin/feat/thing, which was at OLD when it was made."""
 

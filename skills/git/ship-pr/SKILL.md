@@ -21,11 +21,20 @@ For the agent, once its task is done and committed in the worktree `ai-dotfiles 
 
 | Step | What |
 |---|---|
-| preflight | no tracked changes; commits ahead of the default branch |
+| preflight | no tracked changes; commits ahead of the base: the default branch, or a stacked worktree's recorded base |
 | checks | the commands of the repo's `AGENTS.md` "Verify" block, run in the worktree; a repo with no Verify block stops here unless `--no-checks` |
 | push | HEAD as the new branch `<type>/<slug>` (the work name); a branch of that name already on origin at another commit is refused |
-| pr | the PR against the default branch (`open-pr`); one already open is reused |
+| pr | the PR against that base (`open-pr`); one already open is reused |
 | worktree | deleted once the PR exists, by `worktree shipped`; your session's record of it is cleared |
+
+## Stacked work
+
+Stack only when a task needs another's unlanded work, or edits the same lines or files;
+otherwise start from the default branch. Ship the lower task first, then name the upper one
+`ai-dotfiles worktree new <type>/<slug> --on <the lower one's type>/<slug>` and ship it as usual:
+its PR opens against the lower branch and shows only its own commits. Say in the PR body which
+PR it sits on. The person lands them bottom up: `approve` refuses the upper PR while the lower
+one is open; once it lands, GitHub points the upper PR at the default branch.
 
 ## Fixing an open PR
 
@@ -41,6 +50,10 @@ The message names the step, e.g. `ship-pr stopped at checks: ...`; nothing is un
 
 - **preflight, the work name is not `<type>/<slug>`**: the worktree was made by `claude -w foo` or
   by a subagent, so its name is Claude's, never a branch. Rerun with `--work <type>/<slug>`.
+- **preflight, the base is gone from origin and has not landed**: its PR was closed, or its
+  commits rewritten before the merge. Start again with `worktree new`, `git cherry-pick` your own
+  commits there and ship from there; ask the user before removing this worktree. (A base that
+  landed as it was is not a stop: the PR opens against the default branch.)
 - **checks**: the message names the failing command. Fix it in the worktree, commit, rerun.
   Nothing was pushed. "No Verify block": the repo has no checks to run; ask the user whether to
   add one or ship with `--no-checks`.
