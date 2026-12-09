@@ -8,16 +8,13 @@
 // the lines and holds no Pi import, so node runs it alone: it passes the golden cases in
 // scripts/tests/statusline_cases.json, as statusline.py does, which keeps the two renderers in step.
 // The extension gathers the facts: what is slow (git, the worktree record) once per session and per
-// branch change, the rest from Pi's context per frame. The rate-limit windows are asked of
-// `ai-dotfiles statusline limits --json` (the door beside this file), which picks the gateway
-// account as statusline.py does, in the background at session start, on a model change, at each
-// turn end and at the next reset; when no gateway answers, the last windows stay until they reset. Linked into ~/.pi/agent/extensions/ by
+// branch change, the rest from Pi's context per frame. Pi sends no rate-limit windows, so line 3
+// shows the cost alone. Linked into ~/.pi/agent/extensions/ by
 // lib/install/skills.py, beside the hooks extension (scripts/agent_hooks.ts); the two never import
 // each other.
-import { execFile, execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { basename, join, relative, resolve, sep } from "node:path";
 
 export type Window = { label: string; used: number; resets: number | null };
 export type Facts = {
@@ -264,64 +261,14 @@ function sessionFacts(entries: any[]): { cost: number; replied: boolean; lastMod
 
 const VIRTUAL_MODEL_API = "pi-virtual"; // Pi's api id of a virtual model (docs/virtual-models.md)
 
-const LIMITS_TIMEOUT = 5_000;
-const MAX_TIMER = 2 ** 31 - 1; // setTimeout's longest delay, in ms
-
 export default async function (pi: any) {
   // Pi resolves its own packages for an extension; plain node (the tests) has neither, so each falls back.
   const { VERSION } = await import("@earendil-works/pi-coding-agent").catch(() => ({ VERSION: "" }));
   const { truncateToWidth } = await import("@earendil-works/pi-tui")
     .catch(() => ({ truncateToWidth: (line: string, _width: number, _ellipsis?: string) => line }));
-  const door = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "ai-dotfiles");
-  let windows: Window[] = [];
-  let rerender = () => {};
-  let resetTimer: ReturnType<typeof setTimeout> | undefined;
-  let asked = 0; // the newest lookup's number: an older one that answers late is dropped
-
-  function scheduleReset(ctx: any) {
-    clearTimeout(resetTimer);
-    const now = Date.now() / 1000;
-    const next = Math.min(...windows.map((w) => w.resets ?? Infinity).filter((at) => at > now));
-    if (!Number.isFinite(next)) return;
-    resetTimer = setTimeout(() => refreshLimits(ctx), Math.min(MAX_TIMER, (next - now) * 1000 + 1000));
-    resetTimer.unref?.();
-  }
-
-  function refreshLimits(ctx: any) {
-    const model = ctx.model;
-    const mine = ++asked;
-    if (!model?.id) return;
-    const args = ["statusline", "limits", "--json", "--model", String(model.id), "--gateway", String(model.baseUrl ?? ""),
-                  "--session", String(ctx.sessionManager?.getSessionId?.() ?? "")];
-    try {
-      execFile(door, args, { timeout: LIMITS_TIMEOUT, encoding: "utf8" }, (error, stdout) => {
-        if (error || mine !== asked) return;
-        try {
-          const found = JSON.parse(stdout);
-          if (found?.answered !== true || !Array.isArray(found.windows)) return; // keep what is shown
-          windows = found.windows;
-          scheduleReset(ctx);
-          rerender();
-        } catch {
-          // not JSON: keep what is shown
-        }
-      });
-    } catch {
-      // never breaks the footer
-    }
-  }
-
-  pi.on("model_select", (_event: any, ctx: any) => {
-    windows = []; // another model's account, not this one's
-    refreshLimits(ctx);
-  });
-  pi.on("turn_end", (_event: any, ctx: any) => refreshLimits(ctx));
-  pi.on("session_shutdown", () => clearTimeout(resetTimer));
 
   pi.on("session_start", (_event: any, ctx: any) => {
-    refreshLimits(ctx);
     ctx.ui?.setFooter?.((tui: any, theme: any, footer: any) => {
-      rerender = () => tui.requestRender();
       let place = placeFacts(ctx.sessionManager.getCwd(), footer.getGitBranch());
       const unsubscribe = footer.onBranchChange(() => {
         place = placeFacts(ctx.sessionManager.getCwd(), footer.getGitBranch());
@@ -347,7 +294,6 @@ export default async function (pi: any) {
             statuses: otherStatuses(statuses),
             version: VERSION,
             context_left: session.replied && typeof percent === "number" ? Math.max(0, Math.min(100, Math.floor(100 - percent))) : null,
-            windows,
             cost: session.cost,
           };
           const now = Date.now() / 1000;

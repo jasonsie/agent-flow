@@ -169,7 +169,6 @@ class RenderTest(unittest.TestCase):
         env = patch.dict(os.environ, {'HOME': HOME, 'WORKTREE_GUARD_STATE': temp.name})  # no guard state leaks in
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop(statusline.GATEWAY_ENV, None)  # nor a real gateway (patch.dict puts it back)
 
     def lines(self, data, facts=('main', '')):
         return [plain(line) for line in statusline.render(data, facts, NOW, UTC)]
@@ -268,7 +267,6 @@ class WorkNameTest(unittest.TestCase):
         env = patch.dict(os.environ, {'HOME': HOME, 'WORKTREE_GUARD_STATE': str(self.state)})
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop(statusline.GATEWAY_ENV, None)
 
     def keep(self, session, moved):
         """The guard's record of a session, written by the guard's own store."""
@@ -339,7 +337,7 @@ class WorkNameTest(unittest.TestCase):
     def test_runs_as_a_script_with_the_state_in_place(self):
         self.keep('x', self.moved())
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/statusline.py')], input=json.dumps(self.agy()),
-                                capture_output=True, text=True, env=os.environ.copy())  # the gateway's variable dropped in setUp
+                                capture_output=True, text=True, env=os.environ.copy())
         self.assertIn('🌿 fix/x', plain(result.stdout))
 
 
@@ -389,249 +387,10 @@ class GitFactsTest(unittest.TestCase):
             self.assertEqual(statusline.git_facts(str(repo / '.claude/worktrees/agent-2')), ('feat/x', 'agent-2'))
 
 
-# What Magpie's GET /v1/magpie/quotas answers (`magpie quota --help`), trimmed; the accounts are made up.
-QUOTAS = {'object': 'list', 'data': [
-    {'provider': 'claude', 'kind': 'subscription', 'plan': 'max', 'user': 'someone@example.com',
-     'windows': [{'name': '5 hours', 'used': 63, 'remaining': 37, 'resetsAt': '2026-11-09T06:00:00+00:00'},
-                 {'name': '7 days', 'used': 51, 'remaining': 49, 'resetsAt': '2026-11-12T00:00:00Z'},
-                 {'name': '7 days · Fable', 'used': 45, 'remaining': 55, 'resetsAt': '2026-11-12T00:00:00Z'}],
-     'readAt': '2026-11-09T03:44:00Z', 'lastServedAt': '2026-11-09T03:40:00Z', 'last': True},
-    {'provider': 'codex', 'plan': 'free', 'user': 'someone@example.com',
-     'windows': [{'name': '30 days', 'used': 24, 'resetsAt': '2026-12-02T04:40:16Z'}],
-     'lastServedAt': '2026-11-08T10:00:00Z'},
-    {'provider': 'copilot', 'user': 'someone@example.com', 'error': 'sign in again'},
-]}
-AGY = {'provider': 'agy-cli', 'lastServedAt': '2026-11-09T03:30:00Z',
-       'windows': [{'name': 'Gemini · 5 hours', 'used': 45.6, 'resetsAt': '2026-11-09T12:14:00Z'}]}
-WITHOUT_LIMITS = {key: value for key, value in CLAUDE.items() if key != 'rate_limits'}
-FULL_LINE = '⏳ 63% → 06:00  51% → Thu 00:00  7 days · Fable 45% → Thu 00:00  💰 $0.12'
-
-
-class Reply(io.BytesIO):
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-
-class Opener:
-    """A urllib opener stand-in: records each URL and answers with `body` (bytes, or an exception it raises)."""
-
-    def __init__(self, body):
-        self.body, self.urls = body, []
-
-    def open(self, url, timeout=None):
-        self.urls.append((url, timeout))
-        if isinstance(self.body, Exception):
-            raise self.body
-        return Reply(self.body)
-
-
-class GatewayTest(unittest.TestCase):
-    """Behind a gateway on this machine Claude Code sends no rate_limits; the windows are asked of the gateway."""
-
-    def usage(self, data, entries=QUOTAS['data'], served=lambda session, model: None):
-        return plain(statusline.usage_line(data, NOW, UTC, ask=lambda: entries, served=served))
-
-    def entries(self, base, body=json.dumps(QUOTAS).encode()):
-        opener = Opener(body)
-        return statusline.gateway_entries({statusline.GATEWAY_ENV: base}, opener=opener), opener.urls
-
-    def test_the_claude_account_s_windows_show_when_the_payload_has_none(self):
-        self.assertEqual(self.usage(WITHOUT_LIMITS), FULL_LINE)
-
-    def test_the_cli_s_own_figures_win_and_the_gateway_is_not_asked(self):
-        def ask():
-            raise AssertionError('asked the gateway')
-        line = lambda data: plain(statusline.usage_line(data, NOW, UTC, ask=ask))  # noqa: E731
-        self.assertEqual(line(CLAUDE), '⏳ 23% → 06:00  41% → Thu 00:00  💰 $0.12')
-        self.assertEqual(line(ANTIGRAVITY), '⏳ gemini-weekly 6% → Thu 07:50  💰 $0.42')
-        self.assertEqual(line({**WITHOUT_LIMITS, 'rate_limits': {}}), '💰 $0.12')  # every window reset: still claude.ai
-
-    def test_the_model_s_provider_picks_the_account(self):
-        codex = {**WITHOUT_LIMITS, 'model': {'id': 'codex/gpt-6-luna'}}
-        self.assertEqual(self.usage(codex), '⏳ 30 days 24% → Wed 04:40  💰 $0.12')
-        prefixed = {**WITHOUT_LIMITS, 'model': {'id': 'claude/claude-fable-5-2[1m]'}}
-        self.assertEqual(self.usage(prefixed), FULL_LINE)
-        self.assertEqual(self.usage({**WITHOUT_LIMITS, 'model': None}), FULL_LINE)  # no model: Claude's
-
-    def test_a_named_provider_absent_from_quotas_does_not_fall_back_to_another(self):
-        agy = {**WITHOUT_LIMITS, 'model': {'id': 'agy-cli/gemini-4-neon[1m]'}}
-        self.assertEqual(self.usage(agy), '💰 $0.12')
-        self.assertEqual(self.usage(agy, QUOTAS['data'] + [AGY]), '⏳ Gemini · 5 hours 46% → 12:14  💰 $0.12')
-
-    def test_a_group_takes_the_account_that_served_it_in_this_session(self):
-        # Claude Code's background calls (Haiku) answer after the group's, so the account that answered
-        # last is Claude's; the group's own figures are those of the account that served it.
-        group = {**WITHOUT_LIMITS, 'model': {'id': 'auto/gemini-3.8-flash[1m]'}}
-        asked = []
-        served = lambda session, model: asked.append((session, model)) or 'agy-cli'  # noqa: E731
-        self.assertEqual(self.usage(group, QUOTAS['data'] + [AGY], served), '⏳ Gemini · 5 hours 46% → 12:14  💰 $0.12')
-        self.assertEqual(asked, [('abc', 'auto/gemini-3.8-flash[1m]')])
-
-    def test_the_log_is_read_only_for_a_group(self):
-        def served(session, model):
-            raise AssertionError('read the log')
-        for model in ('claude-opus-5-5', 'codex/gpt-6-luna', 'claude/claude-fable-5-2[1m]', 'agy-cli/gemini-4-neon'):
-            self.assertNotEqual(self.usage({**WITHOUT_LIMITS, 'model': {'id': model}}, served=served), '', model)
-        self.assertEqual(self.usage({**WITHOUT_LIMITS, 'model': {'id': 'auto/x'}}, [], served), '💰 $0.12')  # no gateway
-
-    def test_a_group_the_log_does_not_name_takes_the_account_that_answered_last(self):
-        group = {**WITHOUT_LIMITS, 'model': {'id': 'group/auto-claude-opus-5-5'}}
-        self.assertEqual(self.usage(group), FULL_LINE)
-        self.assertEqual(self.usage(group, served=lambda session, model: 'gemini'), '💰 $0.12')  # served by one with no quota
-        nobody_last = [{**entry, 'last': None} for entry in QUOTAS['data']]
-        self.assertEqual(self.usage(group, nobody_last), '💰 $0.12')
-
-    def test_of_several_accounts_the_one_that_answered_last(self):
-        older = {'provider': 'claude', 'lastServedAt': '2026-11-01T00:00:00Z',
-                 'windows': [{'name': '5 hours', 'used': 99, 'resetsAt': '2026-11-09T06:00:00Z'}]}
-        newer = {'provider': 'claude', 'lastServedAt': '2026-11-09T03:00:00Z',
-                 'windows': [{'name': '5 hours', 'used': 10, 'resetsAt': '2026-11-09T06:00:00Z'}]}
-        self.assertEqual(self.usage(WITHOUT_LIMITS, [older, newer, {'provider': 'claude'}]), '⏳ 10% → 06:00  💰 $0.12')
-        self.assertEqual(self.usage(WITHOUT_LIMITS, [{**older, 'last': True}, newer]), '⏳ 99% → 06:00  💰 $0.12')
-
-    def test_no_account_no_windows_or_bad_entries_show_nothing(self):
-        bad_windows = [1, {'name': 5, 'used': 1}, {'name': 'x', 'used': '9'}, {'name': 'x', 'used': True}]
-        for entries in ([], [QUOTAS['data'][2]], [{'provider': 'claude', 'windows': 'x'}],
-                        [{'provider': 'claude', 'windows': bad_windows}], [{'provider': 'claude', 'lastServedAt': 5}]):
-            self.assertEqual(self.usage(WITHOUT_LIMITS, entries), '💰 $0.12', entries)
-
-    def test_a_window_whose_reset_has_passed_is_left_out(self):
-        windows = [{'name': '5 hours', 'used': 90, 'resetsAt': '2026-11-01T00:00:00Z'}, {'name': '7 days', 'used': 5}]
-        self.assertEqual(self.usage(WITHOUT_LIMITS, [{'provider': 'claude', 'windows': windows}]), '⏳ 5%  💰 $0.12')
-
-    def test_only_a_gateway_on_this_machine_is_asked_and_with_no_key(self):
-        entries, urls = self.entries('http://127.0.0.1:3425')
-        self.assertEqual([entry['provider'] for entry in entries], ['claude', 'codex', 'copilot'])
-        self.assertEqual(urls, [('http://127.0.0.1:3425/v1/magpie/quotas', statusline.GATEWAY_TIMEOUT)])
-        for base, url in (('http://localhost:3425/anthropic/', 'http://localhost:3425/v1/magpie/quotas'),
-                          ('http://[::1]:8080', 'http://[::1]:8080/v1/magpie/quotas'),
-                          ('https://127.0.0.1', 'https://127.0.0.1/v1/magpie/quotas'),
-                          ('http://user:secret@127.0.0.1:1', 'http://127.0.0.1:1/v1/magpie/quotas')):
-            self.assertEqual(self.entries(base)[1], [(url, statusline.GATEWAY_TIMEOUT)], base)
-        for base in ('', 'https://gateway.example.com', 'http://10.0.0.5:3425', 'ftp://127.0.0.1', 'not a url',
-                     'http://127.0.0.1.example.com', 'http://127.0.0.1:port'):
-            self.assertEqual(self.entries(base), ([], []), base)
-        self.assertEqual(statusline.gateway_entries({}, opener=Opener(b'{}')), [])
-
-    def test_a_gateway_that_fails_or_answers_otherwise_gives_nothing(self):
-        for body in (OSError('refused'), TimeoutError(), b'not json', b'[1]', b'{"data": 3}', b'{"error": "404"}'):
-            self.assertEqual(self.entries('http://127.0.0.1:3425', body)[0], [], body)
-        self.assertEqual(self.entries('http://127.0.0.1:3425', b'{"data": [1, {"provider": "x"}]}')[0], [{'provider': 'x'}])
-
-    def test_render_asks_the_gateway_only_without_rate_limits(self):
-        asked = []
-        ask = lambda: asked.append(1) or QUOTAS['data']  # noqa: E731
-        self.assertEqual(plain(statusline.render(WITHOUT_LIMITS, ('main', ''), NOW, UTC, ask=ask)[-1]), FULL_LINE)
-        statusline.render(CLAUDE, ('main', ''), NOW, UTC, ask=ask)
-        self.assertEqual(asked, [1])
-
-
-def served_line(session, model, provider, status=200):
-    """One line of Magpie's request log (~/.config/magpie/usage.jsonl), trimmed to the fields read."""
-    return json.dumps({'t': '2026-11-09T03:40:00Z', 'native_session': session, 'model': model,
-                       'provider': provider, 'providerAccount': 'someone@example.com', 'status': status})
-
-
-class GatewayServedTest(unittest.TestCase):
-    """The provider that served a group's model in this session, from the tail of Magpie's request log."""
-
-    def served(self, lines, session='abc', model='auto/gemini-3.8-flash[1m]', head=b''):
-        with tempfile.TemporaryDirectory() as temp:
-            log = Path(temp) / 'usage.jsonl'
-            log.write_bytes(head + ''.join(line + '\n' for line in lines).encode())
-            return statusline.gateway_served(session, model, str(log))
-
-    def test_the_last_request_for_the_group_s_model_in_this_session(self):
-        lines = [served_line('abc', 'gemini-3.8-flash', 'gemini'),
-                 served_line('abc', 'gemini-3.8-flash', 'agy-cli'),
-                 served_line('abc', 'claude-haiku-5-5', 'claude'),         # this session's background call
-                 served_line('other', 'gemini-3.8-flash', 'gemini'),       # another session's
-                 served_line('abc', 'gemini-3.8-flash', 'gemini', 429)]    # refused: it did not serve
-        self.assertEqual(self.served(lines), 'agy-cli')
-        self.assertEqual(self.served(lines, model='auto/gemini-3.8-flash'), 'agy-cli')
-        self.assertEqual(self.served(lines, session='other'), 'gemini')
-
-    def test_nothing_when_the_log_names_no_such_request(self):
-        lines = [served_line('abc', 'claude-haiku-5-5', 'claude')]
-        self.assertIsNone(self.served(lines))
-        self.assertIsNone(self.served(lines, session='nobody'))
-        for session, model in ((None, 'auto/x'), ('', 'auto/x'), ('abc', 'claude-haiku-5-5'), ('abc', 'auto/')):
-            self.assertIsNone(self.served([served_line('abc', 'x', 'claude')], session, model), (session, model))
-
-    def test_bad_lines_are_skipped_and_a_missing_log_gives_nothing(self):
-        lines = ['not json', '[1]', '{"native_session": "abc", "model": "gemini-3.8-flash", "provider": 5, "status": 200}',
-                 served_line('abc', 'gemini-3.8-flash', 'agy-cli'), '\xff', '']
-        self.assertEqual(self.served(lines), 'agy-cli')
-        self.assertIsNone(statusline.gateway_served('abc', 'auto/x', '/nonexistent/usage.jsonl'))
-
-    def test_only_the_tail_is_read(self):
-        old = served_line('abc', 'gemini-3.8-flash', 'gemini').encode() + b'\n'
-        padding = b'x' * statusline.GATEWAY_LOG_TAIL + b'\n'
-        self.assertIsNone(self.served([], head=old + padding))             # beyond the tail: not found
-        self.assertEqual(self.served([served_line('abc', 'gemini-3.8-flash', 'agy-cli')], head=old + padding), 'agy-cli')
-
-
-class LimitsCommandTest(unittest.TestCase):
-    """`ai-dotfiles statusline limits --json`: the windows to show, for a renderer that asks no gateway itself (Pi's)."""
-
-    def limits(self, *args, entries=QUOTAS['data']):
-        asked = []
-        def fake(env=None, opener=None):
-            asked.append(env)
-            return entries
-        out = io.StringIO()
-        with patch.object(statusline, 'gateway_reply', fake), patch.object(statusline.time, 'time', return_value=NOW):
-            status = statusline.main(io.StringIO(''), out, ['limits', '--json', *args])
-        return status, json.loads(out.getvalue()), asked
-
-    def test_a_named_route_gets_its_account_s_windows(self):
-        status, found, asked = self.limits('--model', 'claude/claude-opus-5-5', '--gateway', 'http://127.0.0.1:3425/v1')
-        self.assertEqual(status, 0)
-        self.assertEqual(asked, [{statusline.GATEWAY_ENV: 'http://127.0.0.1:3425/v1'}])
-        self.assertEqual(found, {'answered': True, 'windows': [{'label': '', 'used': 63, 'resets': 1794204000.0},
-                                             {'label': '', 'used': 51, 'resets': 1794441600.0},
-                                             {'label': '7 days · Fable', 'used': 45, 'resets': 1794441600.0}]})
-        status, found, _ = self.limits('--model', 'codex/gpt-6-luna', '--gateway', 'http://127.0.0.1:3425/v1')
-        self.assertEqual([window['label'] for window in found['windows']], ['30 days'])
-
-    def test_a_route_the_gateway_does_not_list_gets_none(self):
-        self.assertEqual(self.limits('--model', 'agy-cli/claude-opus-5-5', '--gateway', 'http://127.0.0.1:3425/v1')[1],
-                         {'answered': True, 'windows': []})
-
-    def test_a_group_takes_the_account_that_served_it_in_the_session(self):
-        with patch.object(statusline, 'gateway_served', lambda session, model: 'codex' if session == 's1' else None):
-            found = self.limits('--model', 'auto/gpt-6-luna', '--gateway', 'http://127.0.0.1:3425/v1', '--session', 's1')[1]
-        self.assertEqual([window['label'] for window in found['windows']], ['30 days'])
-
-    def test_no_gateway_or_one_that_fails_gives_none_and_exit_0(self):
-        self.assertEqual(self.limits('--model', 'claude/x')[2], [{statusline.GATEWAY_ENV: ''}])
-        out = io.StringIO()
-        statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x'])  # the real lookup: no URL, no ask
-        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
-        refused = io.StringIO()
-        with patch.object(statusline.urllib.request, 'build_opener', return_value=Opener(OSError('refused'))):
-            statusline.main(io.StringIO(''), refused, ['limits', '--json', '--model', 'claude/x', '--gateway', 'http://127.0.0.1:1'])
-        self.assertEqual(json.loads(refused.getvalue()), {'answered': False, 'windows': []})
-        out = io.StringIO()
-        with patch.object(statusline, 'gateway_reply', side_effect=RuntimeError('boom')):
-            self.assertEqual(statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x']), 0)
-        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
-
-    def test_a_gateway_on_another_machine_is_never_asked(self):
-        out = io.StringIO()
-        with patch.object(statusline.urllib.request, 'build_opener', side_effect=AssertionError('asked')):
-            statusline.main(io.StringIO(''), out, ['limits', '--json', '--model', 'claude/x', '--gateway', 'https://gw.example.com/v1'])
-        self.assertEqual(json.loads(out.getvalue()), {'answered': False, 'windows': []})
-
-
 class MainTest(unittest.TestCase):
     def run_main(self, text):
         out = io.StringIO()
         with patch.dict(os.environ, {'HOME': HOME}):
-            os.environ.pop(statusline.GATEWAY_ENV, None)
             status = statusline.main(io.StringIO(text), out)
         return status, plain(out.getvalue())
 
@@ -648,7 +407,7 @@ class MainTest(unittest.TestCase):
 
     def test_runs_as_a_script(self):
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/statusline.py')], input=json.dumps(CLAUDE),
-                                capture_output=True, text=True, env={**os.environ, 'HOME': HOME, statusline.GATEWAY_ENV: ''})
+                                capture_output=True, text=True, env={**os.environ, 'HOME': HOME})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('🤖 Fable 5.1 · max  📟 v2.1.318', plain(result.stdout))
 
