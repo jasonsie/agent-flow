@@ -164,7 +164,7 @@ class Reader:
         self.found.append(entry)
         argv = entry.command().argv
         if argv[:1] and argv[0] in CHANGE_FOLDER and moves and argv[1:2] and not argv[1].startswith('-'):
-            self.folder = os.path.join(self.folder, argv[1])
+            self.folder = os.path.join(self.folder, expand_home(argv[1]))
 
     def substitution(self):
         """Read a `$(...)` whose `$(` was just read: its commands join self.found, and the text
@@ -288,6 +288,15 @@ class Reader:
         self.at = start
         del self.found[found:]  # what its substitutions read is read again, without the quote
         return None
+
+
+def expand_home(word):
+    """`word` with a leading `~`, `$HOME` or `${HOME}` (alone or before a `/`) spelled as the home
+    folder, as the shell does before `cd` or `git -C` see it; other words, and other variables, as they are."""
+    for lead in ('~', '$HOME', '${HOME}'):
+        if word == lead or word.startswith(lead + '/'):
+            return os.path.expanduser('~') + word[len(lead):]
+    return word
 
 
 def read(line, folder=''):

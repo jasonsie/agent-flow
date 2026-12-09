@@ -65,6 +65,16 @@ class GitChangesTest(unittest.TestCase):
         self.assertEqual(guard.git_changes('git -c core.x=1 checkout -b y && git add .'), ['', ''])
         self.assertEqual(guard.git_changes('git status; git log | head; git stash list; git worktree add z'), [])
 
+    def test_a_home_spelling_in_c_or_cd_is_the_home_folder_not_a_folder_here(self):
+        with patch.dict(os.environ, {'HOME': '/home/me'}):
+            for target in ('~/x', '$HOME/x', '${HOME}/x'):
+                self.assertEqual(guard.git_changes(f'git -C {target} checkout -b y'), ['/home/me/x'], target)
+                self.assertEqual(guard.git_changes(f'cd {target} && git checkout -b y'), ['/home/me/x'], target)
+            self.assertEqual(guard.git_changes('git -C ~ checkout y'), ['/home/me'])
+            self.assertEqual(guard.git_changes('cd ~/a && cd b && git add .'), ['/home/me/a/b'])
+            for other in ('~other/x', '$HOMEX/x', '$OTHER/x', 'x/~'):  # not spelled as home: left as they are
+                self.assertEqual(guard.git_changes(f'git -C {other} add .'), [other], other)
+
     def test_a_leading_cd_moves_the_base_for_the_commands_after_it(self):
         self.assertEqual(guard.git_changes('cd repo && git commit -am x'), ['repo'])
         self.assertEqual(guard.git_changes('cd /abs/web && git status --short && git checkout -b y main'), ['/abs/web'])
@@ -1012,6 +1022,31 @@ class CapTest(OriginRepo):
 
 
 CLIS = ('claude', 'codex', 'pi', 'agy')
+
+
+class HomeTargetTest(Repo):
+    """A `-C` or `cd` target named with ~ or $HOME is judged where it is, not as a folder of this repo (#284)."""
+
+    def setUp(self):
+        super().setUp()
+        switch_on(self.repo)
+        self.fork = self.repo.parent / 'home' / 'fork'
+        self.fork.mkdir(parents=True)
+        git(self.fork, 'init', '-q', '-b', 'main')  # flow off: the guard leaves it alone
+        patcher = patch.dict(os.environ, {'HOME': str(self.repo.parent / 'home')})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_flow_off_repo_named_by_home_is_allowed_from_a_flow_on_main_checkout(self):
+        for target in ('~/fork', '$HOME/fork', '${HOME}/fork'):
+            for command in (f'git -C {target} checkout -b x', f'cd {target} && git checkout -b x'):
+                for cli in CLIS:
+                    self.assertTrue(self.plain(self.shell(cli, 's1', PARENT, command)), (cli, command))
+
+    def test_a_home_named_target_inside_the_flow_on_main_checkout_is_still_refused(self):
+        with patch.dict(os.environ, {'HOME': str(self.repo)}):
+            reply = self.shell('claude', 's1', PARENT, 'git -C ~/sub checkout -b x')
+        self.assertFalse(self.plain(reply))
 
 
 class ForcedRemovalTest(OriginRepo):
