@@ -26,7 +26,7 @@ bodies of the heredocs it reads; and its tail, the rest of its line from the ope
 
 `Command.argv` is the words from the program on, after `VAR=x`, keywords and wrappers like `sudo`.
 
-Not read: `$'...'`, backticks, `<(...)`, `eval`, functions and aliases, and a script piped in
+Not read: `$'...'`, `<(...)`, `eval`, functions and aliases, and a script piped in
 (`cat <<EOF | bash`).
 
 A scanner of its own, not shlex: shlex has no heredocs and no newlines, and raises on a stray
@@ -269,6 +269,9 @@ class Reader:
                 self.at += 1
                 out.append(self.substitution() or char)
                 plain = False
+            elif char == '`' and (backticks := self.backticks()) is not None:
+                out.append(backticks)
+                plain = False
             else:
                 out.append(char)
 
@@ -302,6 +305,21 @@ class Reader:
                 return value
         return None
 
+    def backticks(self):
+        """A `...` substitution whose opening backtick was just read: its commands join self.found,
+        where they run, and the text from backtick to backtick comes back. None, with the cursor
+        where it was, when it never closes: the backtick is a character."""
+        start, at = self.at - 1, self.at
+        while at < len(self.text) and self.text[at] != '`':
+            at += 2 if self.text[at] == '\\' else 1
+        if at >= len(self.text):
+            return None
+        inner = Reader(self.text[self.at:at], self.folder)
+        inner.block()
+        self.found.extend(inner.found)
+        self.at = at + 1
+        return self.text[start:self.at]
+
     def quoted(self, quote):
         """The text of the quote whose opening mark was just read, or None when it never closes
         (the cursor stays where it was)."""
@@ -315,6 +333,8 @@ class Reader:
                 if self.peek() != '\n':
                     out.append(self.peek())
                 self.at += 1
+            elif char == '`' and quote == '"' and (backticks := self.backticks()) is not None:
+                out.append(backticks)
             elif char == '$' and quote == '"' and (home := self.home()) is not None:
                 out.append(home)
             elif char == '$' and quote == '"' and self.peek() == '(':  # its own quotes and lines are its own

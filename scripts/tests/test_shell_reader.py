@@ -83,6 +83,14 @@ class QuoteTest(unittest.TestCase):
         self.assertEqual(words("git commit -m 'x\n\nls"), [('git', 'commit', '-m', "'x"), ('ls',)])
         self.assertEqual(words('echo $(date; ls\nls'), [('echo', '$'), ('date',), ('ls',), ('ls',)])
 
+    def test_a_backtick_substitution_runs_where_it_stands_and_is_one_word(self):
+        self.assertEqual(words('echo `git add x` y'), [('git', 'add', 'x'), ('echo', '`git add x`', 'y')])
+        self.assertEqual(words('echo "a `ls -l` b"'), [('ls', '-l'), ('echo', 'a `ls -l` b')])
+        self.assertEqual(words('echo `cd d; git add x`'), [('cd', 'd'), ('git', 'add', 'x'), ('echo', '`cd d; git add x`')])
+        self.assertEqual(words("echo '`git add x`'"), [('echo', '`git add x`')])  # single quotes keep it literal
+        self.assertEqual(words('echo \\`git add x\\`'), [('echo', '`git', 'add', 'x`')])
+        self.assertEqual(words('echo `git add x'), [('echo', '`git', 'add', 'x')])  # never closed: a character
+
     def test_unclosed_substitutions_nested_deep_are_still_read_at_once(self):
         started = time.monotonic()
         shell_reader.read('echo ' + '$(' * 40)
