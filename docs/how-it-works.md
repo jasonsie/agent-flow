@@ -542,6 +542,7 @@ gets its setup from the committed `.claude/settings.json`:
   install.sh --cloud  ~/.claude/CLAUDE.md, the settings keys, context7, the skills config/cloud.json
                       does not keep local, small-commits' hook; no plugins step, no launchd
   ai-dotfiles         linked into /usr/local/bin
+  folder hook         a SessionStart hook in the VM's ~/.claude/settings.json (below)
   plugins             each one config/plugins.json gives Claude, at its release tag, in /opt/ai-plugins;
                       then the plugin's own cloud/setup.sh, with every pin as <NAME>_REF
   report              /opt/ai-dotfiles-setup.txt, ok or FAIL per step; the setup never fails a session
@@ -559,6 +560,27 @@ gets its setup from the committed `.claude/settings.json`:
     project).
   - **Platforms.** This amends ADR-0005 Q3 (macOS only): a cloud session's Linux VM is a second
     platform, for Claude Code alone. launchd steps aside off macOS.
+- **A person's folder, through the one command** (#212, beside the installer above until #213). Set
+  `AI_DOTFILES_FOLDER=<git URL>` on the environment. Each session then clones it and runs the command there:
+
+  ```text
+  SessionStart (VM's ~/.claude/settings.json)   scripts/cloud_session.py folder
+    clone $AI_DOTFILES_FOLDER → /opt/ai-dotfiles-folder (used again if there)
+    npx --yes /opt/ai-dotfiles                  no terminal, so nothing waits
+    reply: rules.md as context, reloadSkills; or what failed, to you and to Claude
+    log: /opt/ai-dotfiles-folder.log
+  ```
+
+  - **A hook, not the setup script:** the setup script does not see the environment's variables.
+  - **Left out:** the skills in `config/cloud.json`'s `local_only`, a plugin's of the same name too, and each
+    core feature whose skills are all in that list.
+  - **Beside the old installer:** where the folder places a file over one of its links, the folder wins. Its
+    `ai-dotfiles` command, core skill links and door entry stay.
+  - **The installer version** `config.json` names does the run, so it must be one that knows cloud runs.
+  - **A failure** leaves what the cloud setup installed.
+  - **Unverified until a real session:** that the GitHub proxy lets a session fetch repositories it is not on
+    (the folder, a `github:` source; the spike proved it for the setup script only), and that settings keys,
+    MCP servers and personas placed at session start apply to that session. A private folder cannot be cloned.
 - **Remote Control has no gaps:** the phone drives a session on the Mac, with every tool, while
   the Mac is awake.
 - **Check a session:** paste this probe into a cloud session on this repo. On another repo, ask for
