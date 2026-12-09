@@ -24,16 +24,7 @@ spent since. The two CLIs name fields differently (Claude: effort.level, cost.to
 rate_limits with resets_at; Antigravity: model.effort, cost.total_usd, quota with reset_time);
 each lookup tries both.
 
-Behind a gateway (Magpie) Claude Code is signed in with ANTHROPIC_AUTH_TOKEN, and it sends
-rate_limits only for a claude.ai sign-in. When the payload has neither rate_limits nor quota and
-ANTHROPIC_BASE_URL is on this machine (127.0.0.1, localhost, ::1), the windows are asked of the
-gateway's quotas route, with no key: the account of the provider the model names (`codex/…`),
-Claude's for a model with no provider. A group (`auto/…`) takes the account that served its model
-in this session, read from the tail of Magpie's request log (~/.config/magpie/usage.jsonl), since
-Claude Code's background calls and other sessions also answer; with none there, the one that
-answered last. Its "5 hours" and "7 days" show with no label, as Claude's own do; other windows
-keep its names. A gateway elsewhere is never asked. The script never fails: on bad input, or a
-gateway that does not answer, it prints what it can and exits 0, so a broken payload cannot
+The script never fails: on bad input it prints what it can and exits 0, so a broken payload cannot
 blank the line. Runs on any python3 (3.9+).
 """
 from datetime import datetime
@@ -44,8 +35,6 @@ import re
 import subprocess
 import sys
 import time
-from urllib.parse import urlsplit
-import urllib.request
 
 COLORS = {
     'dir': 117, 'git': 150, 'model': 147, 'detail': 245, 'version': 249,
@@ -56,14 +45,6 @@ WINDOWS = (('five_hour', ''), ('seven_day', ''), ('spend_limit', 'spend'))  # Cl
 GUARD_STATE = 'WORKTREE_GUARD_STATE'  # the worktree guard's state folder: this variable, else the default
 GUARD_DEFAULT = '~/.local/state/ai-dotfiles/worktree-guard'
 GIT_FACTS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-dir', '--git-common-dir', '--show-toplevel']
-GATEWAY_ENV = 'ANTHROPIC_BASE_URL'  # the gateway Claude Code is sent through
-GATEWAY_HOSTS = ('127.0.0.1', 'localhost', '::1')  # the only ones asked: this machine's
-GATEWAY_QUOTAS = '/v1/magpie/quotas'  # Magpie's (`magpie quota --help`): each account's windows
-GATEWAY_TIMEOUT = 0.3
-GATEWAY_LOG = '~/.config/magpie/usage.jsonl'  # Magpie's request log: each request's session, model, provider and status
-GATEWAY_LOG_TAIL = 262_144  # the bytes read from its end: a few hundred requests
-GATEWAY_GROUPS = ('auto', 'group')  # Magpie's routing-group prefixes; any other prefix names a provider
-PLAIN_WINDOWS = ('5 hours', '7 days')  # the gateway's names for Claude's 5-hour and 7-day windows: no label
 
 
 def paint(color, text):
@@ -222,95 +203,11 @@ def clock(at, now, tz=None):
     return when.strftime('%H:%M' if when.date() == today else '%a %H:%M')
 
 
-def gateway_entries(env=None, opener=None):
-    """The accounts a gateway on this machine reports (its quotas route), or [] when there is none, it
-    is on another machine, or it does not answer in time. No key is sent, nor the URL's user part."""
-    return gateway_reply(env, opener) or []
-
-
-def gateway_reply(env=None, opener=None):
-    """gateway_entries, but None when no gateway answered (none, elsewhere, refused, not JSON)."""
-    env = os.environ if env is None else env
-    try:
-        url = urlsplit(env.get(GATEWAY_ENV) or '')
-        if url.scheme not in ('http', 'https') or url.hostname not in GATEWAY_HOSTS:
-            return None
-        host = f'[{url.hostname}]' if ':' in url.hostname else url.hostname
-        port = f':{url.port}' if url.port else ''
-        opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never via a proxy
-        with opener.open(f'{url.scheme}://{host}{port}{GATEWAY_QUOTAS}', timeout=GATEWAY_TIMEOUT) as reply:
-            found = json.loads(reply.read(1_000_000))
-    except Exception:  # refused, timed out, not JSON: no figures, never a broken line
-        return None
-    entries = found.get('data') if isinstance(found, dict) else None
-    return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else None
-
-
-def gateway_served(session, model, path=None):
-    """The provider that last served `model`, a group's (`auto/gemini-3.8-flash[1m]`), in Claude Code's
-    session `session`, from the tail of Magpie's request log (`path`, its own when not given): the newest
-    request of that session for the group's model that succeeded. None when the log is missing or names none."""
-    name = re.sub(r'\[[^\]]*\]$', '', model.partition('/')[2])
-    if not (isinstance(session, str) and session and name):
-        return None
-    try:
-        with open(os.path.expanduser(path or GATEWAY_LOG), 'rb') as log:
-            start = max(0, log.seek(0, os.SEEK_END) - GATEWAY_LOG_TAIL)
-            log.seek(start)
-            lines = log.read().split(b'\n')[1 if start else 0:]  # a cut first line is dropped
-    except OSError:
-        return None
-    for line in reversed(lines):
-        try:
-            entry = json.loads(line)
-        except ValueError:  # not JSON, nor UTF-8
-            continue
-        if (isinstance(entry, dict) and entry.get('native_session') == session and entry.get('model') == name
-                and entry.get('status') == 200 and isinstance(entry.get('provider'), str)):
-            return entry['provider']
-    return None
-
-
-def gateway_account(entries, model, served=lambda: None):
-    """The session's account: the provider `model` names (`codex/gpt-6`), Claude's for a model with no
-    provider; for a routing group (`auto/…`, `group/…`), the one that served it in the session (`served`),
-    or the one marked last when the log names none; of several, the last to answer. None when none fits."""
-    prefix, slash, _ = model.partition('/')
-    if slash and prefix in GATEWAY_GROUPS:
-        if not entries:
-            return None
-        provider = served()
-        if provider:
-            mine = [entry for entry in entries if entry.get('provider') == provider]
-        else:
-            mine = [entry for entry in entries if entry.get('last') is True]
-    else:
-        mine = [entry for entry in entries if entry.get('provider') == (prefix if slash else 'claude')]
-    return max(mine, key=lambda entry: (entry.get('last') is True, epoch(entry.get('lastServedAt')) or 0), default=None)
-
-
-def gateway_windows(entry):
-    """(label, percent used, reset epoch or None) per window of a gateway's account."""
-    windows = get(entry or {}, 'windows', default=[])
-    found = []
-    for window in windows if isinstance(windows, list) else []:
-        name, used = get(window, 'name'), get(window, 'used')
-        if isinstance(name, str) and isinstance(used, (int, float)) and not isinstance(used, bool):
-            found.append(('' if name in PLAIN_WINDOWS else name, used, epoch(get(window, 'resetsAt'))))
-    return found
-
-
-def limits(data, now=None, ask=gateway_entries, served=gateway_served):
+def limits(data, now=None):
     """(label, percent used, reset epoch or None) per window still running: Claude's rate-limit windows,
-    then Antigravity's quota buckets (the share used, from the fraction left); with neither, those of
-    a gateway on this machine (`ask`; `served` names the provider that served a group in the session)."""
+    then Antigravity's quota buckets (the share used, from the fraction left)."""
     now = time.time() if now is None else now
     found = []
-    if get(data, 'rate_limits') is None and get(data, 'quota') is None:
-        model = get(data, 'model', 'id')
-        model = model if isinstance(model, str) else ''
-        session = get(data, 'session_id')
-        found = gateway_windows(gateway_account(ask(), model, lambda: served(session, model)))
     for key, label in WINDOWS:
         used = get(data, 'rate_limits', key, 'used_percentage')
         if used is not None:
@@ -347,12 +244,12 @@ def usage_text(windows, cost, now=None, tz=None, paint=paint):
     return '  '.join(parts)
 
 
-def windows_of(data, now=None, ask=gateway_entries, served=gateway_served):
-    return [{'label': label, 'used': used, 'resets': reset} for label, used, reset in limits(data, now, ask, served)]
+def windows_of(data, now=None):
+    return [{'label': label, 'used': used, 'resets': reset} for label, used, reset in limits(data, now)]
 
 
-def usage_line(data, now=None, tz=None, ask=gateway_entries, served=gateway_served):
-    return usage_text(windows_of(data, now, ask, served), cost_of(data), now, tz)
+def usage_line(data, now=None, tz=None):
+    return usage_text(windows_of(data, now), cost_of(data), now, tz)
 
 
 def place_line(facts, paint=paint):
@@ -363,7 +260,7 @@ def place_line(facts, paint=paint):
         worktree = ''  # the folder already ends in it
     if branch:
         parts.append('🌿 ' + paint('git', branch + (f' ⎇ {worktree}' if worktree else '')))
-    route = [facts['route']] if facts.get('route') else []  # a gateway model's provider, before its details
+    route = [facts['route']] if facts.get('route') else []  # the provider a model id names (Pi's), before its details
     details = ''.join(f' · {detail}' for detail in route + (facts.get('details') or []))
     parts.append('🤖 ' + paint('model', facts.get('model') or '?') + (paint('detail', details) if details else ''))
     version = facts.get('version')
@@ -376,7 +273,7 @@ def folder_of(data):
     return get(data, 'workspace', 'current_dir') or get(data, 'cwd') or os.getcwd()
 
 
-def facts_of(data, git_info=None, now=None, ask=gateway_entries, served=gateway_served):
+def facts_of(data, git_info=None, now=None):
     """The facts one CLI payload shows, as render_facts takes them; `git_info` is (branch, worktree),
     looked up in git when not given; a session's worktree shows by its work name instead (the guard's
     record of it)."""
@@ -388,7 +285,7 @@ def facts_of(data, git_info=None, now=None, ask=gateway_entries, served=gateway_
     name, details = model_facts(data)
     return {'folder': tilde(folder), 'branch': branch, 'worktree': worktree, 'model': name, 'details': details,
             'version': get(data, 'version'), 'context_left': remaining(data),
-            'windows': windows_of(data, now, ask, served), 'cost': cost_of(data)}
+            'windows': windows_of(data, now), 'cost': cost_of(data)}
 
 
 def render_facts(facts, now=None, tz=None, paint=paint):
@@ -399,11 +296,10 @@ def render_facts(facts, now=None, tz=None, paint=paint):
     return lines + [usage] if usage else lines
 
 
-def render(data, facts=None, now=None, tz=None, ask=gateway_entries, served=gateway_served):
+def render(data, facts=None, now=None, tz=None):
     """The lines for one payload; `facts` is (branch, worktree), looked up in git when not given;
-    `now` and `tz` fix the clock and zone the reset times are shown in (the system's when not given);
-    `ask` gives a gateway's accounts (this machine's, when not given), `served` the provider that served a group in the session."""
-    return render_facts(facts_of(data, facts, now, ask, served), now, tz)
+    `now` and `tz` fix the clock and zone the reset times are shown in (the system's when not given)."""
+    return render_facts(facts_of(data, facts, now), now, tz)
 
 
 def main(stdin=sys.stdin, stdout=sys.stdout):
