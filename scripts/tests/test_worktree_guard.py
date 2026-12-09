@@ -1380,6 +1380,20 @@ class ScopedRemovalTest(LiveWorktrees):
         self.assertFalse(self.linked('fix-free').exists())
         self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))  # live ones still are
 
+    def test_mv_of_a_guarded_worktree_is_a_removal_in_two_steps(self):
+        for command in ('mv .claude/worktrees/fix-live /tmp/y', 'mv -f .claude/worktrees/fix-free /tmp/y', 'mv .claude/worktrees /tmp/y'):
+            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+        self.make('agent-abc')
+        for command in ('mv .claude/worktrees/agent-abc /tmp/y', 'mv build /tmp/y', 'mv /tmp/y .claude/worktrees/fix-live-new',
+                        'mv a.txt .claude/worktrees/fix-free/b.txt'):
+            self.assertTrue(self.plain(self.say('claude', command)), command)
+
+    def test_the_callers_own_claim_without_a_record_is_not_another_sessions(self):
+        self.make('agent-abc')
+        self.claim('agent-abc', 'mine', ME)
+        self.assertTrue(self.plain(self.say('claude', 'git worktree remove .claude/worktrees/agent-abc', session='mine')))
+        self.assertIn('another session works in', json.dumps(self.say('claude', 'git worktree remove .claude/worktrees/agent-abc', session='other-two')))
+
     def test_a_bare_name_is_a_worktree_only_to_git(self):
         (self.repo / 'fix-free').mkdir()  # an ordinary folder that shares a guarded worktree's name
         for cwd in (self.repo, self.linked('fix-live')):
