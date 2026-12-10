@@ -541,8 +541,10 @@ rules, settings and skills from their folder (below). On this repo, the committe
 
 ## Standing decisions
 
-What still governs the code from the design of the installer (spec #191). The code cites these numbers;
-the interview they came from is in git history.
+What still governs the code from the design of the installer (spec #191). Comments in `lib/installer/`,
+`bin/` and `install.sh` cite these numbers. The design record, with the interview and the options rejected,
+is in git history: `git log --diff-filter=D -- docs/plans/portable-helper.md`, the commit before the
+deletion.
 
 **Scope and shape**
 
@@ -560,6 +562,8 @@ the interview they came from is in git history.
 
 **The run**
 
+- **D12** A plugin is an npm package: it is fetched with `npm pack --ignore-scripts`, so nothing of it runs,
+  and one with an install script is blocked.
 - **D13, D48** A plugin entry names a source and an exact version; a repo source is fetched at a tag. No
   `latest` and no range.
 - **D44** Offline means the install: what an app fetches when it runs is the app's business. Nothing checks
