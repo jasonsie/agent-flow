@@ -66,7 +66,7 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
 - **The core's copy.** The apps call the core long after a run, so the named features' code is copied
   into the versioned folder. The person's folder and this checkout can then move without breaking a hook.
 - **The door's Python.** While a named feature has hooks, the installer links
-  `~/.local/state/ai-dotfiles/python3` to the Python it runs on, resolved through links, and the door starts
+  `~/.local/state/ai-dotfiles/python3` to the Python it runs on (a venv's base Python), and the door starts
   that: a pyenv shim costs time on every tool call and may pick a project's older Python.
 - **A cloud session** runs the same command on the folder `AI_DOTFILES_FOLDER` names (Cloud sessions).
 
