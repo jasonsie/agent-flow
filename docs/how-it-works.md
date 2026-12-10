@@ -119,8 +119,9 @@ the owner's fork, sieener/skill, released as `mattpocock-skills`.
   missing capability is documented, never shimmed. The shell is the one surface the CLIs share, so
   `web-teardown` drives its own pinned browser from there.
 - **Real files, never links into the folder.** The installer writes copies and merges settings key by key,
-  since each CLI writes its own state into its settings files. The core's command and skills are the one
-  exception: links into the core's copy, because a skill runs code beside it.
+  since each app writes its own state into its settings files. The exceptions are links into the core's
+  copy: its command, the features' commands and skills, and Pi's extension files, which all run code beside
+  them.
 - **Global only what applies everywhere.** `rules.md` loads in every session of every project, so it holds
   only rules true in every repository and every CLI. Everything else lives in a project's `AGENTS.md` or
   in a skill, which loads on demand.
@@ -443,7 +444,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
   ```text
   ai-dotfiles         linked into /usr/local/bin
   folder hook         a SessionStart hook in the VM's ~/.claude/settings.json (below)
-  plugins             each one in config/cloud.json's plugins, at its release tag, in /opt/ai-plugins;
+  plugins             each one in config/cloud.json's plugins, at its pinned tag, in /opt/ai-plugins;
                       then the plugin's own cloud/setup.sh, with every pin as <NAME>_REF
   report              /opt/ai-dotfiles-setup.txt, ok or FAIL per step; the setup never fails a session
   ```
@@ -624,6 +625,10 @@ deletion.
 
 - **Installer:** the tool this repo ships, run by `npx ai-dotfiles` or a bundle's `install.sh`. Issues up
   to #214 call it the helper.
+- **Feature:** two uses. In the code, a folder under `features/` with a `feature.json`. In `config.json`,
+  a name under `features`: one of those, or one of this repo's skills.
+- **`ai-dotfiles`:** two programs. `npx` with the `github:` address runs the installer; the `ai-dotfiles`
+  command in `~/.local/bin` runs the core (the door, the status line, the features' commands).
 - **App:** one program the installer sets up: an agent CLI, Claude's desktop app, Herdr, Ghostty or Neovim;
   one declaration each in `lib/installer/apps/`.
 - **A person's folder:** the folder a person owns that says what their machine gets (`config.json`,
