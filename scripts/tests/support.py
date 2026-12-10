@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+SKILL_FOLDERS = ('skills', 'features')  # where the repo's skills are: a feature's own sit in its folder
 sys.path.insert(0, str(ROOT / 'lib/install'))
 
 
@@ -35,3 +36,18 @@ def where(cli, kind):
 
 
 CLIS = tuple(json.loads((ROOT / 'config/ai-clis.json').read_text())['clis'])
+
+
+def repo_skills(root):
+    """{name: folder} of every skill in the repo: a folder holding a SKILL.md, under SKILL_FOLDERS or one
+    level down in a bundle (skills/git/). The CLIs read one level, so a name twice is an error."""
+    found = {}
+    for top in SKILL_FOLDERS:
+        for outer in sorted(path for path in (Path(root) / top).glob('*') if path.is_dir()):
+            inner = [outer] if (outer / 'SKILL.md').is_file() else sorted(
+                path.parent for path in outer.glob('*/SKILL.md'))
+            for folder in inner:
+                if folder.name in found:
+                    raise ValueError(f'Two skills named {folder.name}: {found[folder.name]} and {folder}')
+                found[folder.name] = folder
+    return found
