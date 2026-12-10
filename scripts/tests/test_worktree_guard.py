@@ -125,7 +125,7 @@ class GuardCallsTest(unittest.TestCase):
         self.assertEqual(guard.guard_calls('cd /x && FOO=1 ai-dotfiles worktree new --repo . fix/x; ls'),
                          [('new', ['--repo', '.', 'fix/x', ';', 'ls'])])
         self.assertEqual(self.verbs('sh -c "ai-dotfiles worktree list"'), ['list'])
-        self.assertEqual(self.verbs('python3 skills/worktree-guard/scripts/worktree_guard.py rm a'), ['rm'])
+        self.assertEqual(self.verbs('python3 features/worktree-guard/scripts/worktree_guard.py rm a'), ['rm'])
 
     def test_text_that_only_mentions_a_command_is_not_one(self):
         for command in ('echo "ai-dotfiles worktree new fix/x"', 'cat <<EOF\nai-dotfiles worktree new x\nEOF',
@@ -968,7 +968,7 @@ class CapTest(OriginRepo):
     def test_an_agent_cannot_pass_the_cap_in_any_cli(self):
         refused = ('ai-dotfiles worktree new fix/d --over-cap', 'ai-dotfiles worktree new --over-cap fix/d',
                    'cd /x && ai-dotfiles worktree pr 7 --over-cap', "bash -c 'ai-dotfiles worktree new a/b --over-cap'",
-                   'python3 skills/worktree-guard/scripts/worktree_guard.py new a/b --over-cap')
+                   'python3 features/worktree-guard/scripts/worktree_guard.py new a/b --over-cap')
         allowed = ('ai-dotfiles worktree new fix/d', 'ai-dotfiles worktree new fix/d && echo --over-cap',
                    'echo ai-dotfiles worktree new fix/d --over-cap')
         for command in refused:
@@ -1848,7 +1848,7 @@ class FlowTest(Repo):
         wt = 'ai-dotfiles worktree'
         refused = (f'{wt} release', f'{wt} share /x', f'cd /x && {wt} share', f'ls; {wt} release', f'true | {wt} share',
                    f'cd /tmp\n{wt} share', f'FOO=1 {wt} share', f'sudo {wt} release', f'({wt} share)', f'ls || {wt} release',
-                   f'bash -c "{wt} share"', f"sh -lc '{wt} release'", 'python3 skills/worktree-guard/scripts/worktree_guard.py share',
+                   f'bash -c "{wt} share"', f"sh -lc '{wt} release'", 'python3 features/worktree-guard/scripts/worktree_guard.py share',
                    'worktree-guard release', f'cat <<EOF > f\ntext\nEOF\n{wt} share', f'echo "x" && cd y; {wt} release')
         mentioned = (f'echo "{wt} on"', f"grep -n 'worktree release' notes.txt", f'git commit -m "docs: {wt} off"',
                      f"cat <<'EOF'\n{wt} on\nEOF", f'cat <<EOF > f\nrun {wt} release\nEOF', f'cat docs/{wt} on',

@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 from support import ROOT
 from test_git_skills import FAIL, OK, OLD, PR, TIP, land  # also loads the step skills
 
-SCRIPT = ROOT / 'skills/git/ship-pr/scripts/ship_pr.py'
+SCRIPT = ROOT / 'features/git/ship-pr/scripts/ship_pr.py'
 SPEC = importlib.util.spec_from_file_location('ship_pr', SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 ship = importlib.util.module_from_spec(SPEC)

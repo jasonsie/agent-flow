@@ -49,8 +49,8 @@ YOU EDIT                          APPLIED BY lib/install/ (ai-dotfiles = install
 config/ai-clis.json           ─►  every step: which CLIs, and their paths  ─►  (the CLIs switched on)
 config/global-agents.md       ─►  instructions.py (symlinks)               ─►  each CLI's global instruction file
 config/cli-settings.json      ─►  settings.py (merges listed keys)         ─►  settings.json / config.toml
-scripts/statusline.py         ─►  settings.py (the statusLine keys run it) ─►  Claude Code's and Antigravity's status line
-scripts/statusline.ts         ─►  skills.py (links it as an extension)     ─►  Pi's footer
+features/statusline/statusline.py         ─►  settings.py (the statusLine keys run it) ─►  Claude Code's and Antigravity's status line
+features/statusline/statusline.ts         ─►  skills.py (links it as an extension)     ─►  Pi's footer
 config/mcp-servers.json       ─►  mcp.py (native `mcp add`, or a merge)    ─►  Claude Code, Codex, Pi, Antigravity
 config/plugins.json           ─►  plugins.py (each CLI's plugin manager)   ─►  each CLI's plugin store; ~/.local/bin/<command>
 skills/<name>/                ─►  skills.py (links)                        ─►  every CLI's skill folder
@@ -374,12 +374,12 @@ end                   close the browser; delete its profile and socket link
 
 ## Status line
 
-One script, `scripts/statusline.py`, draws the status line in Claude Code and Antigravity: each
+One script, `features/statusline/statusline.py`, draws the status line in Claude Code and Antigravity: each
 runs `ai-dotfiles statusline` (the `statusLine` key `cli-settings.json` enforces) with the
 session as JSON on stdin and shows what it prints. Pi runs no command for its footer: an
-extension, `scripts/statusline.ts`, replaces it and draws the same lines natively, in Pi's
+extension, `features/statusline/statusline.ts`, replaces it and draws the same lines natively, in Pi's
 theme colours. Each payload, and Pi's session, is turned into one set of facts; the golden cases
-in `scripts/tests/statusline_cases.json` (facts in, lines out) are passed by both renderers, so a
+in `features/statusline/tests/statusline_cases.json` (facts in, lines out) are passed by both renderers, so a
 change to the look fails the other's tests until it matches.
 
 ```text
@@ -414,7 +414,7 @@ change to the look fails the other's tests until it matches.
   The two limit items are the share left of the account's primary and secondary usage limit,
   each omitted when there is none (a free plan has one 30-day window, shown by the first); they
   fill in behind a gateway too, since Codex reads them from its own responses.
-  **Pi**'s footer is ours (`scripts/statusline.ts`): line 1 shows the session's name after the
+  **Pi**'s footer is ours (`features/statusline/statusline.ts`): line 1 shows the session's name after the
   folder, the model's name, the provider its id names (`agy-cli`), the thinking level in place
   of an effort, `→ model` for the model a virtual one sent the last request to, and Pi's version;
   other extensions' statuses get a fourth line. A narrow pane drops, in order, the version, the
@@ -435,7 +435,7 @@ it. The agent commits (small-commits) and writes the PR body (pr skill); then
 `ai-dotfiles approve --title T --body-file F` runs the git step skills in order.
 
 ```text
-skills/git/                          a bundle; the installer links each skill by its own name
+features/git/                          a bundle; the installer links each skill by its own name
   scripts/git_run.py                 the runner every step shares; tests fake git and gh here
   feature.json   the commands this bundle adds (`ai-dotfiles --help` lists them)
   push-branch/   origin gets the branch
@@ -670,7 +670,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
   stopped with "name this work"; `ai-dotfiles worktree new <type>/<slug>` makes the worktree, and
   the edits go there. Only the main checkout and `.claude/worktrees/` are gated or claimed.
 - **Cap:** in a repo that is on, no new worktree while it holds the limit of ones not shipped
-  (`skills/worktree-guard/limits.json`, 3): nothing pushed yet, commits on no remote (also after
+  (`features/worktree-guard/limits.json`, 3): nothing pushed yet, commits on no remote (also after
   a push), or uncommitted files. A `worktree pr` checkout that is untouched does not count. The
   person passes it once with `worktree new` or `pr` `--over-cap`. A limit that cannot be read is
   not checked, and a warning names the file.

@@ -2,7 +2,7 @@
 
 Every CLI reaches the features through one door, `ai-dotfiles hook <kind> --cli <cli>` (lib/door.py), which
 runs every feature that wants the event. Each feature says what it wants in its feature.json (lib/features.py);
-a CLI with a hook file gets one entry per event a chosen feature wants there (lib/helper/core.py writes them):
+a CLI with a hook file gets one entry per event a chosen feature wants there (lib/installer/core.py writes them):
   matcher   the union of the features' tools for that event, or none when one wants every call
   timeout   the door's time for that event in that CLI (scripts/agent_hooks.py TIMEOUTS), within the CLI's cap,
             never a feature's budget: a budget changes no entry

@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from support import ROOT
 
-SCRIPT = ROOT / 'skills/worktree-flow/scripts/worktree_flow.py'
+SCRIPT = ROOT / 'features/worktree-guard/worktree-flow/scripts/worktree_flow.py'
 SPEC = importlib.util.spec_from_file_location('worktree_flow', SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 flow = importlib.util.module_from_spec(SPEC)

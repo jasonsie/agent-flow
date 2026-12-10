@@ -19,13 +19,13 @@ def load(script):
 
 def repo_skills(root):
     """{name: folder} of every skill in the repo: a folder holding a SKILL.md, under SKILL_FOLDERS or one
-    level down in a bundle (skills/git/). The CLIs read one level, so a name twice is an error."""
+    level down, in a bundle (features/git/) or inside another skill's feature (worktree-guard/worktree-flow).
+    Each is linked by its own name, so a name twice is an error."""
     found = {}
     for top in SKILL_FOLDERS:
         for outer in sorted(path for path in (Path(root) / top).glob('*') if path.is_dir()):
-            inner = [outer] if (outer / 'SKILL.md').is_file() else sorted(
-                path.parent for path in outer.glob('*/SKILL.md'))
-            for folder in inner:
+            own = [outer] if (outer / 'SKILL.md').is_file() else []
+            for folder in own + sorted(path.parent for path in outer.glob('*/SKILL.md')):
                 if folder.name in found:
                     raise ValueError(f'Two skills named {folder.name}: {found[folder.name]} and {folder}')
                 found[folder.name] = folder
