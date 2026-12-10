@@ -6,7 +6,6 @@ Run: python3 -m unittest discover -s scripts/tests -p 'test_ship_pr.py' -v
 import importlib.util
 import json
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
