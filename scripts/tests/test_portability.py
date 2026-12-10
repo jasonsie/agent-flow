@@ -6,15 +6,14 @@ from support import ROOT
 
 MACHINE_PATH = re.compile(rb'/Users/[A-Za-z]|/opt/homebrew|/usr/local/Cellar')
 FOLDERS = ('config', 'lib', 'scripts')
-# Tests hold made-up paths; healthcheck.sh holds the pattern itself and goes with the old installer (#214).
-SKIPPED_FOLDERS, SKIPPED_FILES = {'tests', '__pycache__'}, {'scripts/healthcheck.sh'}
+SKIPPED_FOLDERS = {'tests', '__pycache__'}  # tests hold made-up paths
 
 
 def sources():
     for top in FOLDERS:
         for path in sorted((ROOT / top).rglob('*')):
             name = path.relative_to(ROOT)
-            if path.is_file() and not SKIPPED_FOLDERS & set(name.parts) and name.as_posix() not in SKIPPED_FILES:
+            if path.is_file() and not SKIPPED_FOLDERS & set(name.parts):
                 yield name.as_posix(), path.read_bytes()
 
 
