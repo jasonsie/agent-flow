@@ -60,111 +60,58 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
 Every field of the folder, each command and the security check are in
 [installer-folder.md](installer-folder.md).
 
-## Which CLIs: config/ai-clis.json
+## A person's folder
 
-Each entry names a CLI, switches it `on` or off, and says where it reads its global
-instructions, settings, MCP servers, skills and, where it has them, hooks (`hooks`) or
-extensions (`extensions`, Pi). Paths start with `~/`. The file is checked strictly: a
-missing or unknown key, an `on` that is not `true` or `false`, or a CLI the steps have no
-code for stops the run.
+`config.json` is the one file that says what a person wants: the installer version, the **apps**, core
+features, plugins, pipe steps, settings keys and MCP servers. Beside it, `rules.md` is the global rules
+every AI tool gets, `home/` mirrors the home folder for files the person writes, and `nodes/` holds their
+own pipe steps. The owner's folder is the repo
+[jasonsie/my-config](https://github.com/jasonsie/my-config).
 
-- **The file is the desired state.** A run installs for each CLI switched on and takes out
-  of each CLI switched off what this repo put there: the instruction link (the original
-  comes back), skill links, hook entries and Pi's extension. Settings keys and MCP servers
-  stay, as with any uninstall.
-  A CLI switched off gets no folders created.
-- **A shared folder stays while any CLI that is on reads it** (`~/.agents/skills`, for
-  Codex and Pi).
-- **`--target` only narrows a run** to one CLI; `all` means every CLI in the file, on or
-  off. `uninstall` removes for every selected CLI whatever its switch.
-- **How each CLI's files are edited stays in code:** Codex settings are TOML, each CLI
-  has its own `mcp add`, hook events differ, and Pi takes an extension.
+- **The folder is the desired state.** A run installs what it names and takes off what it stopped naming.
+- **Versions are exact** and only the person's edit moves one. The lock records what was installed.
+- **An app is on when its key is in `apps`.** An app not named is never touched.
 
-`uninstall.sh` runs each step's `--uninstall` in reverse order and removes whatever points
-into this repo: instruction links (restoring the file from before the first install),
-skill links, hook entries, Pi's extension, the command links, and a settings key whose value
-runs this repo's command (the status line). The other settings keys and the MCP servers stay
-and are listed, because they hold no repo paths and could be the user's own. After it,
-deleting the repo breaks nothing.
+## Where each app reads things
 
-## Where each CLI reads things
+Each app has one declaration in `lib/installer/apps/<id>.json`: where it reads skills, commands,
+personas, rules, settings, MCP servers and hooks, and the command that shows it is installed. The paths
+and formats are tabled in [installer-folder.md](installer-folder.md#the-apps). The differences that
+shape a feature:
 
 | | Claude Code | Codex CLI | Pi | Antigravity (CLI and IDE) |
 |---|---|---|---|---|
-| Global instructions | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.pi/agent/AGENTS.md` | `~/.gemini/GEMINI.md` |
 | Project instructions | `CLAUDE.md`; `AGENTS.md` when no `CLAUDE.md` exists | `AGENTS.md` | `AGENTS.md`, else `CLAUDE.md` | `AGENTS.md`, `GEMINI.md` |
-| User skills | `~/.claude/skills` | `~/.agents/skills` | `~/.agents/skills`, `~/.pi/agent/skills` | `~/.gemini/config/skills` |
-| Settings file | `~/.claude/settings.json` | `~/.codex/config.toml` | `~/.pi/agent/settings.json` | `~/.gemini/antigravity-cli/settings.json` |
-| MCP servers | `~/.claude.json` via `claude mcp add` | `config.toml` via `codex mcp add` | `~/.pi/agent/mcp.json` via `pi mcp add` | `~/.gemini/config/mcp_config.json`, merged (no `mcp add`) |
-| Hooks | `~/.claude/settings.json` (`hooks`) | `~/.codex/hooks.json`, run after approval in `/hooks` | none; `~/.pi/agent/extensions/*.ts` | `~/.gemini/config/hooks.json` |
-| Status line | `statusLine` in `settings.json` runs `ai-dotfiles statusline` | `tui.status_line` in `config.toml`: Codex's own items | `~/.pi/agent/extensions/ai-dotfiles-statusline.ts` replaces the footer, drawing the same lines | `statusLine` in `settings.json` runs the same script |
-| MCP server guidance | server instructions | server instructions | only the `description` in `mcp-servers.json` | not documented |
+| Hooks | `~/.claude/settings.json` | `~/.codex/hooks.json`, run after approval in `/hooks` | none; extension files in `~/.pi/agent/extensions/` | `~/.gemini/config/hooks.json` |
+| Status line | runs `ai-dotfiles statusline` | `tui.status_line`: Codex's own items | an extension draws the footer | runs the same command |
+| MCP server guidance | server instructions | server instructions | server instructions | not documented |
 | Explicit-only skill | `disable-model-invocation: true` | `agents/openai.yaml`: `policy.allow_implicit_invocation: false` | `disable-model-invocation: true` | none documented; may load implicitly |
 
-The installers read the paths in the first six rows from `config/ai-clis.json`. To move
-a CLI's folder, edit its paths there; `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
-`PI_CODING_AGENT_DIR` are never read for paths, and a run warns when one is set and
-disagrees with the file.
+Gemini CLI and Copilot CLI get what each has a format for, but no hooks: the door does not speak theirs.
+Codex can be checked without a model call: `codex debug prompt-input "hi"` prints what it would send.
 
-Checked at runtime on 2026-10-16 and 2026-10-17: every CLI loads the global file and a
-project `AGENTS.md`, and lists the `grilling` skill. Codex can be checked
-without a model call: `codex debug prompt-input "hi"` prints what it would send.
+## Plugins and the pipe
 
-## Plugins: config/plugins.json
+A **plugin** is a package in its own repo, in the Claude Code plugin format, listed in a person's
+`config.json` with a `name`, a `source` and an exact `version`. A repo source is fetched at the tag
+`<name>--v<version>`. The installer takes each plugin through the **pipe** on a temporary copy: the
+security check, then any script of the person's, then the adapter.
 
-A plugin is an installable bundle (skills, commands, agents, hooks, MCP servers, commands
-for PATH) kept in its own GitHub repo. `config/plugins.json` lists the ones every Mac gets,
-the way `package.json` lists dependencies; npm's `install` and `uninstall` are the model,
-nothing more. Each entry names a plugin (its key is the manifest's `name`), its GitHub
-`source` (a repo whose root is the plugin), an exact `version` (the pin) and the `targets`
-it goes to. The plugins step installs the pin's release tag, `<name>--v<version>`, through
-each CLI's own plugin manager, and reads the CLI back afterwards: a CLI can report success
-and keep the old version.
+- **The security check** blocks a plugin whose files do not match what was fetched or locked, whose
+  `package.json` is missing or names another version, that has a link leading outside it, an install
+  script, or invisible characters. It runs offline and never runs plugin code.
+- **The adapter adapts a plugin's format:** it writes the plugin's skills, commands and personas in each
+  app's own format. A kind an app cannot load is named in the plan and not written.
+- **Not carried:** a plugin's hooks, MCP servers, extensions and commands for PATH. The plan names each.
+  A plugin's `bin/` is therefore not on PATH ([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)),
+  and a plugin's declared dependencies are not checked
+  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)).
+- **On a name clash** the earlier plugin in `config.json` places the item, and the plan names the other.
+- **A plugin stands on its own:** others install it through each tool's own plugin manager. The
+  `portable-plugin` skill has the rules for that.
 
-| | Claude Code | Codex CLI | Pi | Antigravity |
-|---|---|---|---|---|
-| Install | `plugin marketplace add <repo>#<tag>`, then `plugin install` | `plugin marketplace add <repo> --ref <tag>`, then `plugin add` | `pi install git:github.com/<repo>@<tag>` | `agy plugin install <repo URL>/tree/<tag>` |
-| Move to a new pin | set the ref in `extraKnownMarketplaces`, `marketplace add` again, `plugin update` | set `ref` under `[marketplaces.<name>]`, `plugin marketplace upgrade` | `pi install` at the new tag | `agy plugin install` at the new tag |
-| Remove | `plugin uninstall`; the marketplace too when nothing else uses it | `plugin remove` | `pi remove` | `agy plugin uninstall` |
-| Read back | `plugin list --json` | `plugin list --json` | `settings.json` (`packages`) | `plugin list --json` |
-| Plugin `bin/` on PATH | yes, after the user's own entries | no | no | no |
-
-Rules the step follows:
-
-- **Before any change:** every tag it needs exists on GitHub (a missing one stops the run
-  and prints `claude plugin tag --push`), and each plugin's manifest at its tag agrees with
-  the list: named as its key, every dependency it declares listed, aimed at the same CLIs,
-  pinned inside its range (`^`, `~`, exact, `>=`). Dependencies are listed with their own
-  pin, like strict peer dependencies; nothing is resolved.
-- **Only ai-dotfiles moves versions.** Claude's managed marketplaces get `autoUpdate: false`;
-  Claude's own auto-update would otherwise move a dependency past its pin.
-- **Commands on PATH, like an npm global install.** For a plugin whose `bin/` holds
-  executables, one checkout at the tag lives in `~/.local/share/ai-dotfiles/plugins/<name>`
-  and each command is linked into `~/.local/bin`, so it runs the same in every CLI and the
-  shell. A name there that is not absent or our link stops the run. An unchanged pin is
-  checked offline (`git describe` in the checkout).
-- **The list controls only what it names.** Dropping a plugin, or a CLI from its targets,
-  removes it there on the next install, only where the receipt says the step installed it.
-  A plugin a CLI already had when first listed is taken over: moved to its pin, recorded as
-  such, never removed. A CLI switched off, and `ai-dotfiles uninstall`, leave plugins, links
-  and checkouts in place and list them, like MCP servers.
-- **A plugin the user disabled stays disabled;** the step never runs a command that would
-  re-enable it.
-- **Gaps are the plugin's job.** ai-dotfiles distributes; it never adapts content. A feature a
-  CLI cannot load as shipped is filled with that CLI's own feature where one exists (commands
-  as skills, Antigravity's own `hooks.json` and `mcp_config.json`, a Pi extension for hooks
-  and MCP), else documented. The rules, with the facts behind them and the trial-install
-  commands, are the `portable-plugin` skill. Every plugin in `config/plugins.json` goes to all
-  four CLIs.
-- **Matt Pocock's skills are a plugin.** The adapted copies (`grilling`, `tdd`, `to-spec` and
-  the rest) live in the owner's fork, sieener/skill, released as `mattpocock-skills`; this repo
-  keeps only `which-skill`, which routes to them by bare name. Claude Code and Codex list them
-  as `mattpocock-skills:<skill>`.
-
-Adding, bumping or removing a plugin is a hand edit of `config/plugins.json`, applied by
-`ai-dotfiles install`; a release in a plugin repo ends by bumping its pin here. `ai-dotfiles
-check` needs nothing plugin-specific: the step is idempotent, so a missing plugin, a wrong
-version or a plugin to remove shows up as a pending change.
+Matt Pocock's skills are a plugin: the adapted copies (`grilling`, `tdd`, `to-spec` and the rest) live in
+the owner's fork, sieener/skill, released as `mattpocock-skills`.
 
 ## Principles
 
