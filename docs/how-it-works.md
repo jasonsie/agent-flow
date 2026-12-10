@@ -57,7 +57,8 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
 - **A shadowed rules file** (an `AGENTS.override.md` with content beside Codex's or Pi's) is a warning, and the rules
   file is still written: the override is your file, and the rules take effect once you empty it.
 - **A hidden default model** (a Pi `defaultModel` that `enabledModels` leaves out after the merge) blocks that key
-  and its provider, and the rest of the run applies: it would write a value Pi then hides.
+  and its provider, and the rest of the run applies: it would write a value Pi then hides. A run that writes only
+  `enabledModels` over a default the file already holds warns and writes it: the default is yours.
 - **A moved app folder** (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR` pointing elsewhere) is a warning
   that names where the installer writes: the variable is yours, and may be set for this shell only.
 - **The core's copy.** The apps call the core long after a run, so the named features' code is copied
@@ -551,9 +552,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
 - **A claimed file** (one that already matched `home/` before the first run) stays where it is when you take it
   out of `home/` unchanged, since the installer never wrote it. Its first replacement is backed up and waited for.
 - **Gaps.** A file an app rewrote while the run waited is overwritten
-  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
-  file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
-  another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
+  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)).
 
 ## Standing decisions
 
