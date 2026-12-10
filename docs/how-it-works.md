@@ -104,9 +104,9 @@ security check, then any script of the person's, then the adapter.
 - **The adapter adapts a plugin's format:** it writes the plugin's skills, commands and personas in each
   app's own format. A kind an app cannot load is named in the plan and not written.
 - **Not carried:** a plugin's hooks, MCP servers, extensions and commands for PATH. The plan names each.
-  A plugin's `bin/` is therefore not on PATH ([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)),
-  and a plugin's declared dependencies are not checked
-  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)).
+  A plugin's `bin/` is therefore not on PATH ([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)).
+- **Declared dependencies** are checked in the plan: a plugin whose dependency `config.json` does not name, or
+  names at a version out of range, is blocked.
 - **On a name clash** the earlier plugin in `config.json` places the item, and the plan names the other.
 - **A plugin stands on its own:** others install it through each tool's own plugin manager. The
   `portable-plugin` skill has the rules for that.
