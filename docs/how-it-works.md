@@ -555,11 +555,15 @@ deletion.
 - **D1** The installer is for anyone, each with their own folder, so nothing of the owner's ships in it.
 - **D4, D5, D45, D50** The core is small: the installer, the door and the adapters, plus the features this
   repo's hooks and skills need. Other collections are plugins, whose programs and app installs are not this
-  repo's (**R9**: config only).
+  repo's: it writes config and never installs an app.
+- **D7** What runs through the door is core; a plugin is content. So a plugin's hooks are not carried: that
+  needs a written contract for the door to wire, which does not exist.
 - **D8** `reference/dotfiles` is the template of a person's folder, not a plugin.
 - **D10, D56** One `config.json` says what is on; `home/` mirrors `~`.
 - **D14** macOS and Linux; Windows is refused. The flow switch's dialog has a terminal form for Linux.
 - **D15** The run is Python 3.11, standard library only; `npx` is a thin Node downloader.
+- **D33** Herdr, Ghostty and Neovim are apps beside the AI ones, as plain `home/` copies, because the first
+  brief set them all up.
 - **D49** The name `ai-dotfiles` stays until this repo and the app-side one are joined.
 - **D57** The tool is called the installer (issues up to #214 call it the helper).
 - **D58** The repo's layout is the one under Layout.
@@ -573,7 +577,8 @@ deletion.
 - **D44** Offline means the install: what an app fetches when it runs is the app's business. Nothing checks
   for updates by itself.
 - **D16, D17, D18** The person's folder wins, and what will happen is shown before it happens. A run that
-  replaces or removes a file waits for a key when a terminal is there, and no flag changes that.
+  removes a file, or replaces one it did not write or that changed since, waits for a key when a terminal is
+  there; updating its own unchanged file does not. No flag changes that.
 - **D32, D43** No store of plugins is kept: they are fetched into a temporary folder that is deleted. The
   one folder that stays is the core's code, which hooks call long after the run.
 - **D35, D36** `config.lock.json` (committed) says what was installed; `.local/installed.json` (ignored)
