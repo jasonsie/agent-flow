@@ -47,13 +47,14 @@ a hook fires                ─►   ai-dotfiles hook (the door) ─► every fe
 WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─► docs/upstream/ ─► review PR
 ```
 
-- **Commands.** `npx ai-dotfiles init` writes a new folder from what the machine has. `npx ai-dotfiles`
-  runs the whole flow. `check` prints the plan and writes nothing. `pack` writes `bundle.tgz` for a
-  machine with no network, where its `install.sh` does the run. The name `ai-dotfiles` is not registered
-  on npm, so never type the bare form: type `npx github:jasonsie/ai-dotfiles#v<version>` where this page says `npx ai-dotfiles`.
-- **The plan** is shown first. A run that replaces a file the installer did not write, or removes one,
-  waits for Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or that changed since it wrote it, before replacing or removing it.
-- **The core's copy.** The tools call the core long after a run, so the named features' code is copied
+- **Commands.** `npx ai-dotfiles init` writes a new folder from what the machine has. `npx ai-dotfiles` runs the
+  whole flow. `check` prints the plan and writes nothing. `pack` writes `bundle.tgz` for a machine with no network,
+  where its `install.sh` does the run. The name `ai-dotfiles` is not registered on npm, so never type the bare form:
+  type `npx github:jasonsie/ai-dotfiles#v<version>` where this page says `npx ai-dotfiles`.
+- **The plan** is shown first. A run that replaces a file the installer did not write, or removes one, waits for
+  Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or
+  that changed since it wrote it, before replacing or removing it.
+- **The core's copy.** The apps call the core long after a run, so the named features' code is copied
   into the versioned folder. The person's folder and this checkout can then move without breaking a hook.
 - **A cloud session** runs the same command on the folder `AI_DOTFILES_FOLDER` names (Cloud sessions).
 
@@ -128,8 +129,9 @@ the owner's fork, sieener/skill, released as `mattpocock-skills`.
 - **Never write through a link.** A link or a folder where a file goes stops the run.
 - **Portable across machines.** No usernames, checkout paths or Homebrew prefixes in `bin/`, `config/`,
   `features/`, `lib/`, `scripts/`, `starter/` or `install.sh`; a test enforces this.
-- **Safe by default.** `check` previews; a second run changes nothing; the installer backs up a file that is not its own, or that changed since it wrote it, before replacing or removing it;
-  a failure puts back what was written; it removes only what its receipt lists.
+- **Safe by default.** `check` previews; a second run changes nothing; the installer backs up a file that is not its
+  own, or that changed since it wrote it, before replacing or removing it; a failure puts back what was written; it
+  removes only what its receipt lists.
 
 ## Settings: enforce and default
 
@@ -528,9 +530,10 @@ rules, settings and skills from their folder (below). On this repo, the committe
 
 ## Backups and rollback
 
-- **Backups.** The installer backs up a file that is not its own, or that changed since it wrote it, before replacing or removing it, and an app's settings, MCP or hook file each time it
-  rewrites one. Backups go in `~/.local/state/ai-dotfiles/installer/backups/<time>/`, path for path. A file it
-  replaced comes back when the name that placed the new one leaves `config.json`.
+- **Backups.** The installer backs up a file that is not its own, or that changed since it wrote it, before replacing
+  or removing it, and an app's settings, MCP or hook file each time it rewrites one. Backups go in
+  `~/.local/state/ai-dotfiles/installer/backups/<time>/`, path for path. A file it replaced comes back when the name
+  that placed the new one leaves `config.json`.
 - **A failed run** puts back every file it wrote, undoes each app command it ran and deletes the backups it
   made. A run that succeeds removes no backup.
 - **Going back a version** is typing the earlier version into `config.json` and running again.
@@ -591,7 +594,7 @@ deletion.
 
 **The pipe and the adapters**
 
-- **D22, D23** The core adapts a plugin's content to each app's format; what a plugin ships for one tool is
+- **D22, D23** The core adapts a plugin's content to each app's format; what a plugin ships for one app is
   ignored. A feature an app lacks is documented, not emulated.
 - **D24, D25** A plugin goes through the check and the adapter once; one that already exists, with the same
   version, files and adapter revision, is skipped.
