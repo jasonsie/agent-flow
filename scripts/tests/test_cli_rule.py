@@ -23,8 +23,8 @@ import adapters  # noqa: E402
 import features  # noqa: E402
 
 # Code outside a feature folder that is a feature, until its folder moves (the layout's status ticket),
-# and the portable helper, whose apps are declarations (spec #191).
-FEATURE_FILES = ('scripts/statusline.py', 'scripts/cloud_session.py', 'lib/helper')
+# and the installer, whose apps are declarations (spec #191).
+FEATURE_FILES = ('scripts/statusline.py', 'scripts/cloud_session.py', 'lib/installer')
 # (file, the string) -> why it may stay. A reason says what the string is, in a sentence.
 ALLOWED = {
     ('features/herdr-title/scripts/herdr_title.py', 'claude'):

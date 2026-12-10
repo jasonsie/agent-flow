@@ -10,7 +10,7 @@
 // The extension gathers the facts: what is slow (git, the worktree record) once per session and per
 // branch change, the rest from Pi's context per frame. Pi sends no rate-limit windows, so line 3
 // shows the cost alone. Linked into ~/.pi/agent/extensions/ by
-// lib/helper/core.py, beside the hooks extension (scripts/agent_hooks.ts); the two never import
+// lib/installer/core.py, beside the hooks extension (scripts/agent_hooks.ts); the two never import
 // each other.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

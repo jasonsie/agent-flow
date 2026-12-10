@@ -20,7 +20,7 @@ PATCH = '*** Begin Patch\n*** Update File: a/b.py\n@@\n-x\n+y\n*** Add File: c.p
 
 class RegistryTest(unittest.TestCase):
     def test_every_app_with_hooks_or_extensions_has_its_adapter_and_each_adapter_an_app(self):
-        declared = [json.loads(path.read_text()) for path in (ROOT / 'lib/helper/apps').glob('*.json')]
+        declared = [json.loads(path.read_text()) for path in (ROOT / 'lib/installer/apps').glob('*.json')]
         listed = {app[kind]['cli'] for app in declared for kind in ('hooks', 'extensions')
                   if isinstance(app.get(kind), dict)}
         self.assertEqual(set(adapters.CLIS), listed)

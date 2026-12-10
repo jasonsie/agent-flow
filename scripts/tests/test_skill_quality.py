@@ -226,7 +226,7 @@ def missing_contents(folder):
 
 class SkillQualityTest(unittest.TestCase):
     def test_every_skill_but_the_generated_router_belongs_to_a_core_feature(self):
-        features = json.loads((ROOT / 'lib/helper/core.json').read_text())['features'].values()
+        features = json.loads((ROOT / 'lib/installer/core.json').read_text())['features'].values()
         core = {Path(skill).name for feature in features for skill in feature.get('skills', [])}
         self.assertEqual(set(repo_skills(ROOT)) - {'which-skill'}, core)
 
