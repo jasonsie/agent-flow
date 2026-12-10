@@ -20,7 +20,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts/tests'))  # support.py, the shared helpers
-from support import ROOT, load  # noqa: E402
+from support import ROOT, load, repo_skills  # noqa: E402
 
 sys.path.insert(0, str(ROOT / 'lib'))
 import door  # noqa: E402
@@ -66,8 +66,8 @@ class Sandbox(unittest.TestCase):
                     'HERDR_TITLE_STATE': str(self.home / 'state'), 'PYTHON': sys.executable,
                     'AI_DOTFILES_TEST_CHILD_PIDS': str(self.child_pids),
                     'HERDR_ENV': '1', 'HERDR_PANE_ID': 'w1:p1', 'HERDR_SOCKET_PATH': '/tmp/herdr.sock'}
-        self.reader = self.home / load('install/plugins.py').SHARE / 'daily-log/skills/daily-log/scripts/agent_sessions.py'
-        self.reader.parent.mkdir(parents=True)  # the daily-log plugin's checkout, as the plugins step leaves it
+        self.reader = self.home / load('../features/herdr-title/scripts/herdr_title.py').SESSION_READER
+        self.reader.parent.mkdir(parents=True)  # the daily-log plugin's checkout
         shutil.copy(FAKE_SESSIONS, self.reader)
 
     def wait_for_children(self):
@@ -788,13 +788,13 @@ class QuietTest(Sandbox):
 
 
 class InstalledCopyTest(Sandbox):
-    """The hooks run from the installer's copy of the code, which holds no lib/install."""
+    """The hooks run from the installer's copy of the code, outside the checkout."""
 
     def find_reader(self):
         copy = self.home / 'copy'
         for folder in ('features/herdr-title', 'lib', 'scripts'):
             shutil.copytree(ROOT / folder, copy / folder,
-                            ignore=shutil.ignore_patterns('__pycache__', 'tests', 'install'))
+                            ignore=shutil.ignore_patterns('__pycache__', 'tests'))
         code = 'import herdr_title; found = herdr_title.agent_sessions(); print(found.__file__ if found else None)'
         ran = subprocess.run([sys.executable, '-c', code], text=True, capture_output=True, timeout=30,
                              cwd=copy / 'features/herdr-title/scripts', env=self.env)
@@ -846,7 +846,7 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(sorted(set(self.config[table].values()) - set(self.config['types'])), [], table)
 
     def test_skills_are_this_repos_and_outside_holds_the_rest(self):
-        ours = set(load('install/skills.py').repo_skills(ROOT))  # bundles (skills/git/) flattened
+        ours = set(repo_skills(ROOT))  # bundles (skills/git/) flattened
         self.assertEqual(sorted(set(self.config['skills']) - ours), [], 'named under skills, not in skills/')
         self.assertEqual(sorted(set(self.config['outside']) & ours), [], 'a skill of this repo under outside')
 
