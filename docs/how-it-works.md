@@ -31,7 +31,7 @@ scripts/             ai-dotfiles, install.sh, uninstall.sh, healthcheck.sh (entr
                      agent_hooks.ts (Pi's extension);
                      statusline.py (the status line Claude Code and Antigravity run) and
                      statusline.ts (Pi's footer, the same lines drawn natively);
-                     cloud_session.py (what a cloud session on this repo gets at start)
+                     cloud_session.py (a cloud session's start: this repo's, and every repo's folder hook)
   cloud/               environment.sh (a cloud environment's setup script) and setup.sh (what it runs)
   upstream/            the weekly docs sync and its pull request report
   tests/               unit tests for all of the above
@@ -530,7 +530,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
   every session started in it, whatever the repo. Paste `scripts/cloud/environment.sh`
   as the setup script of the environment the sessions use (here, Default), and set two variables:
   `AI_DOTFILES_FOLDER=<git URL of your folder>`, and the one the report's last line gives,
-  `CLAUDE_CODE_PLUGIN_DIRS=/opt/ai-plugins/daily-log:/opt/ai-plugins/web-clipper:/opt/ai-plugins/zkfy`.
+  `CLAUDE_CODE_PLUGIN_DIRS=/opt/ai-plugins/web-clipper:/opt/ai-plugins/zkfy`.
   The script clones this repo to `/opt/ai-dotfiles` and runs `scripts/cloud/setup.sh`:
 
   ```text
@@ -548,13 +548,15 @@ rules, settings and skills from their folder (below). On this repo, the committe
     - a setup script clones public repos but not private ones, which is why this repo is public;
     - the session loads what the setup writes into the VM's `~/.claude`;
     - plugins load through `CLAUDE_CODE_PLUGIN_DIRS`.
-  - **A session on this repo** in that environment also runs the repo's own hooks, so the commit
-    gate runs twice with one verdict.
+  - **A session on this repo** in that environment also runs the repo's own hooks, so with
+    `AI_DOTFILES_FOLDER` set the commit gate runs twice with one verdict. Its skills are those of the
+    installer release the folder names, not the branch's: an edit to a skill is not previewed there.
   - **Platforms.** This amends ADR-0005 Q3 (macOS only): a cloud session's Linux VM is a second
     platform, for Claude Code alone.
 - **A person's folder, through the one command** (#212). With `AI_DOTFILES_FOLDER=<git URL>` set,
   each session clones it and runs the command there. The folder is what brings rules, settings, core
-  skills and the commit gate; without it a session has the plugins and the `ai-dotfiles` command.
+  skills and the commit gate; without it a session has the plugins and the `ai-dotfiles` command, and
+  is told so at start.
 
   ```text
   SessionStart (VM's ~/.claude/settings.json)   scripts/cloud_session.py folder
