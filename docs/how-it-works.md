@@ -54,6 +54,12 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
 - **The plan** is shown first. A run that replaces a file the installer did not write, or removes one, waits for
   Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or
   that changed since it wrote it, before replacing or removing it.
+- **A shadowed rules file** (an `AGENTS.override.md` with content beside Codex's or Pi's) is a warning, and the rules
+  file is still written: the override is your file, and the rules take effect once you empty it.
+- **A hidden default model** (a Pi `defaultModel` that `enabledModels` leaves out after the merge) blocks that key
+  and its provider, and the rest of the run applies: it would write a value Pi then hides.
+- **A moved app folder** (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR` pointing elsewhere) is a warning
+  that names where the installer writes: the variable is yours, and may be set for this shell only.
 - **The core's copy.** The apps call the core long after a run, so the named features' code is copied
   into the versioned folder. The person's folder and this checkout can then move without breaking a hook.
 - **A cloud session** runs the same command on the folder `AI_DOTFILES_FOLDER` names (Cloud sessions).
