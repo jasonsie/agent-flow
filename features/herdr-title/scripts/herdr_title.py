@@ -111,7 +111,9 @@ sys.path.insert(0, str(REPO / 'scripts'))
 import agent_hooks  # noqa: E402  (the CLIs' hook formats, in the repo's scripts folder)
 
 CONFIG = SKILL / 'labels.json'
-SESSION_READER = 'daily-log/skills/daily-log/scripts/agent_sessions.py'  # in the plugins step's checkouts
+# From the home folder: the plugin checkout the old installer keeps. Written out here, since the hooks run
+# from a copy of the code that holds no installer.
+SESSION_READER = '.local/share/ai-dotfiles/plugins/daily-log/skills/daily-log/scripts/agent_sessions.py'
 ENV = 'HERDR_TITLE_STATE'
 DEFAULT_STATE = '~/.local/state/ai-dotfiles/herdr-title'
 KEEP_SECONDS = 7 * 24 * 3600
@@ -373,10 +375,7 @@ def pick(said, allowed):
 
 def agent_sessions():
     """The daily-log plugin's reader of the CLIs' transcripts, or None when the plugin is not installed."""
-    if str(REPO / 'lib/install') not in sys.path:
-        sys.path.append(str(REPO / 'lib/install'))  # appended: nothing of the hook's own is shadowed
-    import plugins  # noqa: E402  (where the plugins step keeps each checkout)
-    path = Path.home() / plugins.SHARE / SESSION_READER
+    path = Path.home() / SESSION_READER
     if not path.is_file():
         return None
     spec = importlib.util.spec_from_file_location('agent_sessions', path)
