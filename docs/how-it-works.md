@@ -549,9 +549,8 @@ rules, settings and skills from their folder (below). On this repo, the committe
   and hook files the run created, emptied of its entries; app folders; and, if you keep `home/`, its copies.
 - **A claimed file** (one that already matched `home/` before the first run) stays where it is when you take it
   out of `home/` unchanged, since the installer never wrote it. Its first replacement is backed up and waited for.
-- **Gaps.** The plan does not name a rules
-  file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
-  another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
+- **Gaps.** The plan does not name a rules file that an `AGENTS.override.md` hides, a Pi model that
+  `enabledModels` leaves out, or a CLI pointed at another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
 
 ## Standing decisions
 
