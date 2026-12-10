@@ -3,8 +3,7 @@
 A feature is a program this repo runs: in a session, beside one, on a schedule or in CI. Its folder
 holds its code, its tests, its skills and its declaration, feature.json; a folder that holds one is
 a feature, and it is on. Nothing lists the features anywhere else: the installer (lib/installer/
-core.py) and the door (lib/door.py) both find them here, in features/<name>/ and, until each one
-moves there, in skills/<name>/.
+core.py) and the door (lib/door.py) both find them here, in features/<name>/ (skills/<name>/ is read too).
 
 The declaration, checked strictly: an unknown key, a CLI the hook formats do not know, or an event a
 CLI does not hand over stops the install and the door, and the error names the file.
@@ -47,7 +46,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import agent_hooks  # noqa: E402  (the CLIs' hook formats: their kinds and tools)
 
 DECLARATION = 'feature.json'
-FOLDERS = ('features', 'skills')  # where a feature's folder is found: features/ once it has moved there
+FOLDERS = ('features', 'skills')  # where a feature's folder is found
 ACTIONS = ('edit', 'shell', 'read', 'ask', 'other')  # what a tool does (agent_hooks.Event.action)
 KEYS = {'version', 'cloud', 'hooks', 'commands'}
 HOOK_KEYS = {'module', 'order', 'budget', 'wants'}

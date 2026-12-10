@@ -1,4 +1,4 @@
-// Pi's footer, replaced by the status line Claude Code and Antigravity show (scripts/statusline.py):
+// Pi's footer, replaced by the status line Claude Code and Antigravity show (features/statusline/statusline.py):
 //
 //   📁 ~/repo  🌿 main  🤖 Claude Opus 5.5 · agy-cli · medium  📟 v1.7.0
 //   🧠 Context: 72% [=======---]
@@ -6,7 +6,7 @@
 //
 // Pi draws it natively, in its theme's colours, on every frame. `renderLines` turns a set of facts into
 // the lines and holds no Pi import, so node runs it alone: it passes the golden cases in
-// scripts/tests/statusline_cases.json, as statusline.py does, which keeps the two renderers in step.
+// features/statusline/tests/statusline_cases.json, as statusline.py does, which keeps the two renderers in step.
 // The extension gathers the facts: what is slow (git, the worktree record) once per session and per
 // branch change, the rest from Pi's context per frame. Pi sends no rate-limit windows, so line 3
 // shows the cost alone. Linked into ~/.pi/agent/extensions/ by

@@ -3,8 +3,8 @@
 
 Both CLIs run `ai-dotfiles statusline` (the `statusLine` key the statusline feature adds, lib/installer/apps/)
 whenever the session changes and show what it prints. Codex renders the same items itself from
-its `tui.status_line` list. Pi draws the same lines natively (scripts/statusline.ts), from the same
-facts; both renderers pass the golden cases in scripts/tests/statusline_cases.json. Up to three lines:
+its `tui.status_line` list. Pi draws the same lines natively (features/statusline/statusline.ts), from the same
+facts; both renderers pass the golden cases in features/statusline/tests/statusline_cases.json. Up to three lines:
 
   📁 ~/repo  🌿 main ⎇ agent-2  🤖 Fable 5.1 · max · ⚡fast  📟 v2.1.318
   🧠 Context: 93% [=========-]
@@ -289,7 +289,7 @@ def facts_of(data, git_info=None, now=None):
 
 
 def render_facts(facts, now=None, tz=None, paint=paint):
-    """The lines for one set of facts (scripts/tests/statusline_cases.json holds their shape and the
+    """The lines for one set of facts (features/statusline/tests/statusline_cases.json holds their shape and the
     cases every renderer passes); `now` and `tz` fix the clock and the zone reset times show in."""
     lines = [place_line(facts, paint), context_text(facts.get('context_left'), paint)]
     usage = usage_text(facts.get('windows') or [], facts.get('cost'), now, tz, paint)

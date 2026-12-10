@@ -20,7 +20,7 @@ COMMAND="${1:---help}"
 [ $# -eq 0 ] || shift
 
 case "$COMMAND" in
-  statusline) exec "${PYTHON:-python3}" "$SCRIPTS/statusline.py" "$@" ;;
+  statusline) exec "${PYTHON:-python3}" "$SCRIPTS/../features/statusline/statusline.py" "$@" ;;
   hook)
     # A Python linked at ~/.local/state/ai-dotfiles/python3 is used when present: the pyenv shim that
     # python3 resolves to in the session's folder costs about 150 ms per call and may pick a project's

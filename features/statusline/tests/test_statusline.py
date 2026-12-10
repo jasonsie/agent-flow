@@ -12,9 +12,10 @@ import time
 import unittest
 from unittest.mock import patch
 
-from support import ROOT, load
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts/tests'))  # support.py, the shared helpers
+from support import ROOT, load  # noqa: E402
 
-statusline = load('statusline.py')
+statusline = load('../features/statusline/statusline.py')
 sys.path.insert(0, str(ROOT / 'scripts'))
 import agent_hooks  # noqa: E402  (imported, not loaded by path: its dataclasses need sys.modules)
 
@@ -99,12 +100,12 @@ console.log(JSON.stringify(cases.map((c) => {
 
 @unittest.skipUnless(shutil.which('node'), "Node runs Pi's renderer here")
 class PiGoldenCasesTest(unittest.TestCase):
-    """scripts/statusline.ts, the renderer of Pi's footer, passes the same cases (and Pi's own)."""
+    """features/statusline/statusline.ts, the renderer of Pi's footer, passes the same cases (and Pi's own)."""
 
     def test_each_case_for_pi(self):
         with tempfile.TemporaryDirectory() as temp:
             driver = Path(temp) / 'driver.mjs'
-            driver.write_text(PI_DRIVER % (json.dumps(str(ROOT / 'scripts/statusline.ts')),
+            driver.write_text(PI_DRIVER % (json.dumps(str(ROOT / 'features/statusline/statusline.ts')),
                                            json.dumps(str(Path(__file__).parent / 'statusline_cases.json'))))
             done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)],
                                   capture_output=True, text=True, timeout=60)
@@ -143,14 +144,14 @@ process.exit(0);
 
 @unittest.skipUnless(shutil.which('node'), "Node runs Pi's footer here")
 class PiFooterExtensionTest(unittest.TestCase):
-    """scripts/statusline.ts as Pi loads it, with Pi's context faked: what it gathers reaches the lines."""
+    """features/statusline/statusline.ts as Pi loads it, with Pi's context faked: what it gathers reaches the lines."""
 
     def test_the_footer_gathers_pi_s_facts(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / 'work'
             folder.mkdir()
             driver = Path(temp) / 'driver.mjs'
-            driver.write_text(FOOTER_DRIVER % (json.dumps(str(ROOT / 'scripts/statusline.ts')), json.dumps(str(folder))))
+            driver.write_text(FOOTER_DRIVER % (json.dumps(str(ROOT / 'features/statusline/statusline.ts')), json.dumps(str(folder))))
             done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)], capture_output=True,
                                   text=True, timeout=60, env={**os.environ, 'HOME': temp})
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -336,7 +337,7 @@ class WorkNameTest(unittest.TestCase):
 
     def test_runs_as_a_script_with_the_state_in_place(self):
         self.keep('x', self.moved())
-        result = subprocess.run([sys.executable, str(ROOT / 'scripts/statusline.py')], input=json.dumps(self.agy()),
+        result = subprocess.run([sys.executable, str(ROOT / 'features/statusline/statusline.py')], input=json.dumps(self.agy()),
                                 capture_output=True, text=True, env=os.environ.copy())
         self.assertIn('🌿 fix/x', plain(result.stdout))
 
@@ -406,7 +407,7 @@ class MainTest(unittest.TestCase):
         self.assertEqual((status, out.strip()), (0, 'statusline: boom'))
 
     def test_runs_as_a_script(self):
-        result = subprocess.run([sys.executable, str(ROOT / 'scripts/statusline.py')], input=json.dumps(CLAUDE),
+        result = subprocess.run([sys.executable, str(ROOT / 'features/statusline/statusline.py')], input=json.dumps(CLAUDE),
                                 capture_output=True, text=True, env={**os.environ, 'HOME': HOME})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('🤖 Fable 5.1 · max  📟 v2.1.318', plain(result.stdout))
