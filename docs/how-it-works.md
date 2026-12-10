@@ -55,6 +55,15 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
   Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or
   that changed since it wrote it, before replacing or removing it. A file it would write or remove that changed
   after the plan was made stops the run, with nothing of it left written.
+- **A shadowed rules file** (an `AGENTS.override.md` beside Codex's with content, or beside Pi's even empty) is a
+  warning, and the rules file is still written: the override is your file. The rules take effect once you empty or
+  remove it for Codex, and once you remove it for Pi.
+- **A hidden default model** (a Pi `defaultModel` that `enabledModels` leaves out after the merge) blocks that key
+  and its provider, and the rest of the run applies: it would write a value Pi then hides. A default the file
+  holds that the merged `enabledModels` hides is a warning on every run, while `config.json` sets one of the three keys:
+  the default is yours, and Pi or a hand edit can hide it later.
+- **A moved app folder** (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR` pointing elsewhere) is a warning
+  that names where the installer writes: the variable is yours, and may be set for this shell only.
 - **The core's copy.** The apps call the core long after a run, so the named features' code is copied
   into the versioned folder. The person's folder and this checkout can then move without breaking a hook.
 - **A cloud session** runs the same command on the folder `AI_DOTFILES_FOLDER` names (Cloud sessions).
@@ -549,8 +558,6 @@ rules, settings and skills from their folder (below). On this repo, the committe
   and hook files the run created, emptied of its entries; app folders; and, if you keep `home/`, its copies.
 - **A claimed file** (one that already matched `home/` before the first run) stays where it is when you take it
   out of `home/` unchanged, since the installer never wrote it. Its first replacement is backed up and waited for.
-- **Gaps.** The plan does not name a rules file that an `AGENTS.override.md` hides, a Pi model that
-  `enabledModels` leaves out, or a CLI pointed at another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
 
 ## Standing decisions
 
