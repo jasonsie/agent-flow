@@ -86,8 +86,8 @@ Known limits, not bugs:
 ## A label is missing
 
 Check in this order: the session runs outside a Herdr pane; the CLI is Antigravity, which has
-no hook for a submitted prompt; the hooks are not installed (`ai-dotfiles install --dry-run`
-lists what is pending) or Codex's are not approved in `/hooks` (until then a Codex stop reads a
+no hook for a submitted prompt; the hooks are not installed (`npx ai-dotfiles check`, in your
+config folder, lists what is pending; `herdr-title` has to be in its `features`) or Codex's are not approved in `/hooks` (until then a Codex stop reads a
 bare `› wait`); Herdr's sidebar rows lack `state_text` (set up below); the session has had
 no typed prompt since it started; the session is a tmux teammate or a headless run, which
 never label a pane. A label that shows but never gets its type, or whose turn end stays
