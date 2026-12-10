@@ -534,16 +534,18 @@ rules, settings and skills from their folder (below). On this repo, the committe
   or removing it, and an app's settings, MCP or hook file each time it rewrites one. Backups go in
   `~/.local/state/ai-dotfiles/installer/backups/<time>/`, path for path. A file it replaced comes back when the name
   that placed the new one leaves `config.json`.
+- **Private files.** A settings, MCP or hook file the installer creates and the receipt are `0o600`, the backup
+  folders `0o700`; a file already there keeps its mode. A file an app's own command creates has the app's mode.
 - **A failed run** puts back every file it wrote, undoes each app command it ran and deletes the backups it
   made. A run that succeeds removes no backup.
 - **Going back a version** is typing the earlier version into `config.json` and running again.
 - **Leaving** is a `config.json` that names nothing, with `home/` deleted. The run removes what the installer
   placed and puts back each file it had replaced. What stays: the backups; each `default` key; the settings, MCP
   and hook files the run created, emptied of its entries; app folders; and, if you keep `home/`, its copies.
-- **A claimed file** (one that already matched `home/` before the first run) is backed up before a run first
-  replaces or removes it, and the run waits as for any replacement, because it was yours before the installer.
-- **Gaps.** New settings, MCP and hook files are `0o644`, and a file an app rewrote while the run waited is
-  overwritten ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
+- **A claimed file** (one that already matched `home/` before the first run) stays where it is when you take it
+  out of `home/` unchanged, since the installer never wrote it. Its first replacement is backed up and waited for.
+- **Gaps.** A file an app rewrote while the run waited is overwritten
+  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
   file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
   another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
 
