@@ -534,6 +534,8 @@ rules, settings and skills from their folder (below). On this repo, the committe
   or removing it, and an app's settings, MCP or hook file each time it rewrites one. Backups go in
   `~/.local/state/ai-dotfiles/installer/backups/<time>/`, path for path. A file it replaced comes back when the name
   that placed the new one leaves `config.json`.
+- **Private files.** A settings, MCP or hook file the installer creates and the receipt are `0o600`, the backup
+  folders `0o700`; a file already there keeps its mode. A file an app's own command creates has the app's mode.
 - **A failed run** puts back every file it wrote, undoes each app command it ran and deletes the backups it
   made. A run that succeeds removes no backup.
 - **Going back a version** is typing the earlier version into `config.json` and running again.
@@ -542,8 +544,8 @@ rules, settings and skills from their folder (below). On this repo, the committe
   and hook files the run created, emptied of its entries; app folders; and, if you keep `home/`, its copies.
 - **A bug:** a file that already matched `home/` before the first run is removed, with no backup, when it leaves
   `home/` ([#327](https://github.com/jasonsie/ai-dotfiles/issues/327)).
-- **Gaps.** New settings, MCP and hook files are `0o644`, and a file an app rewrote while the run waited is
-  overwritten ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
+- **Gaps.** A file an app rewrote while the run waited is overwritten
+  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
   file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
   another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
 
