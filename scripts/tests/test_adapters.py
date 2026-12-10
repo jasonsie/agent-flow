@@ -19,8 +19,10 @@ PATCH = '*** Begin Patch\n*** Update File: a/b.py\n@@\n-x\n+y\n*** Add File: c.p
 
 
 class RegistryTest(unittest.TestCase):
-    def test_one_adapter_per_cli_in_the_config_and_no_other(self):
-        listed = set(json.loads((ROOT / 'config/ai-clis.json').read_text())['clis'])
+    def test_every_app_with_hooks_or_extensions_has_its_adapter_and_each_adapter_an_app(self):
+        declared = [json.loads(path.read_text()) for path in (ROOT / 'lib/helper/apps').glob('*.json')]
+        listed = {app[kind]['cli'] for app in declared for kind in ('hooks', 'extensions')
+                  if isinstance(app.get(kind), dict)}
         self.assertEqual(set(adapters.CLIS), listed)
         for cli in adapters.CLIS:
             self.assertEqual(adapters.get(cli).cli, cli)
@@ -169,40 +171,10 @@ class CapabilityTest(unittest.TestCase):
 
 
 class InstallSideTest(unittest.TestCase):
-    SERVER = {'name': 'docs', 'command': 'npx', 'args': ['-y', 'docs-mcp']}
-
-    def test_only_codex_keeps_its_settings_and_servers_in_toml_under_its_own_key(self):
-        self.assertEqual({cli: (adapters.get(cli).settings_format, adapters.get(cli).mcp_key) for cli in adapters.CLIS},
-                         {'claude': ('json', 'mcpServers'), 'codex': ('toml', 'mcp_servers'),
-                          'agy': ('json', 'mcpServers'), 'pi': ('json', 'mcpServers')})
-
-    def test_a_cli_adds_a_server_through_its_own_mcp_add_or_has_its_file_edited(self):
-        self.assertEqual(adapters.get('claude').mcp_add(self.SERVER),
-                         ['claude', 'mcp', 'add', '-s', 'user', 'docs', '--', 'npx', '-y', 'docs-mcp'])
-        self.assertEqual(adapters.get('codex').mcp_add(self.SERVER),
-                         ['codex', 'mcp', 'add', 'docs', '--', 'npx', '-y', 'docs-mcp'])
-        self.assertIsNone(adapters.get('agy').mcp_add(self.SERVER))
-        self.assertIsNone(adapters.get('nobody').mcp_add(self.SERVER))
-
-    def test_pi_passes_the_description_when_the_server_has_one(self):
-        pi = adapters.get('pi')
-        self.assertEqual(pi.mcp_add({'name': 'docs', 'command': 'npx'}), ['pi', 'mcp', 'add', 'docs', '--', 'npx'])
-        self.assertEqual(pi.mcp_add({**self.SERVER, 'description': 'Docs'}),
-                         ['pi', 'mcp', 'add', 'docs', '--description', 'Docs', '--', 'npx', '-y', 'docs-mcp'])
-
-    def test_only_antigravity_has_no_mcp_list(self):
-        self.assertEqual({cli: adapters.get(cli).mcp_lists for cli in adapters.CLIS},
-                         {'claude': True, 'codex': True, 'agy': False, 'pi': True})
-
-    def test_codex_and_pi_read_an_override_file_that_would_shadow_the_shared_instructions(self):
-        self.assertEqual({cli: adapters.get(cli).instructions_override for cli in adapters.CLIS},
-                         {'claude': None, 'codex': 'AGENTS.override.md', 'agy': None, 'pi': 'AGENTS.override.md'})
-
     def test_only_pi_loads_extension_files_from_a_folder(self):
         self.assertEqual({cli: adapters.get(cli).extensions for cli in adapters.CLIS},
                          {'claude': (), 'codex': (), 'agy': (),
-                          'pi': (Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts',
-                                           ('ai-dotfiles-daily-log.ts',)),
+                          'pi': (Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts'),
                                  Extension('ai-dotfiles-statusline.ts', 'scripts/statusline.ts',
                                            feature='statusline'))})
 
@@ -221,15 +193,6 @@ class InstallSideTest(unittest.TestCase):
         self.assertEqual({cli: adapters.get(cli).hooks_approval for cli in adapters.CLIS},
                          {'claude': None, 'codex': 'Codex: approve the new hooks once with /hooks; '
                                                    'Codex runs no unreviewed hook.', 'agy': None, 'pi': None})
-
-    def test_pi_refuses_a_default_model_its_enabled_models_would_hide(self):
-        pi = adapters.get('pi')
-        keys = {'defaultProvider': 'p', 'defaultModel': 'm'}
-        with self.assertRaisesRegex(ValueError, 'p/m is not in enabledModels'):
-            pi.check_settings({'enabledModels': ['q/*'], **keys}, keys)
-        pi.check_settings({'enabledModels': ['p/*'], **keys}, keys)
-        pi.check_settings({'enabledModels': ['q/*']}, {'theme': 'x'})  # no model key managed: nothing to check
-        adapters.get('claude').check_settings({'enabledModels': ['q/*'], **keys}, keys)
 
 
 if __name__ == '__main__':

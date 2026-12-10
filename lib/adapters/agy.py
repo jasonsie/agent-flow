@@ -19,4 +19,3 @@ class Antigravity(Adapter):
     hook_entry_prefix = 'ai-dotfiles-hook-'
     retired_hook_entries = ('ai-dotfiles-daily-log-tool', 'ai-dotfiles-daily-log-stop',
                             'ai-dotfiles-worktree-guard-pre', 'ai-dotfiles-small-commits-pre')
-    mcp_lists = False  # it has no `mcp list` and no `mcp add`: its mcp_config.json is read and edited
