@@ -23,7 +23,8 @@ import open_pr  # noqa: E402
 
 KEY = 'approve.reviewer'
 NO_REVIEWER = 3
-APPROVAL = 'Approved: the owner reviewed this branch locally and said so.'
+# Either the owner or an agent they let land runs this, so the text claims no one's review.
+APPROVAL = 'Approved by `ai-dotfiles approve`, the step that lands this branch.'
 
 
 def cached_reviewer():
