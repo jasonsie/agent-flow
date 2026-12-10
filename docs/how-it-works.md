@@ -574,8 +574,8 @@ gets its setup from the committed `.claude/settings.json`:
   - **A hook, not the setup script:** the setup script does not see the environment's variables.
   - **Left out:** the skills in `config/cloud.json`'s `local_only`, a plugin's of the same name too, and each
     core feature whose skills are all in that list.
-  - **Beside the old installer:** where the folder places a file over one of its links, the folder wins. Its
-    `ai-dotfiles` command, core skill links and door entry stay.
+  - **Beside the old installer:** where the folder places a file or a core link (the `ai-dotfiles` command, a
+    core skill) over one of its links into the checkout, the folder wins. Its door entry stays.
   - **The installer version** `config.json` names does the run, so it must be one that knows cloud runs.
   - **A failure** leaves what the cloud setup installed.
   - **No login kept:** a user name or password in an `http(s)` address is taken out of the clone's remote
