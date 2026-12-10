@@ -539,6 +539,74 @@ rules, settings and skills from their folder (below). On this repo, the committe
   file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
   another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
 
+## Standing decisions
+
+What still governs the code from the design of the installer (spec #191). The code cites these numbers;
+the interview they came from is in git history.
+
+**Scope and shape**
+
+- **D1** The installer is for anyone, each with their own folder, so nothing of the owner's ships in it.
+- **D4, D5, D45, D50** The core is small: the installer, the door and the adapters, plus the features this
+  repo's hooks and skills need. Other collections are plugins, whose programs and app installs are not this
+  repo's (**R9**: config only).
+- **D8** `reference/dotfiles` is the template of a person's folder, not a plugin.
+- **D10, D56** One `config.json` says what is on; `home/` mirrors `~`.
+- **D14** macOS and Linux; Windows is refused. The flow switch's dialog has a terminal form for Linux.
+- **D15** The run is Python 3.11, standard library only; `npx` is a thin Node downloader.
+- **D49** The name `ai-dotfiles` stays until this repo and the app-side one are joined.
+- **D57** The tool is called the installer (issues up to #214 call it the helper).
+- **D58** The repo's layout is the one under Layout.
+
+**The run**
+
+- **D13, D48** A plugin entry names a source and an exact version; a repo source is fetched at a tag. No
+  `latest` and no range.
+- **D44** Offline means the install: what an app fetches when it runs is the app's business. Nothing checks
+  for updates by itself.
+- **D16, D17, D18** The person's folder wins, and what will happen is shown before it happens. A run that
+  replaces or removes a file waits for a key when a terminal is there, and no flag changes that.
+- **D32, D43** No store of plugins is kept: they are fetched into a temporary folder that is deleted. The
+  one folder that stays is the core's code, which hooks call long after the run.
+- **D35, D36** `config.lock.json` (committed) says what was installed; `.local/installed.json` (ignored)
+  says which paths this machine got.
+- **D46, D47** A run takes off what `config.json` stopped naming, only what the receipt lists, so there is
+  no uninstall.
+- **D55** Tests go through three seams: the run over three folders, the `npx` command with folders as
+  sources, and the door.
+
+**The pipe and the adapters**
+
+- **D22, D23** The core adapts a plugin's content to each app's format; what a plugin ships for one tool is
+  ignored. A feature an app lacks is documented, not emulated.
+- **D24, D25** A plugin goes through the check and the adapter once; one that already exists, with the same
+  version, files and adapter revision, is skipped.
+- **D26, D34, D51** One command fetches, checks, adapts, plans, waits and writes. The pipe runs in Python,
+  so a plugin placed by hand is checked too.
+- **D27** Skills, commands and personas are carried; hooks, MCP servers, extensions and PATH commands are
+  not.
+- **D28** On a name clash the earlier plugin wins and the plan names the loser.
+- **D29** The security check is static and offline: it blocks clear tampering and only notes risky code.
+- **D30** `which-skill` is generated from the skills actually installed, so it never points at a missing one.
+- **D37** A person may add their own pipe scripts; a plugin never brings a step.
+- **D52** A bundle holds the installer and the plugins with their checksums; the folder travels by itself.
+
+**The apps and the files**
+
+- **D2** The shipped config names no model.
+- **D19** `init` copies what the person already has, so the first run changes none of it.
+- **D20** A command uses the folder it is run in: no flag, no remembered path.
+- **D21** A feature runs only when `config.json` names it, and `init` names them all.
+- **D38** Codex, Pi, Gemini CLI and Copilot CLI read one skill folder, so a skill is written there once.
+- **D39** The Claude desktop app gets no files: its config holds credentials, and its Code tab reads Claude
+  Code's.
+- **D40** Gemini CLI and Antigravity are two apps that share `~/.gemini/GEMINI.md`.
+- **D41** A named app gets its files whether or not it is installed; installing it is the person's job.
+- **D42** An MCP server is added through the app's own command when the app is there, else written into its
+  file.
+- **D53, D54** Global rules are one `rules.md`; a `home/` file is a copy, and a copy changed on the machine
+  is backed up and replaced.
+
 ## Glossary
 
 - **Installer:** the tool this repo ships, run by `npx ai-dotfiles` or a bundle's `install.sh`. Issues up
