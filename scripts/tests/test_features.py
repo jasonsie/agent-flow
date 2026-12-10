@@ -25,8 +25,8 @@ class Fixture(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
-    def declare(self, name, data, top='features'):
-        folder = self.root / top / name
+    def declare(self, name, data):
+        folder = self.root / 'features' / name
         folder.mkdir(parents=True)
         (folder / 'hook.py').write_text('def hook(event):\n    return None\n')
         (folder / 'cmd.py').write_text('print("ran")\n')
@@ -47,18 +47,12 @@ class FindTest(Fixture):
             for command in feature.commands.values():
                 self.assertTrue(command.run.is_file(), command.name)
 
-    def test_a_folder_with_a_declaration_is_a_feature_in_features_or_skills_and_order_decides(self):
+    def test_a_folder_with_a_declaration_is_a_feature_and_order_decides(self):
         self.declare('late', {**GOOD, 'hooks': {**GOOD['hooks'], 'order': 9}})
-        self.declare('early', {**GOOD, 'hooks': {**GOOD['hooks'], 'order': 1}}, top='skills')
-        (self.root / 'skills' / 'plain').mkdir()  # a skill with no declaration is no feature
+        self.declare('early', {**GOOD, 'hooks': {**GOOD['hooks'], 'order': 1}})
+        (self.root / 'features' / 'plain').mkdir()  # a folder with no declaration is no feature
         self.declare('commands-only', {'version': 1, 'cloud': True})
         self.assertEqual([f.name for f in features.find(self.root)], ['commands-only', 'early', 'late'])
-
-    def test_two_features_with_one_name_are_refused(self):
-        self.declare('twin', GOOD)
-        self.declare('twin', GOOD, top='skills')
-        with self.assertRaisesRegex(ValueError, 'a second feature named twin'):
-            features.find(self.root)
 
     def test_what_a_feature_wants(self):
         feature = features.load(self.declare('a', GOOD))

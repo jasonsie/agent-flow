@@ -1,226 +1,145 @@
 # How it works
 
-This repository is the single source of the owner's global AI CLI setup. You edit
-sources here; scripts apply them to each CLI's native folders; a healthcheck reads the
-live state back. Earlier decision records (ADRs and finished plans) are in git history:
-`git show 3507344:docs/adr/`.
+This repository holds the **installer**, the tool that sets up a person's AI tools from a folder the
+person owns, and the core features it can turn on. You edit sources here; the installer copies and
+merges them into each app's native files. What one person wants on their machine lives in their own
+folder, not here. Earlier decision records are in git history: `git show 3507344:docs/adr/`.
 
 ## Layout
 
 ```text
-config/              the sources the installers apply
-  ai-clis.json         which CLIs are on, and where each one reads things
-  global-agents.md     the rules every CLI loads in every project
-  cli-settings.json    per-CLI `enforce` and `default` settings keys
-  mcp-servers.json     MCP servers shared by the CLIs
-  plugins.json         the plugin list: each plugin's GitHub source, pin and target CLIs
-  upstream-docs.json   the documentation sources mirrored into docs/upstream/
-  cloud.json           the skills cloud sessions leave out, each with the reason
-skills/              shared skills; skills.lock pins adapted ones; worktree-guard/ holds its hook,
-                     declared in its feature.json; git/ a bundle: the git step
-                     skills and approve; web-teardown/ the web-teardown command,
-                     its pinned tool list and a reference per question
-features/            a folder per feature, moved here one at a time: its code, tests, skill
-                     and feature.json together; small-commits/ and herdr-title/ are the first two
-lib/                 features.py (each feature's feature.json, found by its folder) and door.py
-                     (`ai-dotfiles hook`: one call per event runs every feature that wants it)
-  install/             installer.py (shared by every step), steps.py (the one ordered list of steps),
-                       run.py (install, uninstall, check and help over that list) and one file per step
-scripts/             ai-dotfiles, install.sh, uninstall.sh, healthcheck.sh (entry points);
-                     agent_hooks.py (the CLIs' hook formats behind one interface);
-                     agent_hooks.ts (Pi's extension);
-                     statusline.py (the status line Claude Code and Antigravity run) and
-                     statusline.ts (Pi's footer, the same lines drawn natively);
-                     cloud_session.py (a cloud session's start: this repo's, and every repo's folder hook)
-  cloud/               environment.sh (a cloud environment's setup script) and setup.sh (what it runs)
-  upstream/            the weekly docs sync and its pull request report
-  tests/               unit tests for all of the above
-docs/
-  how-it-works.md      this file
-  agents/              the engineering skills' setup: issue tracker, triage labels, domain docs
-  upstream/            machine-written mirrors of upstream docs, their indexes, and the skill catalogs
+package.json           the installer's package; bin/ is what `npx ai-dotfiles` runs (and `pack`)
+install.sh             runs the installer on a person's folder; also run by hand from a bundle
+lib/                   features.py (each feature's feature.json), door.py (`ai-dotfiles hook`),
+                       commands.py, hook_entries.py, adapters/ (one per CLI)
+  installer/           the installer: folder.py, run.py, adapt.py, security.py, pipe.py,
+                       settings.py, mcp.py, core.py (core.json) and apps/<id>.json, one per app
+features/              one folder per core feature: its code, tests, skills and feature.json
+                       (small-commits, herdr-title, worktree-guard with worktree-flow, git,
+                       statusline, upstream-docs)
+skills/                this repo's own skills, each a core feature; skills.lock pins adapted ones
+starter/               what `init` writes into a new folder
+scripts/               ai-dotfiles (the command), agent_hooks.py and agent_hooks.ts (the CLIs'
+                       hook formats), cloud_session.py, cloud/ (a cloud environment's setup),
+                       upstream/ (the weekly docs sync), tests/
+config/                this repo's own lists: cloud.json, upstream-docs.json
+docs/                  how-it-works.md, installer-folder.md, agents/, upstream/ (mirrors)
 .claude/settings.json  the hooks a cloud session on this repo runs; see Cloud sessions
 ```
 
 ## The flow
 
 ```text
-YOU EDIT                          APPLIED BY lib/install/ (ai-dotfiles = install.sh)   LANDS IN
-config/ai-clis.json           ─►  every step: which CLIs, and their paths  ─►  (the CLIs switched on)
-config/global-agents.md       ─►  instructions.py (symlinks)               ─►  each CLI's global instruction file
-config/cli-settings.json      ─►  settings.py (merges listed keys)         ─►  settings.json / config.toml
-features/statusline/statusline.py         ─►  settings.py (the statusLine keys run it) ─►  Claude Code's and Antigravity's status line
-features/statusline/statusline.ts         ─►  skills.py (links it as an extension)     ─►  Pi's footer
-config/mcp-servers.json       ─►  mcp.py (native `mcp add`, or a merge)    ─►  Claude Code, Codex, Pi, Antigravity
-config/plugins.json           ─►  plugins.py (each CLI's plugin manager)   ─►  each CLI's plugin store; ~/.local/bin/<command>
-skills/<name>/                ─►  skills.py (links)                        ─►  every CLI's skill folder
-scripts/ai-dotfiles           ─►  skills.py (link)                         ─►  ~/.local/bin
-skills/web-teardown/scripts/ ─►  skills.py (link)                         ─►  ~/.local/bin/web-teardown
-skills/*/feature.json         ─►  hooks.py (one door entry per event)      ─►  each CLI's hook file: ai-dotfiles hook
-features/herdr-title/         ─►  herdr_title.py (labels.json, each call)  ─►  the label on the agent's row in Herdr
-scripts/agent_hooks.ts        ─►  skills.py (link)                         ─►  Pi's extension folder; it calls the door
-                                  installer.py: reads ai-clis.json; the safe writes every step shares
-                                  scripts/healthcheck.sh checks the live state
+A PERSON'S FOLDER          `npx ai-dotfiles`, typed in it
+config.json           ─►   fetch the installer and the plugins into a temporary folder
+rules.md, home/       ─►   install.sh: each plugin through the pipe ─► plan ─► wait ─► write
+nodes/
+config.lock.json      ◄─   what was installed (committed)
+.local/installed.json ◄─   the receipt (git-ignored)
 
-WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─► docs/upstream/ on branch upstream-sync ─► review PR
+ON THE MACHINE
+each app's folders               real files: skills, commands, personas, rules, settings keys,
+                                 MCP servers, hook entries; the home/ copies
+~/.local/share/ai-dotfiles/<v>/  the core's code
+~/.local/bin/ai-dotfiles         linked into it
+a hook fires                ─►   ai-dotfiles hook (the door) ─► every feature that wants it
+
+WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─► docs/upstream/ ─► review PR
 ```
 
-`install.sh` writes by default; `--dry-run` previews; `--target=<cli>` limits a run to one
-CLI listed in `config/ai-clis.json`. Each step is idempotent: a second run reports 0
-changes. `ai-dotfiles` (linked on the first run) wraps the entry points from any folder:
-`install`, `update` (fast-forward pull of `main` on a clean tree, then install),
-`uninstall`, `check`.
+- **Commands.** `npx ai-dotfiles init` writes a new folder from what the machine has. `npx ai-dotfiles` runs the
+  whole flow. `check` prints the plan and writes nothing. `pack` writes `bundle.tgz` for a machine with no network,
+  where its `install.sh` does the run. The name `ai-dotfiles` is not registered on npm, so never type the bare form:
+  type `npx github:jasonsie/ai-dotfiles#v<version>` where this page says `npx ai-dotfiles`.
+- **The plan** is shown first. A run that replaces a file the installer did not write, or removes one, waits for
+  Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or
+  that changed since it wrote it, before replacing or removing it.
+- **The core's copy.** The apps call the core long after a run, so the named features' code is copied
+  into the versioned folder. The person's folder and this checkout can then move without breaking a hook.
+- **A cloud session** runs the same command on the folder `AI_DOTFILES_FOLDER` names (Cloud sessions).
 
-Run in a linked worktree (`.claude/worktrees/<name>`, which `ship-pr` deletes), the steps read
-what they install from the worktree but name the main checkout in every link
-(`installer.live_root()`); hook entries name no checkout, since each runs the door. So
-`--dry-run` there previews what installing will change once the work merges, and the
-healthcheck measures this Mac against the main checkout; its tests and portability check stay
-the worktree's. Something the work adds, such as a new skill, is linked
-before the main checkout has it, so install for real from the main checkout after the merge.
+Every field of the folder, each command and the security check are in
+[installer-folder.md](installer-folder.md).
 
-## Which CLIs: config/ai-clis.json
+## A person's folder
 
-Each entry names a CLI, switches it `on` or off, and says where it reads its global
-instructions, settings, MCP servers, skills and, where it has them, hooks (`hooks`) or
-extensions (`extensions`, Pi). Paths start with `~/`. The file is checked strictly: a
-missing or unknown key, an `on` that is not `true` or `false`, or a CLI the steps have no
-code for stops the run.
+`config.json` is the one file that says what a person wants: the installer version, the **apps**, core
+features, plugins, pipe steps, settings keys and MCP servers. Beside it, `rules.md` is the global rules
+every AI tool gets, `home/` mirrors the home folder for files the person writes, and `nodes/` holds their
+own pipe steps. The owner's folder is the repo
+[jasonsie/my-config](https://github.com/jasonsie/my-config).
 
-- **The file is the desired state.** A run installs for each CLI switched on and takes out
-  of each CLI switched off what this repo put there: the instruction link (the original
-  comes back), skill links, hook entries and Pi's extension. Settings keys and MCP servers
-  stay, as with any uninstall.
-  A CLI switched off gets no folders created.
-- **A shared folder stays while any CLI that is on reads it** (`~/.agents/skills`, for
-  Codex and Pi).
-- **`--target` only narrows a run** to one CLI; `all` means every CLI in the file, on or
-  off. `uninstall` removes for every selected CLI whatever its switch.
-- **How each CLI's files are edited stays in code:** Codex settings are TOML, each CLI
-  has its own `mcp add`, hook events differ, and Pi takes an extension.
+- **The folder is the desired state.** A run installs what it names and takes off what it stopped naming.
+- **Versions are exact** and only the person's edit moves one. The lock records what was installed.
+- **An app is on when its key is in `apps`.** An app not named is never touched.
 
-`uninstall.sh` runs each step's `--uninstall` in reverse order and removes whatever points
-into this repo: instruction links (restoring the file from before the first install),
-skill links, hook entries, Pi's extension, the command links, and a settings key whose value
-runs this repo's command (the status line). The other settings keys and the MCP servers stay
-and are listed, because they hold no repo paths and could be the user's own. After it,
-deleting the repo breaks nothing.
+## Where each app reads things
 
-## Where each CLI reads things
+Each app has one declaration in `lib/installer/apps/<id>.json`: where it reads skills, commands,
+personas, rules, settings, MCP servers and hooks, and the command that shows it is installed. The paths
+and formats are tabled in [installer-folder.md](installer-folder.md#the-apps). The differences that
+shape a feature:
 
 | | Claude Code | Codex CLI | Pi | Antigravity (CLI and IDE) |
 |---|---|---|---|---|
-| Global instructions | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | `~/.pi/agent/AGENTS.md` | `~/.gemini/GEMINI.md` |
 | Project instructions | `CLAUDE.md`; `AGENTS.md` when no `CLAUDE.md` exists | `AGENTS.md` | `AGENTS.md`, else `CLAUDE.md` | `AGENTS.md`, `GEMINI.md` |
-| User skills | `~/.claude/skills` | `~/.agents/skills` | `~/.agents/skills`, `~/.pi/agent/skills` | `~/.gemini/config/skills` |
-| Settings file | `~/.claude/settings.json` | `~/.codex/config.toml` | `~/.pi/agent/settings.json` | `~/.gemini/antigravity-cli/settings.json` |
-| MCP servers | `~/.claude.json` via `claude mcp add` | `config.toml` via `codex mcp add` | `~/.pi/agent/mcp.json` via `pi mcp add` | `~/.gemini/config/mcp_config.json`, merged (no `mcp add`) |
-| Hooks | `~/.claude/settings.json` (`hooks`) | `~/.codex/hooks.json`, run after approval in `/hooks` | none; `~/.pi/agent/extensions/*.ts` | `~/.gemini/config/hooks.json` |
-| Status line | `statusLine` in `settings.json` runs `ai-dotfiles statusline` | `tui.status_line` in `config.toml`: Codex's own items | `~/.pi/agent/extensions/ai-dotfiles-statusline.ts` replaces the footer, drawing the same lines | `statusLine` in `settings.json` runs the same script |
-| MCP server guidance | server instructions | server instructions | only the `description` in `mcp-servers.json` | not documented |
+| Hooks | `~/.claude/settings.json` | `~/.codex/hooks.json`, run after approval in `/hooks` | none; extension files in `~/.pi/agent/extensions/` | `~/.gemini/config/hooks.json` |
+| Status line | runs `ai-dotfiles statusline` | `tui.status_line`: Codex's own items | an extension draws the footer | runs the same command |
+| MCP server guidance | server instructions | server instructions | server instructions | not documented |
 | Explicit-only skill | `disable-model-invocation: true` | `agents/openai.yaml`: `policy.allow_implicit_invocation: false` | `disable-model-invocation: true` | none documented; may load implicitly |
 
-The installers read the paths in the first six rows from `config/ai-clis.json`. To move
-a CLI's folder, edit its paths there; `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and
-`PI_CODING_AGENT_DIR` are never read for paths, and a run warns when one is set and
-disagrees with the file.
+Gemini CLI and Copilot CLI get what each has a format for, but no hooks: the door does not speak theirs.
+Codex can be checked without a model call: `codex debug prompt-input "hi"` prints what it would send.
 
-Checked at runtime on 2026-10-16 and 2026-10-17: every CLI loads the global file and a
-project `AGENTS.md`, and lists the `grilling` skill. Codex can be checked
-without a model call: `codex debug prompt-input "hi"` prints what it would send.
+## Plugins and the pipe
 
-## Plugins: config/plugins.json
+A **plugin** is a package in its own repo, in the Claude Code plugin format, listed in a person's
+`config.json` with a `name`, a `source` and an exact `version`. A repo source is fetched at the tag
+`<name>--v<version>`. The installer takes each plugin through the **pipe** on a temporary copy: the
+security check, then any script of the person's, then the adapter.
 
-A plugin is an installable bundle (skills, commands, agents, hooks, MCP servers, commands
-for PATH) kept in its own GitHub repo. `config/plugins.json` lists the ones every Mac gets,
-the way `package.json` lists dependencies; npm's `install` and `uninstall` are the model,
-nothing more. Each entry names a plugin (its key is the manifest's `name`), its GitHub
-`source` (a repo whose root is the plugin), an exact `version` (the pin) and the `targets`
-it goes to. The plugins step installs the pin's release tag, `<name>--v<version>`, through
-each CLI's own plugin manager, and reads the CLI back afterwards: a CLI can report success
-and keep the old version.
+- **The security check** blocks a plugin whose files do not match what was fetched or locked, whose
+  `package.json` is missing or names another version, that has a link leading outside it, an install
+  script, or invisible characters. It runs offline and never runs plugin code.
+- **The adapter adapts a plugin's format:** it writes the plugin's skills, commands and personas in each
+  app's own format. A kind an app cannot load is named in the plan and not written.
+- **Not carried:** a plugin's hooks, MCP servers, extensions and commands for PATH. The plan names each.
+  A plugin's `bin/` is therefore not on PATH ([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)),
+  and a plugin's declared dependencies are not checked
+  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)).
+- **On a name clash** the earlier plugin in `config.json` places the item, and the plan names the other.
+- **A plugin stands on its own:** others install it through each tool's own plugin manager. The
+  `portable-plugin` skill has the rules for that.
 
-| | Claude Code | Codex CLI | Pi | Antigravity |
-|---|---|---|---|---|
-| Install | `plugin marketplace add <repo>#<tag>`, then `plugin install` | `plugin marketplace add <repo> --ref <tag>`, then `plugin add` | `pi install git:github.com/<repo>@<tag>` | `agy plugin install <repo URL>/tree/<tag>` |
-| Move to a new pin | set the ref in `extraKnownMarketplaces`, `marketplace add` again, `plugin update` | set `ref` under `[marketplaces.<name>]`, `plugin marketplace upgrade` | `pi install` at the new tag | `agy plugin install` at the new tag |
-| Remove | `plugin uninstall`; the marketplace too when nothing else uses it | `plugin remove` | `pi remove` | `agy plugin uninstall` |
-| Read back | `plugin list --json` | `plugin list --json` | `settings.json` (`packages`) | `plugin list --json` |
-| Plugin `bin/` on PATH | yes, after the user's own entries | no | no | no |
-
-Rules the step follows:
-
-- **Before any change:** every tag it needs exists on GitHub (a missing one stops the run
-  and prints `claude plugin tag --push`), and each plugin's manifest at its tag agrees with
-  the list: named as its key, every dependency it declares listed, aimed at the same CLIs,
-  pinned inside its range (`^`, `~`, exact, `>=`). Dependencies are listed with their own
-  pin, like strict peer dependencies; nothing is resolved.
-- **Only ai-dotfiles moves versions.** Claude's managed marketplaces get `autoUpdate: false`;
-  Claude's own auto-update would otherwise move a dependency past its pin.
-- **Commands on PATH, like an npm global install.** For a plugin whose `bin/` holds
-  executables, one checkout at the tag lives in `~/.local/share/ai-dotfiles/plugins/<name>`
-  and each command is linked into `~/.local/bin`, so it runs the same in every CLI and the
-  shell. A name there that is not absent or our link stops the run. An unchanged pin is
-  checked offline (`git describe` in the checkout).
-- **The list controls only what it names.** Dropping a plugin, or a CLI from its targets,
-  removes it there on the next install, only where the receipt says the step installed it.
-  A plugin a CLI already had when first listed is taken over: moved to its pin, recorded as
-  such, never removed. A CLI switched off, and `ai-dotfiles uninstall`, leave plugins, links
-  and checkouts in place and list them, like MCP servers.
-- **A plugin the user disabled stays disabled;** the step never runs a command that would
-  re-enable it.
-- **Gaps are the plugin's job.** ai-dotfiles distributes; it never adapts content. A feature a
-  CLI cannot load as shipped is filled with that CLI's own feature where one exists (commands
-  as skills, Antigravity's own `hooks.json` and `mcp_config.json`, a Pi extension for hooks
-  and MCP), else documented. The rules, with the facts behind them and the trial-install
-  commands, are the `portable-plugin` skill. Every plugin in `config/plugins.json` goes to all
-  four CLIs.
-- **Matt Pocock's skills are a plugin.** The adapted copies (`grilling`, `tdd`, `to-spec` and
-  the rest) live in the owner's fork, sieener/skill, released as `mattpocock-skills`; this repo
-  keeps only `which-skill`, which routes to them by bare name. Claude Code and Codex list them
-  as `mattpocock-skills:<skill>`.
-
-Adding, bumping or removing a plugin is a hand edit of `config/plugins.json`, applied by
-`ai-dotfiles install`; a release in a plugin repo ends by bumping its pin here. `ai-dotfiles
-check` needs nothing plugin-specific: the step is idempotent, so a missing plugin, a wrong
-version or a plugin to remove shows up as a pending change.
+Matt Pocock's skills are a plugin: the adapted copies (`grilling`, `tdd`, `to-spec` and the rest) live in
+the owner's fork, sieener/skill, released as `mattpocock-skills`.
 
 ## Principles
 
-- **Shared behavior, native differences.** The same intent reaches each CLI through its
-  native surface. A missing capability is documented, never shimmed. The shell is the one
-  surface all four CLIs share, so `web-teardown` drives its own pinned browser from there; the
-  CLIs' built-in browsers are neither used nor emulated.
-- **Link what is read-only; merge what a CLI writes.** Instruction files and skills are
-  symlinks to one source. Settings files are never linked, because each CLI writes its
-  own state into them; only listed keys are merged.
-- **Global only what applies everywhere.** The global agents file
-  (`config/global-agents.md`) is loaded into every session of every project, so it holds
-  only rules true in every repository and every CLI. Everything else lives in a project's
-  `AGENTS.md` or in a skill, which loads on demand.
-- **Never write through a link.** A CLI's memory or rule-saving feature must not edit the
-  shared file; `~/.gemini/config/AGENTS.md`, where Antigravity appends rules, is never linked.
-  The one deliberate exception is the `house-style` skill, which writes its `STYLE.md` and
-  `templates/` in this repo on a branch: live in every CLI at once through the links; the
-  merge keeps them.
-- **Portable across Macs.** No usernames, checkout paths, or Homebrew prefixes in `config/`
-  or `scripts/`; scripts resolve their own location. The healthcheck enforces this.
-- **Safe by default.** `--dry-run` previews, idempotent, back up before writing,
-  refuse to overwrite anything a script did not create, and roll back on failure. Every
-  step writes through `apply()` in `lib/install/installer.py`, so these rules live in
-  one place.
+- **Shared behavior, native differences.** The same intent reaches each CLI through its native surface. A
+  missing capability is documented, never shimmed. The shell is the one surface the CLIs share, so
+  `web-teardown` drives its own pinned browser from there.
+- **Real files, never links into the folder.** The installer writes copies and merges settings key by key,
+  since each app writes its own state into its settings files. The exceptions are links into the core's
+  copy: its command, the features' commands and skills, and Pi's extension files, which all run code beside
+  them.
+- **Global only what applies everywhere.** `rules.md` loads in every session of every project, so it holds
+  only rules true in every repository and every CLI. Everything else lives in a project's `AGENTS.md` or
+  in a skill, which loads on demand.
+- **Never write through a link.** A link or a folder where a file goes stops the run.
+- **Portable across machines.** No usernames, checkout paths or Homebrew prefixes in `bin/`, `config/`,
+  `features/`, `lib/`, `scripts/`, `starter/` or `install.sh`; a test enforces this.
+- **Safe by default.** `check` previews; a second run changes nothing; the installer backs up a file that is not its
+  own, or that changed since it wrote it, before replacing or removing it; a failure puts back what was written; it
+  removes only what its receipt lists.
 
 ## Settings: enforce and default
 
-`config/cli-settings.json` (version 2) lists, per CLI, an `enforce` group and a `default`
-group. `enforce` holds the settings this repo owns (approval policy, sandbox, the status
-line) and is put back on every install. `default` holds values the CLI writes back itself
-and is written only while a CLI has no value: model choices, and Claude Code's
-`skip*PermissionPrompt` keys, which record that you accepted the bypass or auto-mode dialog.
-A model you pick in a CLI's own menu, or a dialog you accept, stays, and the preview and
-healthcheck report it as a "local choice kept". Enforcing such a key never settles: the
-install undoes the CLI's write, and the CLI writes it again. A key is a dotted path;
-for Codex's TOML, a top-level key or `table.key`.
+Under `apps.<id>.settings` a person wraps each key in a mode. `{"enforce": value}` is put back on every
+run: approval policy, sandbox. `{"default": value}` is written only while the file lacks the key, and the
+installer never claims it: model choices, and Claude Code's permission-dialog consent keys, which the app
+writes back itself. The installer names no model. A key is a dotted path; in Codex's TOML, a top-level key
+or `table.key`. Details: [installer-folder.md](installer-folder.md#the-apps).
 
 ## Memory
 
@@ -232,22 +151,15 @@ for Codex's TOML, a top-level key or `table.key`.
 
 ## Daily log
 
-The daily logger is a work journal under `~/Developer/mine/tools/daily_logger`. It belongs
-to the [daily-log plugin](https://github.com/jasonsie/daily-log-plugin): its grammar, the
-`daily-log` command that writes it, the 04:00 day pass, and `agent_sessions`, which reads each
-CLI's session transcripts. This repo pins the plugin in `config/plugins.json`. The plugins step
-installs it in each CLI and links `daily-log` into `~/.local/bin`. The plugin schedules its own
-pass with `daily-log schedule`.
+The daily logger is a work journal that belongs to the
+[daily-log plugin](https://github.com/jasonsie/daily-log-plugin): its grammar, the `daily-log` command, the
+04:00 day pass and `agent_sessions`, which reads each CLI's session transcripts. The installer carries a
+plugin's skills, not its command or its schedule
+([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)).
 
-- **herdr-title reads transcripts through the plugin.** It loads `agent_sessions` from the
-  plugin's checkout, `~/.local/share/ai-dotfiles/plugins/daily-log` (`plugins.SHARE`). Without
-  that checkout it works with less: the model gets no last reply, a usage-limit note goes
-  unseen, and the hook's own message is all it reads.
-- **The old pass goes.** Until December 2026 this repo scheduled the pass itself, as
-  `com.ai-dotfiles.daily-log-day`. `lib/install/launchd.py` now only boots that job out and
-  removes its plist, found by its marker; `daily-log schedule` refuses while it is there. Before
-  November 2026 a Stop hook nudged every session that edited files; `hooks.py` takes its
-  entries and state folder out when it finds them.
+`herdr-title` still reads `agent_sessions` from the checkout the old installer left under
+`~/.local/share/ai-dotfiles/plugins/daily-log` (#323). Without it, it works with less: the model gets no
+last reply, a usage-limit note goes unseen, and the hook's own message is all it reads.
 
 ## Web teardown
 
@@ -374,12 +286,12 @@ end                   close the browser; delete its profile and socket link
 
 ## Status line
 
-One script, `features/statusline/statusline.py`, draws the status line in Claude Code and Antigravity: each
-runs `ai-dotfiles statusline` (the `statusLine` key `cli-settings.json` enforces) with the
-session as JSON on stdin and shows what it prints. Pi runs no command for its footer: an
-extension, `features/statusline/statusline.ts`, replaces it and draws the same lines natively, in Pi's
-theme colours. Each payload, and Pi's session, is turned into one set of facts; the golden cases
-in `features/statusline/tests/statusline_cases.json` (facts in, lines out) are passed by both renderers, so a
+One script, `features/statusline/statusline.py`, draws the status line in Claude Code and Antigravity. The
+`statusline` feature adds each app's `statusLine` key, which runs `ai-dotfiles statusline` with the
+session as JSON on stdin and shows what it prints. Pi runs no command for its footer: an extension,
+`features/statusline/statusline.ts`, replaces it and draws the same lines natively, in Pi's theme colours.
+Each payload, and Pi's session, is turned into one set of facts; the golden cases in
+`features/statusline/tests/statusline_cases.json` (facts in, lines out) are passed by both renderers, so a
 change to the look fails the other's tests until it matches.
 
 ```text
@@ -424,9 +336,7 @@ change to the look fails the other's tests until it matches.
   sets a footer status, `worktree`, with the work name, set and cleared by the same next-call
   answer; the footer shows it in place of the branch, as Antigravity's line does. A resumed Pi
   session shows it after its worktree next changes.
-- The script never fails: bad input prints what it can and exits 0. `ai-dotfiles check` runs
-  it once. An uninstall removes the two `statusLine` keys, which would otherwise run a command
-  that is gone.
+- The script never fails: bad input prints what it can and exits 0.
 
 ## Approve
 
@@ -490,7 +400,7 @@ features/git/                          a bundle; the installer links each skill 
 A cloud session is Claude Code on a fresh Ubuntu VM that Anthropic runs: claude.ai/code, the
 phone's Code tab, `claude --cloud`. It reads three things: the repo's clone, the cloud
 environment set on claude.ai (setup script, variables, network level) and the claude.ai account
-(its synced skills and connectors). Nothing `ai-dotfiles install` writes on a Mac reaches it:
+(its synced skills and connectors). Nothing a run writes on a Mac reaches it:
 `~/.claude`, `~/.claude.json` and `~/.local/bin` stay on the Mac. A cloud session gets the person's
 rules, settings and skills from their folder (below). On this repo, the committed
 `.claude/settings.json` adds:
@@ -536,7 +446,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
   ```text
   ai-dotfiles         linked into /usr/local/bin
   folder hook         a SessionStart hook in the VM's ~/.claude/settings.json (below)
-  plugins             each one in config/cloud.json's plugins, at its release tag, in /opt/ai-plugins;
+  plugins             each one in config/cloud.json's plugins, at its pinned tag, in /opt/ai-plugins;
                       then the plugin's own cloud/setup.sh, with every pin as <NAME>_REF
   report              /opt/ai-dotfiles-setup.txt, ok or FAIL per step; the setup never fails a session
   ```
@@ -551,8 +461,6 @@ rules, settings and skills from their folder (below). On this repo, the committe
   - **A session on this repo** in that environment also runs the repo's own hooks, so with
     `AI_DOTFILES_FOLDER` set the commit gate runs twice with one verdict. Its skills are those of the
     installer release the folder names, not the branch's: an edit to a skill is not previewed there.
-  - **Platforms.** This amends ADR-0005 Q3 (macOS only): a cloud session's Linux VM is a second
-    platform, for Claude Code alone.
 - **A person's folder, through the one command** (#212). With `AI_DOTFILES_FOLDER=<git URL>` set,
   each session clones it and runs the command there. The folder is what brings rules, settings, core
   skills and the commit gate; without it a session has the plugins and the `ai-dotfiles` command, and
@@ -622,39 +530,132 @@ rules, settings and skills from their folder (below). On this repo, the committe
 
 ## Backups and rollback
 
-| Step | Record | Rollback |
-|---|---|---|
-| Instructions | `~/.local/state/ai-dotfiles/global-instructions/backup-*/manifest.json` | `python3 lib/install/instructions.py --uninstall` (restores the earliest backup) |
-| Hooks | `~/.local/state/ai-dotfiles/settings/backup-*`; entries found by their command | `python3 lib/install/hooks.py --uninstall` |
-| Launchd (the old daily-log pass, removed) | `~/.local/state/ai-dotfiles/launchd/backup-*`; the plist found by its marker | None: `daily-log schedule` schedules the plugin's pass |
-| Settings | `~/.local/state/ai-dotfiles/settings/backup-*` | Copy the backed-up file back |
-| MCP (Antigravity's file) | `~/.local/state/ai-dotfiles/mcp/backup-*` | Copy the backed-up file back |
-| Skills, commands, Pi extension | `~/.local/state/ai-dotfiles/skills.json` (links this repo created) | `python3 lib/install/skills.py --uninstall` |
-| Plugins | `~/.local/state/ai-dotfiles/plugins.json` (installed or taken over, per plugin and CLI; each `bin/` checkout's tag and commands); `settings/backup-*` for the edits to Claude's `settings.json` and Codex's `config.toml` | Empty the list and run `ai-dotfiles install`; `--uninstall` only lists what stays |
-| Everything | the records above | `ai-dotfiles uninstall` |
+- **Backups.** The installer backs up a file that is not its own, or that changed since it wrote it, before replacing
+  or removing it, and an app's settings, MCP or hook file each time it rewrites one. Backups go in
+  `~/.local/state/ai-dotfiles/installer/backups/<time>/`, path for path. A file it replaced comes back when the name
+  that placed the new one leaves `config.json`.
+- **A failed run** puts back every file it wrote, undoes each app command it ran and deletes the backups it
+  made. A run that succeeds removes no backup.
+- **Going back a version** is typing the earlier version into `config.json` and running again.
+- **Leaving** is a `config.json` that names nothing, with `home/` deleted. The run removes what the installer
+  placed and puts back each file it had replaced. What stays: the backups; each `default` key; the settings, MCP
+  and hook files the run created, emptied of its entries; app folders; and, if you keep `home/`, its copies.
+- **A bug:** a file that already matched `home/` before the first run is removed, with no backup, when it leaves
+  `home/` ([#327](https://github.com/jasonsie/ai-dotfiles/issues/327)).
+- **Gaps.** New settings, MCP and hook files are `0o644`, and a file an app rewrote while the run waited is
+  overwritten ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
+  file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
+  another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
+
+## Standing decisions
+
+What still governs the code from the design of the installer (spec #191). Comments in `lib/installer/`,
+`bin/` and `install.sh` cite these numbers. The design record, with the interview and the options rejected,
+is in git history: `git log --diff-filter=D -- docs/plans/portable-helper.md`, the commit before the
+deletion.
+
+**Scope and shape**
+
+- **D1** The installer is for anyone, each with their own folder, so nothing of the owner's ships in it.
+- **D4, D5, D45, D50** The core is small: the installer, the door and the adapters, plus the features this
+  repo's hooks and skills need. Other collections are plugins, whose programs and app installs are not this
+  repo's: it writes config and never installs an app.
+- **D7** What runs through the door is core; a plugin is content. So a plugin's hooks are not carried: that
+  needs a written contract for the door to wire, which does not exist.
+- **D8** `reference/dotfiles` is the template of a person's folder, not a plugin.
+- **D10, D56** One `config.json` says what is on; `home/` mirrors `~`.
+- **D14** macOS and Linux; Windows is refused. The flow switch's dialog has a terminal form for Linux.
+- **D15** The run is Python 3.11, standard library only; `npx` is a thin Node downloader.
+- **D33** Herdr, Ghostty and Neovim are apps beside the AI ones, as plain `home/` copies, because the first
+  brief set them all up.
+- **D49** The name `ai-dotfiles` stays until this repo and the app-side one are joined.
+- **D57** The tool is called the installer (issues up to #214 call it the helper).
+- **D58** The repo's layout is the one under Layout.
+
+**The run**
+
+- **D12** A plugin is an npm package: it is fetched with `npm pack --ignore-scripts`, so nothing of it runs,
+  and one with an install script is blocked.
+- **D13, D48** A plugin entry names a source and an exact version; a repo source is fetched at a tag. No
+  `latest` and no range.
+- **D44** Offline means the install: what an app fetches when it runs is the app's business. Nothing checks
+  for updates by itself.
+- **D16, D17, D18** The person's folder wins, and what will happen is shown before it happens. A run that
+  removes a file, or replaces one it did not write or that changed since, waits for a key when a terminal is
+  there; updating its own unchanged file does not. No flag changes that.
+- **D32, D43** No store of plugins is kept: they are fetched into a temporary folder that is deleted. The
+  one folder that stays is the core's code, which hooks call long after the run.
+- **D35, D36** `config.lock.json` (committed) says what was installed; `.local/installed.json` (ignored)
+  says which paths this machine got.
+- **D46, D47** A run takes off what `config.json` stopped naming, only what the receipt lists, so there is
+  no uninstall.
+- **D55** Tests go through three seams: the run over three folders, the `npx` command with folders as
+  sources, and the door.
+
+**The pipe and the adapters**
+
+- **D22, D23** The core adapts a plugin's content to each app's format; what a plugin ships for one app is
+  ignored. A feature an app lacks is documented, not emulated.
+- **D24, D25** A plugin goes through the check and the adapter once; one that already exists, with the same
+  version, files and adapter revision, is skipped.
+- **D26, D34, D51** One command fetches, checks, adapts, plans, waits and writes. The pipe runs in Python,
+  so a plugin placed by hand is checked too.
+- **D27** Skills, commands and personas are carried; hooks, MCP servers, extensions and PATH commands are
+  not.
+- **D28** On a name clash the earlier plugin wins and the plan names the loser.
+- **D29** The security check is static and offline: it blocks clear tampering and only notes risky code.
+- **D30** `which-skill` is generated from the skills actually installed, so it never points at a missing one.
+- **D37** A person may add their own pipe scripts; a plugin never brings a step.
+- **D52** A bundle holds the installer and the plugins with their checksums; the folder travels by itself.
+
+**The apps and the files**
+
+- **D2** The shipped config names no model.
+- **D19** `init` copies what the person already has, so the first run changes none of it.
+- **D20** A command uses the folder it is run in: no flag, no remembered path.
+- **D21** A feature runs only when `config.json` names it, and `init` names them all.
+- **D38** Codex, Pi, Gemini CLI and Copilot CLI read one skill folder, so a skill is written there once.
+- **D39** The Claude desktop app gets no files: its config holds credentials, and its Code tab reads Claude
+  Code's.
+- **D40** Gemini CLI and Antigravity are two apps that share `~/.gemini/GEMINI.md`.
+- **D41** A named app gets its files whether or not it is installed; installing it is the person's job.
+- **D42** An MCP server is added through the app's own command when the app is there, else written into its
+  file.
+- **D53, D54** Global rules are one `rules.md`; a `home/` file is a copy, and a copy changed on the machine
+  is backed up and replaced.
 
 ## Glossary
 
-- **Source:** a file under `config/` or `skills/` that an installer applies. Edit the
-  source, never the destination.
-- **Switch:** a CLI's `on` value in `ai-clis.json`; on means set up, off means taken out.
-- **Managed key:** a settings key in `cli-settings.json`, either `enforce` or `default`;
-  every other key belongs to the CLI or to you.
-- **Local choice:** a `default` key whose live value differs from `cli-settings.json`; kept
-  on purpose.
+- **Installer:** the tool this repo ships, run by `npx ai-dotfiles` or a bundle's `install.sh`. Issues up
+  to #214 call it the helper.
+- **Feature:** two uses. In the code, a folder under `features/` with a `feature.json`. In `config.json`,
+  a name under `features`: one of those, or one of this repo's skills.
+- **`ai-dotfiles`:** two programs. `npx` with the `github:` address runs the installer; the `ai-dotfiles`
+  command in `~/.local/bin` runs the core (the door, the status line, the features' commands).
+- **App:** one program the installer sets up: an agent CLI, Claude's desktop app, Herdr, Ghostty or Neovim;
+  one declaration each in `lib/installer/apps/`.
+- **A person's folder:** the folder a person owns that says what their machine gets (`config.json`,
+  `rules.md`, `home/`, `nodes/`).
+- **Pipe:** the ordered steps each plugin goes through on a temporary copy: the security check, the
+  person's scripts, the adapter.
+- **Plan:** the list of what a run would change, shown before anything is written; `check` stops there.
+- **Lock:** `config.lock.json`, the versions, checksums and adapter revision installed. Committed.
+- **Receipt:** `.local/installed.json`, what this machine got, so a run never touches anything else.
+- **Bundle:** `bundle.tgz`, the installer and every named plugin with checksums, for a machine with no
+  network.
+- **Plugin:** a package in its own repo whose skills, commands and personas the installer places. Its hooks,
+  MCP servers, extensions and PATH commands are not carried.
+- **Pin:** a plugin's exact `version` in `config.json`; a repo source is fetched at the tag
+  `<name>--v<version>`. A cloud environment's pins are in `config/cloud.json`.
+- **Core:** the installer's code and the features it can turn on, copied to
+  `~/.local/share/ai-dotfiles/<version>/`.
+- **Gap:** something an app cannot load, or the installer does not carry. Named in the plan or the docs,
+  never emulated.
+- **Settings key:** a key under `apps.<id>.settings`, `enforce` (put back each run) or `default` (written
+  only when missing); every other key belongs to the app or the person.
 - **Mirror:** a machine-written copy of upstream docs under `docs/upstream/`; never edit it
   by hand. A **docs source** is one entry in `config/upstream-docs.json`, one folder there.
 - **Floor:** the minimum number of pages a source must yield before its mirror is replaced.
-- **Receipt:** a record of what a script created, so it never touches anything else.
-- **Plugin:** an installable bundle (skills, commands, agents, hooks, MCP servers, commands
-  for PATH) in its own GitHub repo; here, one listed in `config/plugins.json`.
-- **Pin:** a plugin's exact version in `config/plugins.json`. Every CLI runs that version.
-- **Release tag:** the git tag `<name>--v<version>` that marks a plugin release; a pin
-  installs it.
-- **Taken over:** a listed plugin that a CLI already had when first listed. Moved to the
-  pin like any other, never removed.
-- **Gap:** a plugin feature a CLI cannot load as shipped. Filled with the CLI's own feature
-  where one exists, else documented; the plugin's job, not this repo's.
 - **Emitted vs verified:** writing a config is not proof that it works. Verified means the
   CLI itself reports it (`mcp list`, a session listing the skill, `codex debug prompt-input`).
 - **Flow switch:** the repo-local git config `worktree-guard.flow`, toggled by the person's
@@ -686,7 +687,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
 - **Label:** the line on an agent's row in Herdr's sidebar, type › status › result: what the
   prompt is for, whose move it is, and what the move is when it is the person's
   (`execute › wait › ask`). The `herdr-title` hook sets it; see `features/herdr-title/SKILL.md`.
-- **Run:** one web-teardown of one site, from the opening question to `end`; its raw
+- **Teardown run:** one web-teardown of one site, from the opening question to `end`; its raw
   **capture** (traffic, snapshots, cookies, storage, audits, logs) stays in the private folder
   for 14 days.
 - **Evidence:** the numbered, redacted facts (E1, E2…) `web-teardown analyze` derives from a

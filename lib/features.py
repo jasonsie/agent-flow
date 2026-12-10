@@ -3,7 +3,7 @@
 A feature is a program this repo runs: in a session, beside one, on a schedule or in CI. Its folder
 holds its code, its tests, its skills and its declaration, feature.json; a folder that holds one is
 a feature, and it is on. Nothing lists the features anywhere else: the installer (lib/installer/
-core.py) and the door (lib/door.py) both find them here, in features/<name>/ (skills/<name>/ is read too).
+core.py) and the door (lib/door.py) both find them here, in features/<name>/.
 
 The declaration, checked strictly: an unknown key, a CLI the hook formats do not know, or an event a
 CLI does not hand over stops the install and the door, and the error names the file.
@@ -46,7 +46,6 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import agent_hooks  # noqa: E402  (the CLIs' hook formats: their kinds and tools)
 
 DECLARATION = 'feature.json'
-FOLDERS = ('features', 'skills')  # where a feature's folder is found
 ACTIONS = ('edit', 'shell', 'read', 'ask', 'other')  # what a tool does (agent_hooks.Event.action)
 KEYS = {'version', 'cloud', 'hooks', 'commands'}
 HOOK_KEYS = {'module', 'order', 'budget', 'wants'}
@@ -88,16 +87,10 @@ class Feature:
 
 
 def find(root=ROOT):
-    """Every feature under `root`, in the door's order (order, then name). Two with one name are refused."""
-    found = {}
-    for top in FOLDERS:
-        for path in sorted(Path(root, top).glob(f'*/{DECLARATION}')):
-            feature = load(path)
-            if feature.name in found:
-                raise ValueError(f'{path}: a second feature named {feature.name} (the first: {found[feature.name].folder})')
-            found[feature.name] = feature
-    check_commands(found.values())
-    return sorted(found.values(), key=lambda feature: (feature.order, feature.name))
+    """Every feature under `root`, in the door's order (order, then name)."""
+    found = [load(path) for path in sorted(Path(root, 'features').glob(f'*/{DECLARATION}'))]
+    check_commands(found)
+    return sorted(found, key=lambda feature: (feature.order, feature.name))
 
 
 def check_commands(found):
