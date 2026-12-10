@@ -1,83 +1,64 @@
 # How it works
 
-This repository is the single source of the owner's global AI CLI setup. You edit
-sources here; scripts apply them to each CLI's native folders; a healthcheck reads the
-live state back. Earlier decision records (ADRs and finished plans) are in git history:
-`git show 3507344:docs/adr/`.
+This repository holds the **installer**, the tool that sets up a person's AI tools from a folder the
+person owns, and the core features it can turn on. You edit sources here; the installer copies and
+merges them into each app's native files. What one person wants on their machine lives in their own
+folder, not here. Earlier decision records are in git history: `git show 3507344:docs/adr/`.
 
 ## Layout
 
 ```text
-config/              the sources the installers apply
-  ai-clis.json         which CLIs are on, and where each one reads things
-  global-agents.md     the rules every CLI loads in every project
-  cli-settings.json    per-CLI `enforce` and `default` settings keys
-  mcp-servers.json     MCP servers shared by the CLIs
-  plugins.json         the plugin list: each plugin's GitHub source, pin and target CLIs
-  upstream-docs.json   the documentation sources mirrored into docs/upstream/
-  cloud.json           the skills cloud sessions leave out, each with the reason
-skills/              shared skills; skills.lock pins adapted ones; worktree-guard/ holds its hook,
-                     declared in its feature.json; git/ a bundle: the git step
-                     skills and approve; web-teardown/ the web-teardown command,
-                     its pinned tool list and a reference per question
-features/            a folder per feature, moved here one at a time: its code, tests, skill
-                     and feature.json together; small-commits/ and herdr-title/ are the first two
-lib/                 features.py (each feature's feature.json, found by its folder) and door.py
-                     (`ai-dotfiles hook`: one call per event runs every feature that wants it)
-  install/             installer.py (shared by every step), steps.py (the one ordered list of steps),
-                       run.py (install, uninstall, check and help over that list) and one file per step
-scripts/             ai-dotfiles, install.sh, uninstall.sh, healthcheck.sh (entry points);
-                     agent_hooks.py (the CLIs' hook formats behind one interface);
-                     agent_hooks.ts (Pi's extension);
-                     statusline.py (the status line Claude Code and Antigravity run) and
-                     statusline.ts (Pi's footer, the same lines drawn natively);
-                     cloud_session.py (a cloud session's start: this repo's, and every repo's folder hook)
-  cloud/               environment.sh (a cloud environment's setup script) and setup.sh (what it runs)
-  upstream/            the weekly docs sync and its pull request report
-  tests/               unit tests for all of the above
-docs/
-  how-it-works.md      this file
-  agents/              the engineering skills' setup: issue tracker, triage labels, domain docs
-  upstream/            machine-written mirrors of upstream docs, their indexes, and the skill catalogs
+package.json           the installer's package; bin/ is what `npx ai-dotfiles` runs (and `pack`)
+install.sh             runs the installer on a person's folder; also run by hand from a bundle
+lib/                   features.py (each feature's feature.json), door.py (`ai-dotfiles hook`),
+                       commands.py, hook_entries.py, adapters/ (one per CLI)
+  installer/           the installer: folder.py, run.py, adapt.py, security.py, pipe.py,
+                       settings.py, mcp.py, core.py (core.json) and apps/<id>.json, one per app
+features/              one folder per core feature: its code, tests, skills and feature.json
+                       (small-commits, herdr-title, worktree-guard with worktree-flow, git,
+                       statusline, upstream-docs)
+skills/                this repo's own skills, each a core feature; skills.lock pins adapted ones
+starter/               what `init` writes into a new folder
+scripts/               ai-dotfiles (the command), agent_hooks.py and agent_hooks.ts (the CLIs'
+                       hook formats), cloud_session.py, cloud/ (a cloud environment's setup),
+                       upstream/ (the weekly docs sync), tests/
+config/                this repo's own lists: cloud.json, upstream-docs.json
+docs/                  how-it-works.md, installer-folder.md, agents/, upstream/ (mirrors)
 .claude/settings.json  the hooks a cloud session on this repo runs; see Cloud sessions
 ```
 
 ## The flow
 
 ```text
-YOU EDIT                          APPLIED BY lib/install/ (ai-dotfiles = install.sh)   LANDS IN
-config/ai-clis.json           ─►  every step: which CLIs, and their paths  ─►  (the CLIs switched on)
-config/global-agents.md       ─►  instructions.py (symlinks)               ─►  each CLI's global instruction file
-config/cli-settings.json      ─►  settings.py (merges listed keys)         ─►  settings.json / config.toml
-features/statusline/statusline.py         ─►  settings.py (the statusLine keys run it) ─►  Claude Code's and Antigravity's status line
-features/statusline/statusline.ts         ─►  skills.py (links it as an extension)     ─►  Pi's footer
-config/mcp-servers.json       ─►  mcp.py (native `mcp add`, or a merge)    ─►  Claude Code, Codex, Pi, Antigravity
-config/plugins.json           ─►  plugins.py (each CLI's plugin manager)   ─►  each CLI's plugin store; ~/.local/bin/<command>
-skills/<name>/                ─►  skills.py (links)                        ─►  every CLI's skill folder
-scripts/ai-dotfiles           ─►  skills.py (link)                         ─►  ~/.local/bin
-skills/web-teardown/scripts/ ─►  skills.py (link)                         ─►  ~/.local/bin/web-teardown
-skills/*/feature.json         ─►  hooks.py (one door entry per event)      ─►  each CLI's hook file: ai-dotfiles hook
-features/herdr-title/         ─►  herdr_title.py (labels.json, each call)  ─►  the label on the agent's row in Herdr
-scripts/agent_hooks.ts        ─►  skills.py (link)                         ─►  Pi's extension folder; it calls the door
-                                  installer.py: reads ai-clis.json; the safe writes every step shares
-                                  scripts/healthcheck.sh checks the live state
+A PERSON'S FOLDER          `npx ai-dotfiles`, typed in it
+config.json           ─►   fetch the installer and the plugins into a temporary folder
+rules.md, home/       ─►   install.sh: each plugin through the pipe ─► plan ─► wait ─► write
+nodes/
+config.lock.json      ◄─   what was installed (committed)
+.local/installed.json ◄─   the receipt (git-ignored)
 
-WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─► docs/upstream/ on branch upstream-sync ─► review PR
+ON THE MACHINE
+each app's folders               real files: skills, commands, personas, rules, settings keys,
+                                 MCP servers, hook entries; the home/ copies
+~/.local/share/ai-dotfiles/<v>/  the core's code
+~/.local/bin/ai-dotfiles         linked into it
+a hook fires                ─►   ai-dotfiles hook (the door) ─► every feature that wants it
+
+WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─► docs/upstream/ ─► review PR
 ```
 
-`install.sh` writes by default; `--dry-run` previews; `--target=<cli>` limits a run to one
-CLI listed in `config/ai-clis.json`. Each step is idempotent: a second run reports 0
-changes. `ai-dotfiles` (linked on the first run) wraps the entry points from any folder:
-`install`, `update` (fast-forward pull of `main` on a clean tree, then install),
-`uninstall`, `check`.
+- **Commands.** `npx ai-dotfiles init` writes a new folder from what the machine has. `npx ai-dotfiles`
+  runs the whole flow. `check` prints the plan and writes nothing. `pack` writes `bundle.tgz` for a
+  machine with no network, where its `install.sh` does the run. Until the package is on npm, type
+  `npx github:jasonsie/ai-dotfiles#v<version>` where this page says `npx ai-dotfiles`.
+- **The plan** is shown first. A run that replaces a file the installer did not write, or removes one,
+  waits for Enter when a terminal is attached, and backs the file up. With no terminal it does not wait.
+- **The core's copy.** The tools call the core long after a run, so the named features' code is copied
+  into the versioned folder. The person's folder and this checkout can then move without breaking a hook.
+- **A cloud session** runs the same command on the folder `AI_DOTFILES_FOLDER` names (Cloud sessions).
 
-Run in a linked worktree (`.claude/worktrees/<name>`, which `ship-pr` deletes), the steps read
-what they install from the worktree but name the main checkout in every link
-(`installer.live_root()`); hook entries name no checkout, since each runs the door. So
-`--dry-run` there previews what installing will change once the work merges, and the
-healthcheck measures this Mac against the main checkout; its tests and portability check stay
-the worktree's. Something the work adds, such as a new skill, is linked
-before the main checkout has it, so install for real from the main checkout after the merge.
+Every field of the folder, each command and the security check are in
+[installer-folder.md](installer-folder.md).
 
 ## Which CLIs: config/ai-clis.json
 
