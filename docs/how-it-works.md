@@ -115,40 +115,28 @@ the owner's fork, sieener/skill, released as `mattpocock-skills`.
 
 ## Principles
 
-- **Shared behavior, native differences.** The same intent reaches each CLI through its
-  native surface. A missing capability is documented, never shimmed. The shell is the one
-  surface all four CLIs share, so `web-teardown` drives its own pinned browser from there; the
-  CLIs' built-in browsers are neither used nor emulated.
-- **Link what is read-only; merge what a CLI writes.** Instruction files and skills are
-  symlinks to one source. Settings files are never linked, because each CLI writes its
-  own state into them; only listed keys are merged.
-- **Global only what applies everywhere.** The global agents file
-  (`config/global-agents.md`) is loaded into every session of every project, so it holds
-  only rules true in every repository and every CLI. Everything else lives in a project's
-  `AGENTS.md` or in a skill, which loads on demand.
-- **Never write through a link.** A CLI's memory or rule-saving feature must not edit the
-  shared file; `~/.gemini/config/AGENTS.md`, where Antigravity appends rules, is never linked.
-  The one deliberate exception is the `house-style` skill, which writes its `STYLE.md` and
-  `templates/` in this repo on a branch: live in every CLI at once through the links; the
-  merge keeps them.
-- **Portable across Macs.** No usernames, checkout paths, or Homebrew prefixes in `config/`
-  or `scripts/`; scripts resolve their own location. The healthcheck enforces this.
-- **Safe by default.** `--dry-run` previews, idempotent, back up before writing,
-  refuse to overwrite anything a script did not create, and roll back on failure. Every
-  step writes through `apply()` in `lib/install/installer.py`, so these rules live in
-  one place.
+- **Shared behavior, native differences.** The same intent reaches each CLI through its native surface. A
+  missing capability is documented, never shimmed. The shell is the one surface the CLIs share, so
+  `web-teardown` drives its own pinned browser from there.
+- **Real files, never links into the folder.** The installer writes copies and merges settings key by key,
+  since each CLI writes its own state into its settings files. The core's command and skills are the one
+  exception: links into the core's copy, because a skill runs code beside it.
+- **Global only what applies everywhere.** `rules.md` loads in every session of every project, so it holds
+  only rules true in every repository and every CLI. Everything else lives in a project's `AGENTS.md` or
+  in a skill, which loads on demand.
+- **Never write through a link.** A link or a folder where a file goes stops the run.
+- **Portable across machines.** No usernames, checkout paths or Homebrew prefixes in `config/`, `lib/` or
+  `scripts/`; a test enforces this.
+- **Safe by default.** `check` previews; a second run changes nothing; a replaced or removed file is
+  backed up; a failure puts back what was written; the installer removes only what its receipt lists.
 
 ## Settings: enforce and default
 
-`config/cli-settings.json` (version 2) lists, per CLI, an `enforce` group and a `default`
-group. `enforce` holds the settings this repo owns (approval policy, sandbox, the status
-line) and is put back on every install. `default` holds values the CLI writes back itself
-and is written only while a CLI has no value: model choices, and Claude Code's
-`skip*PermissionPrompt` keys, which record that you accepted the bypass or auto-mode dialog.
-A model you pick in a CLI's own menu, or a dialog you accept, stays, and the preview and
-healthcheck report it as a "local choice kept". Enforcing such a key never settles: the
-install undoes the CLI's write, and the CLI writes it again. A key is a dotted path;
-for Codex's TOML, a top-level key or `table.key`.
+Under `apps.<id>.settings` a person wraps each key in a mode. `{"enforce": value}` is put back on every
+run: approval policy, sandbox. `{"default": value}` is written only while the file lacks the key, and the
+installer never claims it: model choices, and Claude Code's permission-dialog consent keys, which the app
+writes back itself. The installer names no model. A key is a dotted path; in Codex's TOML, a top-level key
+or `table.key`. Details: [installer-folder.md](installer-folder.md#the-apps).
 
 ## Memory
 
@@ -160,22 +148,15 @@ for Codex's TOML, a top-level key or `table.key`.
 
 ## Daily log
 
-The daily logger is a work journal under `~/Developer/mine/tools/daily_logger`. It belongs
-to the [daily-log plugin](https://github.com/jasonsie/daily-log-plugin): its grammar, the
-`daily-log` command that writes it, the 04:00 day pass, and `agent_sessions`, which reads each
-CLI's session transcripts. This repo pins the plugin in `config/plugins.json`. The plugins step
-installs it in each CLI and links `daily-log` into `~/.local/bin`. The plugin schedules its own
-pass with `daily-log schedule`.
+The daily logger is a work journal that belongs to the
+[daily-log plugin](https://github.com/jasonsie/daily-log-plugin): its grammar, the `daily-log` command, the
+04:00 day pass and `agent_sessions`, which reads each CLI's session transcripts. The installer carries a
+plugin's skills, not its command or its schedule
+([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)).
 
-- **herdr-title reads transcripts through the plugin.** It loads `agent_sessions` from the
-  plugin's checkout, `~/.local/share/ai-dotfiles/plugins/daily-log` (`plugins.SHARE`). Without
-  that checkout it works with less: the model gets no last reply, a usage-limit note goes
-  unseen, and the hook's own message is all it reads.
-- **The old pass goes.** Until December 2026 this repo scheduled the pass itself, as
-  `com.ai-dotfiles.daily-log-day`. `lib/install/launchd.py` now only boots that job out and
-  removes its plist, found by its marker; `daily-log schedule` refuses while it is there. Before
-  November 2026 a Stop hook nudged every session that edited files; `hooks.py` takes its
-  entries and state folder out when it finds them.
+`herdr-title` still reads `agent_sessions` from the checkout the old installer left under
+`~/.local/share/ai-dotfiles/plugins/daily-log` (#323). Without it, it works with less: the model gets no
+last reply, a usage-limit note goes unseen, and the hook's own message is all it reads.
 
 ## Web teardown
 
@@ -302,12 +283,12 @@ end                   close the browser; delete its profile and socket link
 
 ## Status line
 
-One script, `features/statusline/statusline.py`, draws the status line in Claude Code and Antigravity: each
-runs `ai-dotfiles statusline` (the `statusLine` key `cli-settings.json` enforces) with the
-session as JSON on stdin and shows what it prints. Pi runs no command for its footer: an
-extension, `features/statusline/statusline.ts`, replaces it and draws the same lines natively, in Pi's
-theme colours. Each payload, and Pi's session, is turned into one set of facts; the golden cases
-in `features/statusline/tests/statusline_cases.json` (facts in, lines out) are passed by both renderers, so a
+One script, `features/statusline/statusline.py`, draws the status line in Claude Code and Antigravity. The
+`statusline` feature adds each app's `statusLine` key, which runs `ai-dotfiles statusline` with the
+session as JSON on stdin and shows what it prints. Pi runs no command for its footer: an extension,
+`features/statusline/statusline.ts`, replaces it and draws the same lines natively, in Pi's theme colours.
+Each payload, and Pi's session, is turned into one set of facts; the golden cases in
+`features/statusline/tests/statusline_cases.json` (facts in, lines out) are passed by both renderers, so a
 change to the look fails the other's tests until it matches.
 
 ```text
@@ -352,9 +333,7 @@ change to the look fails the other's tests until it matches.
   sets a footer status, `worktree`, with the work name, set and cleared by the same next-call
   answer; the footer shows it in place of the branch, as Antigravity's line does. A resumed Pi
   session shows it after its worktree next changes.
-- The script never fails: bad input prints what it can and exits 0. `ai-dotfiles check` runs
-  it once. An uninstall removes the two `statusLine` keys, which would otherwise run a command
-  that is gone.
+- The script never fails: bad input prints what it can and exits 0.
 
 ## Approve
 
@@ -418,7 +397,7 @@ features/git/                          a bundle; the installer links each skill 
 A cloud session is Claude Code on a fresh Ubuntu VM that Anthropic runs: claude.ai/code, the
 phone's Code tab, `claude --cloud`. It reads three things: the repo's clone, the cloud
 environment set on claude.ai (setup script, variables, network level) and the claude.ai account
-(its synced skills and connectors). Nothing `ai-dotfiles install` writes on a Mac reaches it:
+(its synced skills and connectors). Nothing a run writes on a Mac reaches it:
 `~/.claude`, `~/.claude.json` and `~/.local/bin` stay on the Mac. A cloud session gets the person's
 rules, settings and skills from their folder (below). On this repo, the committed
 `.claude/settings.json` adds:
@@ -479,8 +458,6 @@ rules, settings and skills from their folder (below). On this repo, the committe
   - **A session on this repo** in that environment also runs the repo's own hooks, so with
     `AI_DOTFILES_FOLDER` set the commit gate runs twice with one verdict. Its skills are those of the
     installer release the folder names, not the branch's: an edit to a skill is not previewed there.
-  - **Platforms.** This amends ADR-0005 Q3 (macOS only): a cloud session's Linux VM is a second
-    platform, for Claude Code alone.
 - **A person's folder, through the one command** (#212). With `AI_DOTFILES_FOLDER=<git URL>` set,
   each session clones it and runs the command there. The folder is what brings rules, settings, core
   skills and the commit gate; without it a session has the plugins and the `ai-dotfiles` command, and
@@ -550,16 +527,17 @@ rules, settings and skills from their folder (below). On this repo, the committe
 
 ## Backups and rollback
 
-| Step | Record | Rollback |
-|---|---|---|
-| Instructions | `~/.local/state/ai-dotfiles/global-instructions/backup-*/manifest.json` | `python3 lib/install/instructions.py --uninstall` (restores the earliest backup) |
-| Hooks | `~/.local/state/ai-dotfiles/settings/backup-*`; entries found by their command | `python3 lib/install/hooks.py --uninstall` |
-| Launchd (the old daily-log pass, removed) | `~/.local/state/ai-dotfiles/launchd/backup-*`; the plist found by its marker | None: `daily-log schedule` schedules the plugin's pass |
-| Settings | `~/.local/state/ai-dotfiles/settings/backup-*` | Copy the backed-up file back |
-| MCP (Antigravity's file) | `~/.local/state/ai-dotfiles/mcp/backup-*` | Copy the backed-up file back |
-| Skills, commands, Pi extension | `~/.local/state/ai-dotfiles/skills.json` (links this repo created) | `python3 lib/install/skills.py --uninstall` |
-| Plugins | `~/.local/state/ai-dotfiles/plugins.json` (installed or taken over, per plugin and CLI; each `bin/` checkout's tag and commands); `settings/backup-*` for the edits to Claude's `settings.json` and Codex's `config.toml` | Empty the list and run `ai-dotfiles install`; `--uninstall` only lists what stays |
-| Everything | the records above | `ai-dotfiles uninstall` |
+- **Backups.** A file the installer replaces or removes is first copied to
+  `~/.local/state/ai-dotfiles/installer/backups/<time>/`, path for path. It comes back when the name that
+  placed the file leaves `config.json`. A run never removes a backup.
+- **A failed run** puts back every file it wrote and undoes each app command it ran.
+- **Going back a version** is typing the earlier version into `config.json` and running again.
+- **Leaving** is a `config.json` that names nothing: the home folder returns to how it was before the first
+  run, apart from the backups.
+- **Gaps.** New settings, MCP and hook files are `0o644`, and a file an app rewrote while the run waited is
+  overwritten ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
+  file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
+  another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
 
 ## Glossary
 
