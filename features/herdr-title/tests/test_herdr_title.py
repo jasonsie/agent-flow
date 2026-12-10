@@ -66,7 +66,7 @@ class Sandbox(unittest.TestCase):
                     'HERDR_TITLE_STATE': str(self.home / 'state'), 'PYTHON': sys.executable,
                     'AI_DOTFILES_TEST_CHILD_PIDS': str(self.child_pids),
                     'HERDR_ENV': '1', 'HERDR_PANE_ID': 'w1:p1', 'HERDR_SOCKET_PATH': '/tmp/herdr.sock'}
-        self.reader = self.home / load('install/plugins.py').SHARE / 'daily-log/skills/daily-log/scripts/agent_sessions.py'
+        self.reader = self.home / load('../features/herdr-title/scripts/herdr_title.py').SESSION_READER
         self.reader.parent.mkdir(parents=True)  # the daily-log plugin's checkout, as the plugins step leaves it
         shutil.copy(FAKE_SESSIONS, self.reader)
 

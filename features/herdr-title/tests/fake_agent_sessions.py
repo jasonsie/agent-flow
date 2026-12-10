@@ -1,7 +1,16 @@
 """The daily-log plugin's agent_sessions as herdr-title uses it: last_reply and note_since_prompt.
 Its transcripts are one JSON object a line, {"reply": text} or {"note": text}; the plugin's own tests
-read the CLIs' real ones."""
+read the CLIs' real ones. Like the real one, it declares a dataclass under postponed annotations, which
+loads only when its module is registered in sys.modules."""
+from __future__ import annotations
+
+from dataclasses import dataclass
 import json
+
+
+@dataclass(frozen=True)
+class Row:
+    text: str
 
 
 def _rows(path):

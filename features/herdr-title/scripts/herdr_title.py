@@ -380,7 +380,13 @@ def agent_sessions():
         return None
     spec = importlib.util.spec_from_file_location('agent_sessions', path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # Registered before it runs: its dataclasses, under postponed annotations, look their module up there.
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[spec.name]
+        raise
     return module
 
 
