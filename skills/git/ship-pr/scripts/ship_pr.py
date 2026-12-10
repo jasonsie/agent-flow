@@ -58,7 +58,7 @@ FENCE = re.compile(r'^\s*```\s*(\S*)\s*$')
 SHELLS = {'', 'bash', 'sh', 'shell', 'zsh'}
 COMMENT = re.compile(r'\s+#.*$')
 FAILURE = re.compile(r'\s*(FAIL|FAILED|ERROR)\b')
-DETAIL = ' ' * 10  # the healthcheck's indent under a FAIL line
+DETAIL = ' ' * 10  # the indent of a check script's detail under its FAIL line
 NAMED_MOST, TAIL = 40, 20
 
 
@@ -83,7 +83,7 @@ def checks_of(text):
 
 
 def failing_lines(output):
-    """The lines that name a failure (unittest's ERROR:, FAIL: and FAILED, the healthcheck's FAIL
+    """The lines that name a failure (unittest's ERROR:, FAIL: and FAILED, a check script's FAIL
     with its indented detail), else the end of the output."""
     picked, detail = [], False
     for line in output.splitlines():

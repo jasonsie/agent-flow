@@ -1,7 +1,7 @@
 """commands: `ai-dotfiles <command>` runs what a feature's declaration adds, and --help prints from them.
 
 The wrapper (scripts/ai-dotfiles) runs the door's own commands itself (OWN below, the one list of
-them: the installer, the healthcheck, the status line and the hook door) and hands every other word
+them: the status line and the hook door) and hands every other word
 here. A feature adds a command in its feature.json (lib/features.py, "commands"): the script to run,
 its line in --help, and for a step of a group (`ai-dotfiles git push`) a name of two words. This module
 finds the features by their folders, so a feature whose folder moves, or a new one, needs no edit to the
@@ -25,14 +25,10 @@ import features as declared  # noqa: E402  (feature.json, found by folder)
 
 # (name, usage line, what it does): the commands the wrapper runs itself.
 OWN = (
-    ('install', '[install] [flags]', 'apply the setup (scripts/install.sh)'),
-    ('update', 'update [flags]', 'pull this repo, then install (install.sh --update)'),
-    ('uninstall', 'uninstall [flags]', 'remove what points into this repo (scripts/uninstall.sh)'),
-    ('check', 'check', 'verify live state (scripts/healthcheck.sh)'),
     ('statusline', 'statusline', 'the status line Claude Code and Antigravity run: session JSON in, lines out'),
     ('hook', 'hook <kind> --cli <cli>', "what every CLI hook runs: the event's JSON in, every feature's reply out"),
 )
-NOTE = 'Flags pass through, e.g. --dry-run, --target=claude; see each command\'s --help.'
+NOTE = 'Flags pass through to the command; see each command\'s --help.'
 
 
 def table(found):
@@ -46,7 +42,7 @@ def help_text(found):
               for name, command in sorted(table(found).items())]
     width = max(len(left) for left, _ in lines) + 2
     body = '\n'.join(f'  {left.ljust(width)}{right}' for left, right in lines)
-    return ("ai-dotfiles — run this repo's installer and its features' commands from any folder "
+    return ("ai-dotfiles — run the features' commands from any folder "
             f'(linked into ~/.local/bin).\n\nUsage:\n{body}\n  {NOTE}\n')
 
 

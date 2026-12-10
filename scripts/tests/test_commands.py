@@ -93,7 +93,7 @@ class HelpTest(Fixture):
             self.assertEqual((status, err, launched), (0, '', []), flag)
         lines = out.splitlines()
         names = [line.split()[1] for line in lines if line.startswith('  ai-dotfiles ')]
-        self.assertEqual(names, ['[install]', 'update', 'uninstall', 'check', 'statusline', 'hook',
+        self.assertEqual(names, ['statusline', 'hook',
                                  'hello', 'tool', 'tool'])  # the door's own, then the declared by name
         self.assertRegex(out, r'ai-dotfiles hello \[name\] +says hello')
         self.assertRegex(out, r'ai-dotfiles tool push +pushes')

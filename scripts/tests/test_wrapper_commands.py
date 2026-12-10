@@ -70,7 +70,7 @@ class WrapperTest(unittest.TestCase):
                                env={k: v for k, v in self.env.items() if k != 'PYTHON'},
                                capture_output=True, text=True)
         self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn('ai-dotfiles update', shown.stdout)
+        self.assertIn('ai-dotfiles statusline', shown.stdout)
 
 
 if __name__ == '__main__':

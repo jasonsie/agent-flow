@@ -147,7 +147,7 @@ class CommandsTest(Fixture):
             ({'Hello World': {'run': 'cmd.py', 'help': 'x'}}, 'one or two lowercase words'),
             ({'a b c': {'run': 'cmd.py', 'help': 'x'}}, 'one or two lowercase words'),
             ({'hook': {'run': 'cmd.py', 'help': 'x'}}, '"commands.hook" is the door\'s own'),
-            ({'install now': {'run': 'cmd.py', 'help': 'x'}}, '"commands.install now" is the door\'s own'),
+            ({'status now': {'run': 'cmd.py', 'help': 'x'}}, '"commands.status now" is the door\'s own'),
             ({'git': {'run': 'cmd.py', 'help': 'x'}}, '"commands.git" is a command and the start of "git push"'),
         ]
         for commands, why in cases:
