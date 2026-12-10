@@ -552,7 +552,8 @@ rules, settings and skills from their folder (below). On this repo, the committe
   file did not give them.
 - **A failed run** puts back every file it wrote, undoes each app command it ran and deletes the backups it
   made. A file saved by someone else after the run wrote it is left and named, and then the backups are kept.
-  A run that succeeds removes no backup.
+  A run that succeeds removes no backup. Ctrl-C while an app's own command runs also runs that command's undo,
+  and names the command when the undo fails.
 - **Going back a version** is typing the earlier version into `config.json` and running again.
 - **Leaving** is a `config.json` that names nothing, with `home/` deleted. The run removes what the installer
   placed and puts back each file it had replaced. What stays: the backups; each `default` key; the settings, MCP
