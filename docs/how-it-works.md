@@ -125,8 +125,8 @@ the owner's fork, sieener/skill, released as `mattpocock-skills`.
   only rules true in every repository and every CLI. Everything else lives in a project's `AGENTS.md` or
   in a skill, which loads on demand.
 - **Never write through a link.** A link or a folder where a file goes stops the run.
-- **Portable across machines.** No usernames, checkout paths or Homebrew prefixes in `config/`, `lib/` or
-  `scripts/`; a test enforces this.
+- **Portable across machines.** No usernames, checkout paths or Homebrew prefixes in `bin/`, `config/`,
+  `features/`, `lib/`, `scripts/`, `starter/` or `install.sh`; a test enforces this.
 - **Safe by default.** `check` previews; a second run changes nothing; the installer backs up a file that is not its own, or that changed since it wrote it, before replacing or removing it;
   a failure puts back what was written; it removes only what its receipt lists.
 
