@@ -53,7 +53,8 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
   type `npx github:jasonsie/ai-dotfiles#v<version>` where this page says `npx ai-dotfiles`.
 - **The plan** is shown first. A run that replaces a file the installer did not write, or removes one, waits for
   Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or
-  that changed since it wrote it, before replacing or removing it.
+  that changed since it wrote it, before replacing or removing it. A file it would write or remove that changed
+  after the plan was made stops the run, with nothing of it left written.
 - **The core's copy.** The apps call the core long after a run, so the named features' code is copied
   into the versioned folder. The person's folder and this checkout can then move without breaking a hook.
 - **A cloud session** runs the same command on the folder `AI_DOTFILES_FOLDER` names (Cloud sessions).
@@ -548,8 +549,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
   and hook files the run created, emptied of its entries; app folders; and, if you keep `home/`, its copies.
 - **A claimed file** (one that already matched `home/` before the first run) stays where it is when you take it
   out of `home/` unchanged, since the installer never wrote it. Its first replacement is backed up and waited for.
-- **Gaps.** A file an app rewrote while the run waited is overwritten
-  ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
+- **Gaps.** The plan does not name a rules
   file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
   another folder by `CODEX_HOME` and the like ([#321](https://github.com/jasonsie/ai-dotfiles/issues/321)).
 
