@@ -13,7 +13,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-BUNDLE = Path(__file__).resolve().parents[1]   # skills/git
+BUNDLE = Path(__file__).resolve().parents[1]   # features/git
 
 
 class Stop(Exception):

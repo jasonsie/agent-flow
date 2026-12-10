@@ -1,4 +1,4 @@
-"""The git step skills (skills/git/), each run alone; every git and gh call faked through git_run.sh.
+"""The git step skills (features/git/), each run alone; every git and gh call faked through git_run.sh.
 
 approve, which runs them all, is in test_approve.py. Fake, land and the answers are shared with it.
 Run: python3 -m unittest discover -s scripts/tests -p 'test_git_skills.py' -v
@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 from support import ROOT
 
-sys.path.insert(0, str(ROOT / 'skills/git/scripts'))
+sys.path.insert(0, str(ROOT / 'features/git/scripts'))
 import git_run  # noqa: E402
 STEPS = ('push-branch', 'open-pr', 'approve-pr', 'archive-tag', 'merge-pr', 'prune-branch')
 git_run.use(*STEPS)

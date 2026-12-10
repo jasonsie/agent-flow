@@ -22,7 +22,7 @@ import shlex
 import subprocess
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'worktree-guard' / 'scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import worktree_guard as guard  # noqa: E402  (the flow switch: its key, its reading, the repo's main checkout)
 
 WAIT = 60  # seconds the question stays up before it gives up (a no); under Claude Code's 2-minute shell default

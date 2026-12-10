@@ -435,7 +435,7 @@ it. The agent commits (small-commits) and writes the PR body (pr skill); then
 `ai-dotfiles approve --title T --body-file F` runs the git step skills in order.
 
 ```text
-skills/git/                          a bundle; the installer links each skill by its own name
+features/git/                          a bundle; the installer links each skill by its own name
   scripts/git_run.py                 the runner every step shares; tests fake git and gh here
   feature.json   the commands this bundle adds (`ai-dotfiles --help` lists them)
   push-branch/   origin gets the branch
@@ -670,7 +670,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
   stopped with "name this work"; `ai-dotfiles worktree new <type>/<slug>` makes the worktree, and
   the edits go there. Only the main checkout and `.claude/worktrees/` are gated or claimed.
 - **Cap:** in a repo that is on, no new worktree while it holds the limit of ones not shipped
-  (`skills/worktree-guard/limits.json`, 3): nothing pushed yet, commits on no remote (also after
+  (`features/worktree-guard/limits.json`, 3): nothing pushed yet, commits on no remote (also after
   a push), or uncommitted files. A `worktree pr` checkout that is untouched does not count. The
   person passes it once with `worktree new` or `pr` `--over-cap`. A limit that cannot be read is
   not checked, and a warning names the file.

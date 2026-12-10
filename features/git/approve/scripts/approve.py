@@ -57,7 +57,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-import git_run  # noqa: E402  (the bundle's runner, in skills/git/scripts)
+import git_run  # noqa: E402  (the bundle's runner, in features/git/scripts)
 from git_run import Stop  # noqa: E402
 
 git_run.use('push-branch', 'open-pr', 'approve-pr', 'archive-tag', 'merge-pr', 'prune-branch')

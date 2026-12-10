@@ -12,7 +12,7 @@ import unittest
 from support import ROOT
 from test_git_skills import FAIL, OK, OLD, PR, TIP, finishing, land, prune_branch  # also loads the step skills
 
-SCRIPT = ROOT / 'skills/git/approve/scripts/approve.py'
+SCRIPT = ROOT / 'features/git/approve/scripts/approve.py'
 SPEC = importlib.util.spec_from_file_location('approve', SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 ap = importlib.util.module_from_spec(SPEC)

@@ -44,7 +44,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-import git_run  # noqa: E402  (the bundle's runner, in skills/git/scripts)
+import git_run  # noqa: E402  (the bundle's runner, in features/git/scripts)
 from git_run import Stop  # noqa: E402
 
 git_run.use('open-pr')
