@@ -21,6 +21,7 @@ class Extension(NamedTuple):
     name: str                   # the link's name in that folder
     target: str                 # the file it links, in this repo
     retired: tuple[str, ...] = ()  # names the installer linked there before; removed when found
+    feature: str = ''           # the helper's core feature it belongs to; '': the door's, wanted by any feature with hooks
 
 
 class Adapter:
