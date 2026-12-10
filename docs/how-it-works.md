@@ -58,8 +58,9 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
   warning, and the rules file is still written: the override is your file. The rules take effect once you empty or
   remove it for Codex, and once you remove it for Pi.
 - **A hidden default model** (a Pi `defaultModel` that `enabledModels` leaves out after the merge) blocks that key
-  and its provider, and the rest of the run applies: it would write a value Pi then hides. A run that writes only
-  `enabledModels` over a default the file already holds warns and writes it: the default is yours.
+  and its provider, and the rest of the run applies: it would write a value Pi then hides. A default the file
+  holds that the merged `enabledModels` hides is a warning on every run, while `config.json` sets one of the three keys:
+  the default is yours, and Pi or a hand edit can hide it later.
 - **A moved app folder** (`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR` pointing elsewhere) is a warning
   that names where the installer writes: the variable is yours, and may be set for this shell only.
 - **The core's copy.** The apps call the core long after a run, so the named features' code is copied
