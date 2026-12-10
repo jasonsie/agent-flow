@@ -2,8 +2,8 @@
 
 A feature never asks which CLI it runs in: it reads the command, its folder and the files a call
 names from the Event (scripts/agent_hooks.py), which asks the CLI's adapter here, and it asks the
-adapter what the CLI can do. An install step (lib/install) does the same: it asks the adapter how
-the CLI's files are edited. Python 3.11+, stdlib only.
+adapter what the CLI can do. The installer (lib/helper) asks it which extension files the CLI loads.
+Python 3.11+, stdlib only.
 """
 from __future__ import annotations
 
@@ -20,7 +20,6 @@ class Extension(NamedTuple):
     """A file the CLI loads from its extensions folder, in place of a hook file."""
     name: str                   # the link's name in that folder
     target: str                 # the file it links, in this repo
-    retired: tuple[str, ...] = ()  # names the installer linked there before; removed when found
     feature: str = ''           # the helper's core feature it belongs to; '': the door's, wanted by any feature with hooks
 
 
@@ -40,28 +39,12 @@ class Adapter:
     shows_worktree_move = True             # its own status line follows a session steered to another worktree
     prompt_starts_open = False             # a typed prompt opens a turn nothing has judged, until its Stop hook answers
 
-    # The install side (lib/install): how the installer edits this CLI's files.
-    settings_format = 'json'               # its settings and MCP files: 'json' or 'toml'
-    mcp_key = 'mcpServers'                 # the key of those files that holds the MCP servers
-    mcp_lists = True                       # `<cli> mcp list` names its servers (else its file is read)
-    instructions_override = None           # a file next to its instructions that it reads first and would shadow ours
+    # The install side (lib/helper, lib/hook_entries.py): where the CLI's files take the door.
     extensions: tuple[Extension, ...] = ()  # the extension files it loads from a folder, where it has no hook file
     hook_shape = 'events'                  # its hook file: 'events' (event -> matcher groups) or 'named' (named entries)
     hook_entry_prefix = ''                 # 'named': an entry's name is this and the kind
     retired_hook_entries: tuple[str, ...] = ()  # 'named': entries of ours from before the door, taken out when found
     hooks_approval = None                  # what to tell the person after its hook file changed, when it asks to approve
-
-    def check_settings(self, data, keys):
-        """Refuse managed `keys` that, merged into the settings `data`, this CLI would not honour."""
-
-    def mcp_add(self, server):
-        """The argv that adds the server (a dict of config/mcp-servers.json) in user scope, or None when the
-        CLI has no such command and its file is edited."""
-        return None
-
-    def native_mcp_add(self, server, before=(), after=()):
-        """`<cli> mcp add`, with `before` and `after` the options that go either side of the server's name."""
-        return [self.cli, 'mcp', 'add', *before, server['name'], *after, '--', server['command'], *server.get('args', [])]
 
     @property
     def takes_folder(self):

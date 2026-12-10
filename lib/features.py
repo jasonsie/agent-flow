@@ -2,8 +2,8 @@
 
 A feature is a program this repo runs: in a session, beside one, on a schedule or in CI. Its folder
 holds its code, its tests, its skills and its declaration, feature.json; a folder that holds one is
-a feature, and it is on. Nothing lists the features anywhere else: the installer (lib/install/
-hooks.py) and the door (lib/door.py) both find them here, in features/<name>/ and, until each one
+a feature, and it is on. Nothing lists the features anywhere else: the installer (lib/helper/
+core.py) and the door (lib/door.py) both find them here, in features/<name>/ and, until each one
 moves there, in skills/<name>/.
 
 The declaration, checked strictly: an unknown key, a CLI the hook formats do not know, or an event a
@@ -53,7 +53,7 @@ KEYS = {'version', 'cloud', 'hooks', 'commands'}
 HOOK_KEYS = {'module', 'order', 'budget', 'wants'}
 COMMAND_KEYS = {'run', 'help', 'usage', 'args'}
 COMMAND_REQUIRED = ('run', 'help')
-OWN_COMMANDS = ('install', 'update', 'uninstall', 'check', 'statusline', 'hook', 'status', 'help')  # the door's: no feature takes one
+OWN_COMMANDS = ('statusline', 'hook', 'status', 'help')  # the door's: no feature takes one
 COMMAND_NAME = re.compile(r'[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?')  # a word, or a group and its step
 
 

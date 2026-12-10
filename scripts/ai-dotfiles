@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# ai-dotfiles — run this repo's installer and its features' commands from any folder (linked into ~/.local/bin).
+# ai-dotfiles — run the features' commands from any folder (the installer links this into ~/.local/bin).
 #
-# This script runs the door's own commands: install, update, uninstall, check, statusline and hook.
+# This script runs the door's own commands: statusline and hook.
 # Any other word goes to lib/commands.py, which runs the command a feature's feature.json declares
-# and prints `ai-dotfiles --help` from the declarations. Flags alone mean install.
+# and prints `ai-dotfiles --help` from the declarations.
 
 set -euo pipefail
 
-# Follow the ~/.local/bin link back into the checkout.
+# Follow the ~/.local/bin link back into the folder that holds the code.
 SELF="${BASH_SOURCE[0]}"
 while [ -L "$SELF" ]; do
   DIR="$(cd "$(dirname "$SELF")" && pwd)"
@@ -16,23 +16,15 @@ while [ -L "$SELF" ]; do
 done
 SCRIPTS="$(cd "$(dirname "$SELF")" && pwd)"
 
-COMMAND="${1:-install}"
-case "$COMMAND" in
-  -h|--help|help) ;;
-  -*) COMMAND=install ;;  # flags only: install
-  *) shift ;;
-esac
+COMMAND="${1:---help}"
+[ $# -eq 0 ] || shift
 
 case "$COMMAND" in
-  install) exec bash "$SCRIPTS/install.sh" "$@" ;;
-  update) exec bash "$SCRIPTS/install.sh" --update "$@" ;;
-  uninstall) exec bash "$SCRIPTS/uninstall.sh" "$@" ;;
-  check) exec bash "$SCRIPTS/healthcheck.sh" "$@" ;;
   statusline) exec "${PYTHON:-python3}" "$SCRIPTS/statusline.py" "$@" ;;
   hook)
-    # The Python the hooks step linked (lib/install/hooks.py), not the pyenv shim that python3
-    # resolves to in the session's folder: about 150 ms less per call, and one Python in every
-    # project. $PYTHON overrides it; python3 when the link is missing or broken.
+    # A Python linked at ~/.local/state/ai-dotfiles/python3 is used when present: the pyenv shim that
+    # python3 resolves to in the session's folder costs about 150 ms per call and may pick a project's
+    # own older Python. Nothing makes the link now. $PYTHON overrides it; python3 otherwise.
     PY="${PYTHON:-${HOME:-}/.local/state/ai-dotfiles/python3}"
     [ -n "${PYTHON:-}" ] || [ -x "$PY" ] || PY=python3
     exec "$PY" "$SCRIPTS/../lib/door.py" hook "$@" ;;

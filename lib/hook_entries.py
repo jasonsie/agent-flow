@@ -1,10 +1,26 @@
 """The door's entries in a CLI's hook file: which events and tools, and how each shape of file takes them.
 
-Each CLI with a hook file gets one entry per event a chosen feature wants there, running
-`~/.local/bin/ai-dotfiles hook <kind> --cli <cli> || true`; an entry counts as ours when its command runs the
-door. Claude Code and Codex hold an events map, Antigravity named entries (the adapter's `hook_shape`).
-Shared by today's installer (lib/install/hooks.py) and the helper (lib/helper/core.py); the reasons behind the
-entry's parts are in lib/install/hooks.py's docstring.
+Every CLI reaches the features through one door, `ai-dotfiles hook <kind> --cli <cli>` (lib/door.py), which
+runs every feature that wants the event. Each feature says what it wants in its feature.json (lib/features.py);
+a CLI with a hook file gets one entry per event a chosen feature wants there (lib/helper/core.py writes them):
+  matcher   the union of the features' tools for that event, or none when one wants every call
+  timeout   the door's time for that event in that CLI (scripts/agent_hooks.py TIMEOUTS), within the CLI's cap,
+            never a feature's budget: a budget changes no entry
+  command   ~/.local/bin/ai-dotfiles hook <kind> --cli <cli> || true, which names no file in the repo: a feature
+            that moves changes no entry. `|| true`: a missing command or bad arguments exit 127 or 2, which the
+            CLIs act on (the error goes to the model; at Stop it keeps the turn going). All run it in a shell.
+Codex trusts a hook by the hash of its entry and runs no new or changed one until the person approves it in
+/hooks, so it asks again only when the events or tools the door listens to change.
+  Claude Code   ~/.claude/settings.json      "hooks": event -> [{matcher, hooks: [handler]}]
+  Codex         ~/.codex/hooks.json          the same shape
+  Antigravity   ~/.gemini/config/hooks.json  a named entry per event (ai-dotfiles-hook-pre)
+Pi has no hook file: the installer links scripts/agent_hooks.ts as its extension, which sends each event to the
+door.
+
+An entry counts as ours when its command runs the door; anything else in its place is refused. An event no
+feature wants any more loses its entry. Hooks written before the door (each feature's own entries, found by its
+script's path; the door's group takes the place of the first) and daily-log's Stop nudge are taken out wherever
+they are found.
 """
 from __future__ import annotations
 
@@ -16,13 +32,12 @@ import agent_hooks  # noqa: E402  (the CLIs' hook formats)
 import adapters  # noqa: E402  (what differs between the CLIs)
 
 TOOL_EVENTS = ('PreToolUse', 'PostToolUse')  # Antigravity: these take matcher groups, the rest bare handlers
-DOOR = '~/.local/bin/ai-dotfiles'  # where skills.py links scripts/ai-dotfiles
+DOOR = '~/.local/bin/ai-dotfiles'  # where the installer links scripts/ai-dotfiles
 MARK = f'{DOOR} hook '  # how an entry of ours is known
 # Retired, wherever found: each feature's own entries from before the door (November 2026), and the
 # daily-log Stop nudge (PostToolUse + Stop in every CLI), replaced by the daily pass that month.
 RETIRED_MARKS = ('skills/daily-log/scripts/daily_log.py', 'skills/worktree-guard/scripts/worktree_guard.py',
                  'skills/small-commits/scripts/small_commits.py', 'skills/herdr-title/scripts/herdr_title.py')
-RETIRED_STATE = ('.local/state/ai-dotfiles/daily-log',)
 OURS = (MARK, *RETIRED_MARKS)
 
 
