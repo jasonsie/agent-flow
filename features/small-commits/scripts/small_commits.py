@@ -5,7 +5,7 @@
 
 The CLIs' hooks reach it through the door (`ai-dotfiles hook`, lib/door.py), which calls
 hook(event) before each shell command, after worktree-guard (../feature.json); a cloud session on
-this repo runs it too, from .claude/settings.json. No rule text in config/global-agents.md: this
+this repo runs it too, from .claude/settings.json. No rule text in the person's rules file: this
 hook is the rule, and its block message points at the small-commits skill (../SKILL.md), which
 holds the protocol an agent follows.
 
