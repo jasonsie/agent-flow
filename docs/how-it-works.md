@@ -31,7 +31,7 @@ scripts/             ai-dotfiles, install.sh, uninstall.sh, healthcheck.sh (entr
                      agent_hooks.ts (Pi's extension);
                      statusline.py (the status line Claude Code and Antigravity run) and
                      statusline.ts (Pi's footer, the same lines drawn natively);
-                     cloud_session.py (what a cloud session on this repo gets at start)
+                     cloud_session.py (a cloud session's start: this repo's, and every repo's folder hook)
   cloud/               environment.sh (a cloud environment's setup script) and setup.sh (what it runs)
   upstream/            the weekly docs sync and its pull request report
   tests/               unit tests for all of the above
@@ -491,29 +491,23 @@ A cloud session is Claude Code on a fresh Ubuntu VM that Anthropic runs: claude.
 phone's Code tab, `claude --cloud`. It reads three things: the repo's clone, the cloud
 environment set on claude.ai (setup script, variables, network level) and the claude.ai account
 (its synced skills and connectors). Nothing `ai-dotfiles install` writes on a Mac reaches it:
-`~/.claude`, `~/.claude.json` and `~/.local/bin` stay on the Mac. A cloud session on this repo
-gets its setup from the committed `.claude/settings.json`:
+`~/.claude`, `~/.claude.json` and `~/.local/bin` stay on the Mac. A cloud session gets the person's
+rules, settings and skills from their folder (below). On this repo, the committed
+`.claude/settings.json` adds:
 
 ```text
 .claude/settings.json   two hooks, each run only when CLAUDE_CODE_REMOTE is true
-  SessionStart          scripts/cloud_session.py start:
-                          the global rules (config/global-agents.md) as context;
-                          each skill linked into .claude/skills/ (relative links into skills/,
-                            ignored by git), all but config/cloud.json's local_only, then
-                            reloadSkills (Claude Code 2.1.152 or later);
-                          scripts/ first on PATH through CLAUDE_ENV_FILE, so ai-dotfiles runs
+  SessionStart          scripts/cloud_session.py start: scripts/ first on PATH through
+                          CLAUDE_ENV_FILE, so ai-dotfiles is the clone's own
   PreToolUse on Bash    the door (ai-dotfiles hook), which runs the cloud features: small-commits
 ```
 
-- **On a Mac nothing changes.** The gate is false there, so only the user-level hooks run and
-  no `.claude/skills/` is made. Links committed to the repo would list every skill again in each
-  linked worktree, a folder below the main checkout; so they are made in the cloud clone only. A
-  part of `start` that fails is named in the session's context. `scripts/tests/test_cloud.py`
-  runs both hooks against a temporary clone.
+- **On a Mac nothing changes.** The gate is false there, so only the user-level hooks run. A
+  failure in `start` is named in the session's context. `scripts/tests/test_cloud.py` runs both
+  hooks against a temporary clone.
 - **Gaps, documented rather than emulated:**
   - **One repository, outside Projects:** a session with several repositories, or a thread in a
-    claude.ai Project, runs none of the repo's hooks, so it gets none of the above; a Project
-    thread does not read `.claude/skills/` either.
+    claude.ai Project, runs none of the repo's hooks, so it gets none of the above.
   - **GitHub:** the session's GitHub proxy refuses `gh pr` and `gh issue` (GraphQL), tag pushes,
     branch deletes and repositories the session is not on; `gh api` REST works on its own repo.
     So the git steps stay on the Mac: a cloud session pushes its `claude/…` branch, the session's
@@ -524,26 +518,25 @@ gets its setup from the committed `.claude/settings.json`:
     browser, an open network), Herdr, worktree-guard (a cloud session already works alone on
     its branch), Codex, Pi, Antigravity, LSP plugins, Claude in Chrome and computer use.
   - **Plugins and MCP:** a cloud session installs no plugins from its settings. They load through
-    `CLAUDE_CODE_PLUGIN_DIRS`, which the environment below sets up. context7 is added to the VM's
-    `~/.claude.json` there, but the Trusted network level does not allow its host.
-  - **Settings:** user settings are not read. Set `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` on the
+    `CLAUDE_CODE_PLUGIN_DIRS`, which the environment below sets up. MCP servers come from the
+    person's folder; the Trusted network level does not allow context7's host.
+  - **Settings:** a Mac's user settings are not read. Set `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` on the
     environment, and pick `/model` and `/effort` per session (`CLAUDE_CODE_EFFORT_LEVEL` would
     override `/effort` in every session). Whether `/advisor` works in the cloud is unverified.
   - **Network:** a new environment's network level is Trusted ("Limited" in the dialog): package
     registries and GitHub. Other hosts answer `403 host_not_allowed` until the level is Custom or
     Full.
-- **Every repository, through the cloud environment.** A cloud environment's setup script gives
-  every session started in it the Mac's setup, whatever the repo. Paste `scripts/cloud/environment.sh`
-  as the setup script of the environment the sessions use (here, Default), and set the variable the
-  report's last line gives: `CLAUDE_CODE_PLUGIN_DIRS=/opt/ai-plugins/web-clipper:/opt/ai-plugins/zkfy`.
+- **Every repository, through the cloud environment.** A cloud environment's setup script sets up
+  every session started in it, whatever the repo. Paste `scripts/cloud/environment.sh`
+  as the setup script of the environment the sessions use (here, Default), and set two variables:
+  `AI_DOTFILES_FOLDER=<git URL of your folder>`, and the one the report's last line gives,
+  `CLAUDE_CODE_PLUGIN_DIRS=/opt/ai-plugins/web-clipper:/opt/ai-plugins/zkfy`.
   The script clones this repo to `/opt/ai-dotfiles` and runs `scripts/cloud/setup.sh`:
 
   ```text
-  install.sh --cloud  ~/.claude/CLAUDE.md, the settings keys, context7, the skills config/cloud.json
-                      does not keep local, small-commits' hook; no plugins step, no launchd
   ai-dotfiles         linked into /usr/local/bin
   folder hook         a SessionStart hook in the VM's ~/.claude/settings.json (below)
-  plugins             each one config/plugins.json gives Claude, at its release tag, in /opt/ai-plugins;
+  plugins             each one in config/cloud.json's plugins, at its release tag, in /opt/ai-plugins;
                       then the plugin's own cloud/setup.sh, with every pin as <NAME>_REF
   report              /opt/ai-dotfiles-setup.txt, ok or FAIL per step; the setup never fails a session
   ```
@@ -555,13 +548,15 @@ gets its setup from the committed `.claude/settings.json`:
     - a setup script clones public repos but not private ones, which is why this repo is public;
     - the session loads what the setup writes into the VM's `~/.claude`;
     - plugins load through `CLAUDE_CODE_PLUGIN_DIRS`.
-  - **A session on this repo** in that environment also runs the repo's own hooks. The rules come
-    twice, the commit gate runs twice with one verdict, and each skill loads once (personal over
-    project).
+  - **A session on this repo** in that environment also runs the repo's own hooks, so with
+    `AI_DOTFILES_FOLDER` set the commit gate runs twice with one verdict. Its skills are those of the
+    installer release the folder names, not the branch's: an edit to a skill is not previewed there.
   - **Platforms.** This amends ADR-0005 Q3 (macOS only): a cloud session's Linux VM is a second
-    platform, for Claude Code alone. launchd steps aside off macOS.
-- **A person's folder, through the one command** (#212, beside the installer above until #213). Set
-  `AI_DOTFILES_FOLDER=<git URL>` on the environment. Each session then clones it and runs the command there:
+    platform, for Claude Code alone.
+- **A person's folder, through the one command** (#212). With `AI_DOTFILES_FOLDER=<git URL>` set,
+  each session clones it and runs the command there. The folder is what brings rules, settings, core
+  skills and the commit gate; without it a session has the plugins and the `ai-dotfiles` command, and
+  is told so at start.
 
   ```text
   SessionStart (VM's ~/.claude/settings.json)   scripts/cloud_session.py folder
@@ -574,10 +569,9 @@ gets its setup from the committed `.claude/settings.json`:
   - **A hook, not the setup script:** the setup script does not see the environment's variables.
   - **Left out:** the skills in `config/cloud.json`'s `local_only`, a plugin's of the same name too, and each
     core feature whose skills are all in that list.
-  - **Beside the old installer:** where the folder places a file or a core link (the `ai-dotfiles` command, a
-    core skill) over one of its links into the checkout, the folder wins. Its door entry stays.
+  - **A plugin the folder places** is left out of `config/cloud.json`'s plugins, or its skills show twice.
   - **The installer version** `config.json` names does the run, so it must be one that knows cloud runs.
-  - **A failure** leaves what the cloud setup installed.
+  - **A failure** leaves the plugins and the command; rules, settings and skills may be missing.
   - **No login kept:** a user name or password in an `http(s)` address is taken out of the clone's remote
     (`git remote set-url`) at every start, so the VM's `.git/config` never holds it; nothing pulls again, and a
     manual `git pull` there asks for a login. An `ssh://` user is kept, as it is a name.
@@ -593,7 +587,7 @@ gets its setup from the committed `.claude/settings.json`:
   Cloud probe for ai-dotfiles. Push nothing. Answer as one table (item, result):
   1. echo "$CLAUDE_CODE_REMOTE"; claude --version; command -v ai-dotfiles gh python3
   2. Is "Report to me telegraphically" in your context? Is AGENTS.md?
-  3. ls .claude/skills | wc -l; can you invoke grilling, which-skill and tdd? Is approve absent?
+  3. ls ~/.claude/skills | wc -l; can you invoke grilling, which-skill and tdd? Is approve absent?
   4. Which MCP servers and plugins do you have? The advisor, Workflow and agent-team tools?
   5. gh api repos/jasonsie/ai-dotfiles -q .full_name ; gh pr list   (expect the second to 403)
   6. curl -s -o /dev/null -w '%{http_code}\n' https://context7.com https://example.com
