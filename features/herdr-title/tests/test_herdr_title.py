@@ -787,6 +787,28 @@ class QuietTest(Sandbox):
         self.assertEqual(self.calls('herdr'), [])
 
 
+class InstalledCopyTest(Sandbox):
+    """The hooks run from the installer's copy of the code, which holds no lib/install."""
+
+    def find_reader(self):
+        copy = self.home / 'copy'
+        for folder in ('features/herdr-title', 'lib', 'scripts'):
+            shutil.copytree(ROOT / folder, copy / folder,
+                            ignore=shutil.ignore_patterns('__pycache__', 'tests', 'install'))
+        code = 'import herdr_title; found = herdr_title.agent_sessions(); print(found.__file__ if found else None)'
+        ran = subprocess.run([sys.executable, '-c', code], text=True, capture_output=True, timeout=30,
+                             cwd=copy / 'features/herdr-title/scripts', env=self.env)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        return ran.stdout.strip()
+
+    def test_the_installed_copy_finds_the_reader_in_the_plugin_checkout(self):
+        self.assertEqual(self.find_reader(), str(self.reader))
+
+    def test_the_installed_copy_without_the_plugin_has_no_reader(self):
+        self.reader.unlink()
+        self.assertEqual(self.find_reader(), 'None')
+
+
 class ConfigTest(unittest.TestCase):
     """labels.json: the types, the label's words, and what decides a type at once."""
 
