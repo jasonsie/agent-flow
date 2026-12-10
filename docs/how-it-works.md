@@ -534,10 +534,12 @@ rules, settings and skills from their folder (below). On this repo, the committe
   or removing it, and an app's settings, MCP or hook file each time it rewrites one. Backups go in
   `~/.local/state/ai-dotfiles/installer/backups/<time>/`, path for path. A file it replaced comes back when the name
   that placed the new one leaves `config.json`.
-- **Private files.** The receipt is always `0o600`; the backup folders, `backups/` and each run's, are `0o700`. A
-  settings, MCP or hook file the installer creates is `0o600`, and one already there keeps its mode. A file an app's
-  own command creates has the app's mode. A `home/` copy takes its source's mode; onto a file already there, group
-  and others get no permission that file did not give them.
+- **Private files.** A run that writes leaves the receipt `0o600`, and a receipt that group or others can reach is
+  reason enough to write; the backup folders, `backups/` and each run's, are `0o700`. A settings, MCP or hook file the
+  installer creates is `0o600`, and one already there keeps its mode. A file an app's own command creates has the app's
+  mode. A `home/` copy takes its source's mode whenever the installer writes it (its content changed), so a mode change
+  alone in `home/` is not carried to the machine; onto a file already there, group and others get no permission that
+  file did not give them.
 - **A failed run** puts back every file it wrote, undoes each app command it ran and deletes the backups it
   made. A run that succeeds removes no backup.
 - **Going back a version** is typing the earlier version into `config.json` and running again.
