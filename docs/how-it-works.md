@@ -541,26 +541,32 @@ rules, settings and skills from their folder (below). On this repo, the committe
 
 ## Glossary
 
-- **Source:** a file under `config/` or `skills/` that an installer applies. Edit the
-  source, never the destination.
-- **Switch:** a CLI's `on` value in `ai-clis.json`; on means set up, off means taken out.
-- **Managed key:** a settings key in `cli-settings.json`, either `enforce` or `default`;
-  every other key belongs to the CLI or to you.
-- **Local choice:** a `default` key whose live value differs from `cli-settings.json`; kept
-  on purpose.
+- **Installer:** the tool this repo ships, run by `npx ai-dotfiles` or a bundle's `install.sh`. Issues up
+  to #214 call it the helper.
+- **App:** one program the installer sets up: an agent CLI, Claude's desktop app, Herdr, Ghostty or Neovim;
+  one declaration each in `lib/installer/apps/`.
+- **A person's folder:** the folder a person owns that says what their machine gets (`config.json`,
+  `rules.md`, `home/`, `nodes/`).
+- **Pipe:** the ordered steps each plugin goes through on a temporary copy: the security check, the
+  person's scripts, the adapter.
+- **Plan:** the list of what a run would change, shown before anything is written; `check` stops there.
+- **Lock:** `config.lock.json`, the versions, checksums and adapter revision installed. Committed.
+- **Receipt:** `.local/installed.json`, what this machine got, so a run never touches anything else.
+- **Bundle:** `bundle.tgz`, the installer and every named plugin with checksums, for a machine with no
+  network.
+- **Plugin:** a package in its own repo whose skills, commands and personas the installer places. Its hooks,
+  MCP servers, extensions and PATH commands are not carried.
+- **Pin:** a plugin's exact `version` in `config.json`; a repo source is fetched at the tag
+  `<name>--v<version>`. A cloud environment's pins are in `config/cloud.json`.
+- **Core:** the installer's code and the features it can turn on, copied to
+  `~/.local/share/ai-dotfiles/<version>/`.
+- **Gap:** something an app cannot load, or the installer does not carry. Named in the plan or the docs,
+  never emulated.
+- **Settings key:** a key under `apps.<id>.settings`, `enforce` (put back each run) or `default` (written
+  only when missing); every other key belongs to the app or the person.
 - **Mirror:** a machine-written copy of upstream docs under `docs/upstream/`; never edit it
   by hand. A **docs source** is one entry in `config/upstream-docs.json`, one folder there.
 - **Floor:** the minimum number of pages a source must yield before its mirror is replaced.
-- **Receipt:** a record of what a script created, so it never touches anything else.
-- **Plugin:** an installable bundle (skills, commands, agents, hooks, MCP servers, commands
-  for PATH) in its own GitHub repo; here, one listed in `config/plugins.json`.
-- **Pin:** a plugin's exact version in `config/plugins.json`. Every CLI runs that version.
-- **Release tag:** the git tag `<name>--v<version>` that marks a plugin release; a pin
-  installs it.
-- **Taken over:** a listed plugin that a CLI already had when first listed. Moved to the
-  pin like any other, never removed.
-- **Gap:** a plugin feature a CLI cannot load as shipped. Filled with the CLI's own feature
-  where one exists, else documented; the plugin's job, not this repo's.
 - **Emitted vs verified:** writing a config is not proof that it works. Verified means the
   CLI itself reports it (`mcp list`, a session listing the skill, `codex debug prompt-input`).
 - **Flow switch:** the repo-local git config `worktree-guard.flow`, toggled by the person's
@@ -592,7 +598,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
 - **Label:** the line on an agent's row in Herdr's sidebar, type › status › result: what the
   prompt is for, whose move it is, and what the move is when it is the person's
   (`execute › wait › ask`). The `herdr-title` hook sets it; see `features/herdr-title/SKILL.md`.
-- **Run:** one web-teardown of one site, from the opening question to `end`; its raw
+- **Teardown run:** one web-teardown of one site, from the opening question to `end`; its raw
   **capture** (traffic, snapshots, cookies, storage, audits, logs) stays in the private folder
   for 14 days.
 - **Evidence:** the numbered, redacted facts (E1, E2…) `web-teardown analyze` derives from a
