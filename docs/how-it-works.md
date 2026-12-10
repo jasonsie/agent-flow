@@ -540,8 +540,8 @@ rules, settings and skills from their folder (below). On this repo, the committe
 - **Leaving** is a `config.json` that names nothing, with `home/` deleted. The run removes what the installer
   placed and puts back each file it had replaced. What stays: the backups; each `default` key; the settings, MCP
   and hook files the run created, emptied of its entries; app folders; and, if you keep `home/`, its copies.
-- **A bug:** a file that already matched `home/` before the first run is removed, with no backup, when it leaves
-  `home/` ([#327](https://github.com/jasonsie/ai-dotfiles/issues/327)).
+- **A claimed file** (one that already matched `home/` before the first run) is backed up before a run first
+  replaces or removes it, and the run waits as for any replacement, because it was yours before the installer.
 - **Gaps.** New settings, MCP and hook files are `0o644`, and a file an app rewrote while the run waited is
   overwritten ([#324](https://github.com/jasonsie/ai-dotfiles/issues/324)). The plan does not name a rules
   file that an `AGENTS.override.md` hides, a Pi model that `enabledModels` leaves out, or a CLI pointed at
