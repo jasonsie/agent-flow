@@ -54,8 +54,9 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
 - **The plan** is shown first. A run that replaces a file the installer did not write, or removes one, waits for
   Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or
   that changed since it wrote it, before replacing or removing it.
-- **A shadowed rules file** (an `AGENTS.override.md` with content beside Codex's or Pi's) is a warning, and the rules
-  file is still written: the override is your file, and the rules take effect once you empty it.
+- **A shadowed rules file** (an `AGENTS.override.md` beside Codex's with content, or beside Pi's even empty) is a
+  warning, and the rules file is still written: the override is your file. The rules take effect once you empty or
+  remove it for Codex, and once you remove it for Pi.
 - **A hidden default model** (a Pi `defaultModel` that `enabledModels` leaves out after the merge) blocks that key
   and its provider, and the rest of the run applies: it would write a value Pi then hides. A run that writes only
   `enabledModels` over a default the file already holds warns and writes it: the default is yours.
