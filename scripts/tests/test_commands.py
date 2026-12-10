@@ -28,8 +28,8 @@ class Fixture(unittest.TestCase):
                                'tool push': {'run': 'push.py', 'help': 'pushes'},
                                'tool reviewer': {'run': 'review.py', 'args': ['reviewer'], 'help': 'the reviewer'}})
 
-    def declare(self, name, commands_, top='skills'):
-        folder = self.root / top / name
+    def declare(self, name, commands_):
+        folder = self.root / 'features' / name
         folder.mkdir(parents=True)
         for script in {entry['run'] for entry in commands_.values()}:
             (folder / script).write_text(SCRIPT)
@@ -46,12 +46,12 @@ class Fixture(unittest.TestCase):
 class RunTest(Fixture):
     def test_a_command_runs_its_script_with_the_rest_of_the_line(self):
         status, _, _, launched = self.main('hello', 'a', '--b')
-        script = self.root / 'skills/tools/hello.py'
+        script = self.root / 'features/tools/hello.py'
         self.assertEqual((status, launched), (0, [(sys.executable, [sys.executable, str(script), 'a', '--b'])]))
 
     def test_a_step_runs_with_its_fixed_words_first(self):
         _, _, _, launched = self.main('tool', 'reviewer', '--unset')
-        script = self.root / 'skills/tools/review.py'
+        script = self.root / 'features/tools/review.py'
         self.assertEqual(launched, [(sys.executable, [sys.executable, str(script), 'reviewer', '--unset'])])
 
     def test_a_flag_after_the_name_goes_to_the_script(self):
@@ -60,11 +60,10 @@ class RunTest(Fixture):
 
     def test_a_command_still_runs_after_its_folder_moves(self):
         before = self.main('tool', 'push', 'x')
-        (self.root / 'features').mkdir()
-        shutil.move(str(self.root / 'skills/tools'), str(self.root / 'features/tools'))
+        shutil.move(str(self.root / 'features/tools'), str(self.root / 'features/moved'))
         after = self.main('tool', 'push', 'x')
         self.assertEqual(before[0], after[0])
-        self.assertEqual(Path(after[3][0][1][1]), self.root / 'features/tools/push.py')
+        self.assertEqual(Path(after[3][0][1][1]), self.root / 'features/moved/push.py')
         self.assertEqual(after[3][0][1][2:], ['x'])
 
     def test_a_command_that_does_not_exist_says_so(self):
@@ -80,10 +79,10 @@ class RunTest(Fixture):
             self.assertIn(f'[ERR] ai-dotfiles tool <step>: push, reviewer; got: {got}', err)
 
     def test_a_declaration_that_does_not_check_stops_it_and_names_the_file(self):
-        (self.root / 'skills/tools/feature.json').write_text('{"version": 1, "cloud": false, "oops": 1}')
+        (self.root / 'features/tools/feature.json').write_text('{"version": 1, "cloud": false, "oops": 1}')
         status, _, err, launched = self.main('hello')
         self.assertEqual((status, launched), (1, []))
-        self.assertIn('skills/tools/feature.json: unknown key "oops"', err)
+        self.assertIn('features/tools/feature.json: unknown key "oops"', err)
 
 
 class HelpTest(Fixture):

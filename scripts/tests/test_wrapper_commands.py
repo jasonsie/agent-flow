@@ -31,8 +31,8 @@ class WrapperTest(unittest.TestCase):
                             ignore=shutil.ignore_patterns('__pycache__', 'tests'))
         self.env = {**os.environ, 'HOME': temp.name, 'PATH': '/usr/bin:/bin', 'PYTHON': sys.executable}
 
-    def feature(self, top):
-        folder = self.checkout / top / 'greeter'
+    def feature(self):
+        folder = self.checkout / 'features/greeter'
         folder.mkdir(parents=True)
         (folder / 'greet.py').write_text(SCRIPT)
         (folder / features.DECLARATION).write_text(json.dumps(
@@ -44,12 +44,11 @@ class WrapperTest(unittest.TestCase):
                               capture_output=True, text=True)
 
     def test_a_fixture_command_runs_and_runs_again_after_its_folder_moves(self):
-        folder = self.feature('skills')
+        folder = self.feature()
         first = self.run_wrapper('greet', 'x', 'y')
         self.assertEqual((first.returncode, first.stdout), (0, 'ran x y\n'), first.stderr)
         self.assertRegex(self.run_wrapper('--help').stdout, r'ai-dotfiles greet +greets')
-        (self.checkout / 'features').mkdir()
-        shutil.move(str(folder), str(self.checkout / 'features/greeter'))
+        shutil.move(str(folder), str(self.checkout / 'features/moved'))
         second = self.run_wrapper('greet', 'x', 'y')
         self.assertEqual((second.returncode, second.stdout), (0, 'ran x y\n'), second.stderr)
 
