@@ -49,8 +49,8 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
 
 - **Commands.** `npx ai-dotfiles init` writes a new folder from what the machine has. `npx ai-dotfiles`
   runs the whole flow. `check` prints the plan and writes nothing. `pack` writes `bundle.tgz` for a
-  machine with no network, where its `install.sh` does the run. Until the package is on npm, type
-  `npx github:jasonsie/ai-dotfiles#v<version>` where this page says `npx ai-dotfiles`.
+  machine with no network, where its `install.sh` does the run. The name `ai-dotfiles` is not registered
+  on npm, so never type the bare form: type `npx github:jasonsie/ai-dotfiles#v<version>` where this page says `npx ai-dotfiles`.
 - **The plan** is shown first. A run that replaces a file the installer did not write, or removes one,
   waits for Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or that changed since it wrote it, before replacing or removing it.
 - **The core's copy.** The tools call the core long after a run, so the named features' code is copied
