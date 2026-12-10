@@ -1541,6 +1541,70 @@ class BrokenWorktreeTest(LiveWorktrees):
         self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))
 
 
+class MoreSpellingsTest(LiveWorktrees):
+    """mv's later names, globs and braces, and more wrappers do not slip a raw removal past (#303)."""
+
+    def refused(self, *commands):
+        for command in commands:
+            for name in ('fix-live', 'fix-dirty'):
+                line = command.replace('NAME', name)
+                self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', line)), line)
+
+    def passes(self, *commands, cwd=None):
+        for command in commands:
+            self.assertTrue(self.plain(self.say('claude', command, cwd=cwd)), command)
+
+    def test_eval_of_an_ansi_c_quoted_string_is_read(self):
+        self.refused("eval $'rm -rf .claude/worktrees/NAME'", "eval $'cd .claude\\nrm -rf worktrees/NAME'",
+                     "bash -c $'rm -rf .claude/worktrees/NAME'")
+        self.passes("echo $'a\\tb' 'rm -rf .claude/worktrees/fix-live'")
+
+    def test_env_split_string_and_path_and_caffeinate_are_unwrapped(self):
+        gone = 'rm -rf .claude/worktrees/NAME'
+        self.refused(f"env -S '{gone}'", f"env -S'{gone}'", f"env -iS '{gone}'", f"env --split-string='{gone}'",
+                     f"env -S 'A=1 {gone}'", f'env -P /bin {gone}', f'caffeinate {gone}', f'caffeinate -dimsu {gone}',
+                     f'caffeinate -t 5 {gone}', f'/usr/bin/caffeinate -i {gone}')
+        self.passes("env -S 'ls -l'", 'caffeinate -i make test', 'env -P /bin ls')
+
+    def test_every_source_of_an_mv_is_read(self):
+        self.refused('mv x .claude/worktrees/NAME /tmp/z', 'mv -t /tmp/z .claude/worktrees/NAME',
+                     'mv -t/tmp/z x .claude/worktrees/NAME', 'mv --target-directory=/tmp/z .claude/worktrees/NAME',
+                     'mv --target-directory /tmp/z .claude/worktrees/NAME', 'mv -T .claude/worktrees/NAME /tmp/z',
+                     'mv -t/opt .claude/worktrees/NAME')
+        self.passes('mv x y .claude/worktrees/NAME', 'mv -t .claude/worktrees/fix-live x y', 'mv a b /tmp')
+
+    def test_globs_and_braces_are_read_against_the_folders_there(self):
+        self.refused('rm -rf .cl*', 'rm -rf .[c]laude', 'rm -rf .claude/{worktrees,x}', 'rm -rf .claude/*/NAME',
+                     'rm -rf .{claude,x}/worktrees/NAME', 'mv .cl* /tmp/z', 'git worktree remove --force .cl*/*/NAME',
+                     'mv .claude/worktrees/NAME{,.bak}')
+
+    def test_ordinary_globs_in_the_agents_own_worktree_pass(self):
+        own = self.linked('fix-free')
+        (own / 'build').mkdir()
+        (own / '.cache').mkdir()
+        self.passes('rm -rf *', 'rm -rf .c*', 'rm -rf build/{a,b} dist*', 'mv *.txt build/', 'rm -rf ./{build,.cache}', cwd=own)
+        self.passes('rm -rf *', 'rm -rf x{1,2}', 'rm -rf .claude/worktrees/*/build')
+
+    def test_many_globbed_names_cost_one_look_at_the_worktrees(self):
+        own = self.linked('fix-free')
+        for n in range(50):
+            (own / 'node_modules' / f'p{n}').mkdir(parents=True)
+        for command in ('rm -rf node_modules/*', 'rm -rf ../*/node_modules'):
+            with patch.object(guard, 'live_worktrees', wraps=guard.live_worktrees) as looked:
+                self.say('claude', command, cwd=own)
+            self.assertLessEqual(looked.call_count, 2, command)
+
+    def test_with_dotglob_set_a_star_takes_the_dot_folders_too(self):
+        self.refused('shopt -s dotglob; rm -rf *', 'shopt -s nullglob dotglob && rm -rf ./*',
+                     'setopt globdots; rm -rf *', 'setopt GLOB_DOTS && rm -rf *')
+        self.passes('rm -rf *', 'shopt -u dotglob; rm -rf *', 'rm -rf *; shopt -s dotglob')
+
+    def test_braces_that_spell_too_many_words_are_refused(self):
+        for command in ('rm -rf ' + '{a,b}' * 24, 'mv ' + '{a,b}' * 11 + ' /tmp'):
+            self.assertIn('more than 1024 words', json.dumps(self.say('claude', command)), command)
+        self.passes('rm -rf ' + '{a,b}' * 10)
+
+
 class BoundTest(OriginRepo):
     """The session that ran `worktree new` owns the worktree, and its later calls land there."""
 

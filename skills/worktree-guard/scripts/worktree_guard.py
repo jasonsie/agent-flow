@@ -70,6 +70,8 @@ import contextlib
 from dataclasses import replace
 import fcntl
 import fnmatch
+import functools
+import glob
 import hashlib
 import json
 import os
@@ -370,23 +372,29 @@ WRAPPER_VALUED = {  # the options of a wrapper that take a value, which is not t
     'timeout': frozenset(('-s', '--signal', '-k', '--kill-after')), 'gtimeout': frozenset(('-s', '--signal', '-k', '--kill-after')),
     'nice': frozenset(('-n', '--adjustment')), 'ionice': frozenset(('-c', '-n', '-p', '-P', '-u', '--class', '--classdata')),
     'stdbuf': frozenset(('-i', '-o', '-e', '--input', '--output', '--error')), 'sudo': frozenset(('-u', '-g', '-C', '-h', '-p', '-U')),
-    'env': frozenset(('-u', '--unset', '-S', '--split-string'))}
+    'env': frozenset(('-u', '--unset', '-P')), 'caffeinate': frozenset(('-t', '-w'))}
+ENV_SPLIT = re.compile(r'(?:-[iv0]*S|--split-string(?:=|$))(.*)', re.DOTALL)  # env's `-S 'words'`
 
 
 def program_of(words):
     """(the words from the program on, the folder `env -C` or `env --chdir` moves it to, '' for none):
     `Command.argv` that also reads a wrapper's own options and `timeout`'s duration."""
-    at, where = 0, ''
+    words, at, where = list(words), 0, ''
     while at < len(words):
         word = words[at]
         name = Path(word).name
         if shell_reader.ASSIGNMENT.match(word) or word in shell_reader.KEYWORDS:
             at += 1
-        elif name in shell_reader.WRAPPERS or name in ('stdbuf', 'ionice'):
+        elif name in shell_reader.WRAPPERS or name in ('stdbuf', 'ionice', 'caffeinate'):
             at += 1
             while at < len(words) and words[at].startswith('-') and words[at] != '--':
                 option, at = words[at], at + 1
-                if name == 'env' and option in ('-C', '--chdir') and at < len(words):
+                if name == 'env' and (split := ENV_SPLIT.match(option)):  # its string holds the next words
+                    text = split[1]
+                    if not text and at < len(words):
+                        text, at = words[at], at + 1
+                    words[at:at] = [part for run in shell_reader.read(text) for part in run.words]
+                elif name == 'env' and option in ('-C', '--chdir') and at < len(words):
                     where, at = os.path.join(where, words[at]), at + 1
                 elif name == 'env' and option.startswith('--chdir='):
                     where = os.path.join(where, option.split('=', 1)[1])
@@ -538,6 +546,7 @@ def live_worktrees(main):
     return paths
 
 
+@functools.lru_cache(maxsize=None)  # one look per command line: raw_removal clears it
 def guarded_children(main, session=None):
     """{name: 'record' | 'claimed'} for each folder under `main`'s .claude/worktrees the guard looks
     after: one it made (it has its record, so `worktree rm` can act on it), or one another live
@@ -572,11 +581,11 @@ def guarded_by(path, folder, bare=False, session=None):
         held = [n for n in range(len(parts)) if parts[n:n + 2] == LINKED.parts]
         if held:
             main, rest = Path(*parts[:held[0]]), parts[held[0] + 2:]
+            if len(rest) > 1:  # inside a worktree: nothing to look up
+                continue
             if not main.is_dir() and (near := worktree_of(main)):  # `$PWD/...`: the part the shell fills in is unread
                 main = main_of(near)
             children = guarded_children(main, session)
-            if len(rest) > 1:
-                continue
             if rest and not any(char in rest[0] for char in '*?['):
                 children = {name: kind for name, kind in children.items() if name == rest[0]}
             elif rest:
@@ -616,14 +625,109 @@ def stdin_reaches_worktrees(command, folder, here, session=None):
     return False
 
 
+BRACE_LIMIT = 1024  # words: each is matched and judged, and a hook past its time budget is skipped
+
+
+class TooManyWords(Exception):
+    pass
+
+
+def braced(word):
+    """`a{b,c}d` as bash splits it into words; `{}` and `${x}` are not braces to split."""
+    words, left = [], [word]
+    while left:
+        word = left.pop()
+        parts = split_brace(word)
+        if parts:
+            left += reversed(parts)
+        else:
+            words.append(word)
+        if len(words) + len(left) > BRACE_LIMIT:
+            raise TooManyWords
+    return words
+
+
+def split_brace(word):
+    """The words the first `{a,b}` of `word` makes of it; [] when it has none."""
+    for match in re.finditer(r'(?<!\$)\{', word):
+        depth, commas = 0, []
+        for at in range(match.start(), len(word)):
+            depth += {'{': 1, '}': -1}.get(word[at], 0)
+            if word[at] == ',' and depth == 1:
+                commas.append(at)
+            if not depth:
+                if commas:
+                    head, tail = word[:match.start()], word[at + 1:]
+                    cuts = [match.start(), *commas, at]
+                    return [head + word[a + 1:b] + tail for a, b in zip(cuts, cuts[1:])]
+                break
+    return []
+
+
+def expanded(words, folder, dots=False):
+    """The words as bash hands them to the program run in `folder`: braces split, and a pattern
+    replaced by what it matches there (dot names too with `dots`); one that matches nothing stays
+    as written."""
+    split = []
+    for word in words:
+        split += braced(word)
+        if len(split) > BRACE_LIMIT and len(split) > len(words):
+            raise TooManyWords
+    out = []
+    for word in split:
+        matches = []
+        if any(char in word for char in '*?['):
+            root = '' if os.path.isabs(word) else os.path.join(glob.escape(folder or '.'), '')
+            matches = sorted(glob.glob(root + word, include_hidden=dots))
+        out += matches or [word]
+    return out
+
+
+def sets_dotglob(name, args):
+    """Whether this command makes a later `*` take dot names too: bash's dotglob, zsh's globdots."""
+    if name == 'shopt':
+        return '-s' in args and 'dotglob' in args
+    return name == 'setopt' and any(word.lower().replace('_', '') == 'globdots' for word in args)
+
+def mv_sources(args):
+    """The names an `mv` takes away: all but the last, which is where they go, or all of them when
+    `-t` / `--target-directory` says where."""
+    names, targeted, at = [], False, 0
+    while at < len(args):
+        word, at = args[at], at + 1
+        if word == '--':
+            names += args[at:]
+            break
+        if word.startswith('--target-directory') or re.match(r'-[A-Za-su-z]*t', word):
+            targeted = True
+            if word == '--target-directory' or re.fullmatch(r'-[A-Za-su-z]*t', word):
+                at += 1  # the folder is the next word
+        elif not word.startswith('-'):
+            names.append(word)
+    if not targeted and len(names) > 1:
+        names = names[:-1]
+    return [name for name in names if name != STDIN_ARGS]
+
+
 def raw_removal(command, folder, session=None):
+    """removal_refusal's answer, or why the command could not be judged."""
+    guarded_children.cache_clear()
+    try:
+        return removal_refusal(command, folder, session)
+    except TooManyWords:
+        return (f'worktree-guard: the braces of this command spell more than {BRACE_LIMIT} words, too many to check '
+                'for a worktree removal: spell the paths out, or run it in smaller parts.')
+
+
+def removal_refusal(command, folder, session):
     """The refusal for a shell command line (run in `folder`) that deletes a worktree the guard looks
     after without `worktree rm`'s checks, or '': `git worktree remove` or `move` of one, or a
     recursive `rm` of one. `git worktree prune` only drops the records of folders already gone, so it
     passes, and so does a worktree the guard did not make and no session works in."""
-    hit, what = '', ''
+    hit, what, dots = '', '', False
     for name, args, moved in commands_in(command):
         here, args = os.path.join(folder, moved), own_args(args)
+        dots = dots or sets_dotglob(name, args)
         if name == 'git':
             at = 0
             while at < len(args) and args[at].startswith('-'):
@@ -631,7 +735,7 @@ def raw_removal(command, folder, session=None):
                     here = os.path.join(here, args[at + 1])
                 at += 2 if args[at] in GIT_OPTIONS_WITH_VALUE else 1
             if args[at:at + 2] in (['worktree', 'remove'], ['worktree', 'move']):
-                words = [word for word in args[at + 2:] if not word.startswith('-')]
+                words = expanded([word for word in args[at + 2:] if not word.startswith('-')], here, dots)
                 if args[at + 1] == 'move':
                     words = words[:1]  # the second is where it goes
                 found = [guarded_by(word, here, bare=True, session=session) for word in words if word != STDIN_ARGS]
@@ -640,9 +744,9 @@ def raw_removal(command, folder, session=None):
                 kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
                 if kind and hit != 'record':
                     hit, what = kind, f'git worktree {args[at + 1]} of a linked worktree'
-        elif name == 'mv':  # the first of its names is moved away, the way `git worktree move` moves one
-            first = [word for word in args if not word.startswith('-')][:1]
-            kind = guarded_by(first[0], here, session=session) if first else ''
+        elif name == 'mv':  # what it takes away is moved the way `git worktree move` moves a worktree
+            found = [guarded_by(word, here, session=session) for word in mv_sources(expanded(args, here, dots))]
+            kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
             if kind and hit != 'record':
                 hit, what = kind, 'a mv of a linked worktree'
         elif name == 'rm':
@@ -651,7 +755,7 @@ def raw_removal(command, folder, session=None):
             if '--recursive' in options or any(re.fullmatch(r'-[A-Za-z]*[rR][A-Za-z]*', word) for word in options):
                 paths = args[args.index('--') + 1:] if '--' in args else [word for word in args if not word.startswith('-')]
                 found = [('record' if stdin_reaches_worktrees(command, folder, here, session) else '') if word == STDIN_ARGS
-                         else guarded_by(word, here, session=session) for word in paths]
+                         else guarded_by(word, here, session=session) for word in expanded(paths, here, dots)]
                 kind = 'record' if 'record' in found else 'claimed' if 'claimed' in found else ''
                 if kind and hit != 'record':
                     hit, what = kind, 'a recursive rm of a linked worktree'

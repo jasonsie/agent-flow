@@ -179,6 +179,16 @@ class TailTest(unittest.TestCase):
                          [(('bash', '-c'), ('&&', 'ls')), (('git', 'a'), (';', 'git', 'b')), (('git', 'b'), ()), (('ls',), ())])
 
 
+class AnsiQuoteTest(unittest.TestCase):
+    def test_dollar_quotes_are_one_word_with_their_escapes_read(self):
+        (command,) = shell_reader.read(r"""git commit -m $'a\n\nb\t\'c\' \x41\101' x$'y'z""")
+        self.assertEqual(command.words, ('git', 'commit', '-m', "a\n\nb\t'c' AA", 'xyz'))
+
+    def test_inside_double_quotes_it_is_not_a_quote(self):
+        (command,) = shell_reader.read('echo "$\'a\'" $\'unclosed')
+        self.assertEqual(command.words[:2], ('echo', "$'a'"))
+
+
 class ArgvTest(unittest.TestCase):
     def test_argv_is_the_program_and_its_arguments(self):
         for line in ('git commit', 'FOO=1 git commit', 'sudo git commit', 'env A=b git commit',

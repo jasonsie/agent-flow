@@ -26,7 +26,7 @@ bodies of the heredocs it reads; and its tail, the rest of its line from the ope
 
 `Command.argv` is the words from the program on, after `VAR=x`, keywords and wrappers like `sudo`.
 
-Not read: `$'...'`, `<(...)`, `eval`, functions and aliases, and a script piped in
+Not read: `<(...)`, `eval`, functions and aliases, and a script piped in
 (`cat <<EOF | bash`).
 
 A scanner of its own, not shlex: shlex has no heredocs and no newlines, and raises on a stray
@@ -50,8 +50,20 @@ KEYWORDS = frozenset(('if', 'then', 'elif', 'else', 'do', 'while', 'until', '!',
 WRAPPERS = frozenset(('sudo', 'env', 'command', 'exec', 'time', 'nohup', 'nice', 'timeout', 'gtimeout'))
 SHELLS = frozenset(('sh', 'bash', 'zsh', 'dash', 'ksh'))
 SHELL_C = re.compile(r'-\w*c')  # -c, -lc, -ec ...
+ANSI_ESCAPE = re.compile(r'\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)', re.DOTALL)
+ANSI_LETTERS = {'a': '\a', 'b': '\b', 'e': '\x1b', 'E': '\x1b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v'}
 CHANGE_FOLDER = frozenset(('cd', 'pushd'))
 PIPES = frozenset(('|', '|&', '&'))  # what runs the command before it in a subshell of its own
+
+
+def ansi_escape(match):
+    """What one backslash escape inside `$'...'` stands for; an unknown one stays as written."""
+    code = match[1]
+    if code[0] == 'x' and len(code) > 1:
+        return chr(int(code[1:], 16))
+    if code[0] in '01234567':
+        return chr(int(code, 8))
+    return ANSI_LETTERS.get(code, code if code in '\\\'"?' else match[0])
 
 
 class ZshWord(str):
@@ -259,6 +271,9 @@ class Reader:
             home = self.home() if char == '$' else None
             if home is not None:
                 out.append(home)
+            elif char == '$' and self.peek() == "'" and (ansi := self.ansi_quoted()) is not None:
+                out.append(ansi)
+                plain = False
             elif char == '\\':
                 escaped = self.peek()
                 self.at += 1 if escaped else 0
@@ -280,6 +295,17 @@ class Reader:
                 plain = False
             else:
                 out.append(char)
+
+    def ansi_quoted(self):
+        """The text of a `$'...'` whose `$` was just read, its escapes read; None, with the cursor
+        where it was, when it never closes."""
+        at = self.at + 1
+        while at < len(self.text) and self.text[at] != "'":
+            at += 2 if self.text[at] == '\\' else 1
+        if at >= len(self.text):
+            return None
+        inside, self.at = self.text[self.at + 1:at], at + 1
+        return ANSI_ESCAPE.sub(ansi_escape, inside)
 
     def tilde(self):
         """The unquoted word's leading `~` or `~user`, as the shell expands it (cursor at the `~`):
