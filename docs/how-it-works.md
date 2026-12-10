@@ -54,7 +54,7 @@ WEEKLY  config/upstream-docs.json ─► scripts/upstream/sync-upstream.py ─�
 - **The plan** is shown first. A run that replaces a file the installer did not write, or removes one, waits for
   Enter when a terminal is attached. With no terminal it does not wait. It backs up a file that is not its own, or
   that changed since it wrote it, before replacing or removing it. A file it would write or remove that changed
-  after the plan was made stops the run, with nothing of it left written.
+  after the plan was made stops the run, which puts back what it wrote.
 - **A shadowed rules file** (an `AGENTS.override.md` beside Codex's with content, or beside Pi's even empty) is a
   warning, and the rules file is still written: the override is your file. The rules take effect once you empty or
   remove it for Codex, and once you remove it for Pi.
@@ -551,7 +551,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
   alone in `home/` is not carried to the machine; onto a file already there, group and others get no permission that
   file did not give them.
 - **A failed run** puts back every file it wrote, undoes each app command it ran and deletes the backups it
-  made. A run that succeeds removes no backup.
+  made. A file saved by someone else after the run wrote it is left and named, and then the backups are kept. A run that succeeds removes no backup.
 - **Going back a version** is typing the earlier version into `config.json` and running again.
 - **Leaving** is a `config.json` that names nothing, with `home/` deleted. The run removes what the installer
   placed and puts back each file it had replaced. What stays: the backups; each `default` key; the settings, MCP
