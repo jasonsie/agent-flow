@@ -120,7 +120,9 @@ security check, then any script of the person's, then the adapter.
   A plugin's `bin/` is therefore not on PATH ([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)).
 - **Declared dependencies** are checked in the plan: a dependency is listed before its dependent, and the dependent
   is held to what is installed after the run, at an in-range version, for every app it goes to; otherwise it is
-  blocked. A manifest name that differs from `config.json`'s blocks a plugin too.
+  blocked. A change to a dependency that would leave an installed plugin out of range is held back instead: the
+  dependency stays as installed, and a removal held back is the one exception to "the machine follows the folder". A
+  manifest name that differs from `config.json`'s blocks a plugin too.
 - **On a name clash** the earlier plugin in `config.json` places the item, and the plan names the other.
 - **A plugin stands on its own:** others install it through each tool's own plugin manager. The
   `portable-plugin` skill has the rules for that.
