@@ -24,7 +24,8 @@ case "$COMMAND" in
   hook)
     # A Python linked at ~/.local/state/ai-dotfiles/python3 is used when present: the pyenv shim that
     # python3 resolves to in the session's folder costs about 150 ms per call and may pick a project's
-    # own older Python. Nothing makes the link now. $PYTHON overrides it; python3 otherwise.
+    # own older Python. The installer links it while a feature with hooks is named. $PYTHON overrides it;
+    # python3 otherwise.
     PY="${PYTHON:-${HOME:-}/.local/state/ai-dotfiles/python3}"
     [ -n "${PYTHON:-}" ] || [ -x "$PY" ] || PY=python3
     exec "$PY" "$SCRIPTS/../lib/door.py" hook "$@" ;;
