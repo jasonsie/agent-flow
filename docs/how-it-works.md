@@ -118,8 +118,9 @@ security check, then any script of the person's, then the adapter.
   app's own format. A kind an app cannot load is named in the plan and not written.
 - **Not carried:** a plugin's hooks, MCP servers, extensions and commands for PATH. The plan names each.
   A plugin's `bin/` is therefore not on PATH ([#323](https://github.com/jasonsie/ai-dotfiles/issues/323)).
-- **Declared dependencies** are checked in the plan: a plugin whose dependency `config.json` does not name, or
-  names at a version out of range, is blocked.
+- **Declared dependencies** are checked in the plan: a dependency is listed before its dependent, and the dependent
+  is held to what is installed after the run, at an in-range version, for every app it goes to; otherwise it is
+  blocked. A manifest name that differs from `config.json`'s blocks a plugin too.
 - **On a name clash** the earlier plugin in `config.json` places the item, and the plan names the other.
 - **A plugin stands on its own:** others install it through each tool's own plugin manager. The
   `portable-plugin` skill has the rules for that.
