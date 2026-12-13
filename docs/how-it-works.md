@@ -633,7 +633,7 @@ deletion.
 
 - **D2** The shipped config names no model.
 - **D19** `init` copies what the person already has, so the first run changes none of it.
-- **D20** A command uses the folder it is run in: no flag, no remembered path.
+- **D20** A command uses the folder it is run in: no flag, no remembered path (`install.sh` still takes `--person` and `--home` for tests; `docs/installer-folder.md`).
 - **D21** A feature runs only when `config.json` names it, and `init` names them all.
 - **D38** Codex, Pi, Gemini CLI and Copilot CLI read one skill folder, so a skill is written there once.
 - **D39** The Claude desktop app gets no files: its config holds credentials, and its Code tab reads Claude
