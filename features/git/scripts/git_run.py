@@ -1,7 +1,7 @@
 """git_run: what every skill in the git bundle shares: the command runner, the stop, the branch.
 
 Each step skill (push-branch, open-pr, approve-pr, archive-tag, merge-pr, prune-branch) owns its
-code in its own scripts/ folder and imports this module; approve imports the six. Every git and
+code in its own scripts/ folder and imports this module; approve imports the four that land a PR. Every git and
 gh call goes through `sh`, so a test fakes them all in one place. Python 3.11+, stdlib only.
 """
 from __future__ import annotations

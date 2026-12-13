@@ -1,6 +1,6 @@
 """The git step skills (features/git/), each run alone; every git and gh call faked through git_run.sh.
 
-approve, which runs them all, is in test_approve.py. Fake, land and the answers are shared with it.
+approve, which lands a PR through them, is in test_approve.py. Fake, land and the answers are shared with it.
 Run: python3 -m unittest discover -s scripts/tests -p 'test_git_skills.py' -v
 """
 from contextlib import redirect_stderr, redirect_stdout
@@ -204,6 +204,34 @@ class StepTest(unittest.TestCase):
         code, _, err, _ = land([], merge_pr.main, **{'gh pr list': '[]'})
         self.assertEqual(code, 1)
         self.assertIn('merge stopped at pr: no open PR for feat/x', err)
+
+    def test_pr_alone_opens_one_from_title_and_body_or_reuses_the_one_open(self):
+        with tempfile.NamedTemporaryFile('w', suffix='.md') as body:
+            code, output, err, fake = land(['--title', 'feat(x): the thing', '--body-file', body.name], open_pr.main,
+                                           **{'gh pr list': (0, '[]', ''), 'gh pr create': 'https://github.com/o/r/pull/8'})
+            self.assertEqual(code, 0, err)
+            self.assertIn('pr         #8 opened', output)
+            self.assertTrue(fake.ran('gh pr create --base main --head feat/x --title feat(x): the thing --body-file ' + body.name))
+        code, output, err, fake = land([], open_pr.main, **{'gh pr list': json.dumps([dict(PR, state='MERGED')])})
+        self.assertEqual(code, 0, err)
+        self.assertIn('pr         #7 exists (merged)', output)
+        self.assertEqual(fake.ran('gh pr create'), [])
+
+    def test_pr_alone_stops_without_a_title_or_without_commits(self):
+        code, _, err, _ = land([], open_pr.main, **{'gh pr list': (0, '[]', '')})
+        self.assertEqual(code, 1)
+        self.assertIn('pr: no open PR for this branch; pass --title and --body-file', err)
+        code, _, err, _ = land([], open_pr.main, **{'gh pr list': '[]', 'git rev-list origin/main..HEAD': ''})
+        self.assertEqual(code, 1)
+        self.assertIn('nothing to land', err)
+
+    def test_a_step_alone_refuses_the_base_branch_and_uncommitted_files(self):
+        for answers, text in (({'git branch --show-current': 'main'}, 'on main'),
+                              ({'git status --porcelain': ' M a.py'}, 'not committed')):
+            code, _, err, fake = land([], push_branch.main, **answers)
+            self.assertEqual(code, 1)
+            self.assertIn(text, err)
+            self.assertEqual(fake.ran('git push'), [])
 
     def test_push_and_prune_alone_in_a_dry_run(self):
         code, output, _, fake = land(['--dry-run'], push_branch.main)

@@ -211,12 +211,11 @@ def finish(repo, dry, number=None):
     """The local end of a landing, after the merge, one step line each; returns where the session is
     when its worktree was deleted (BACK), else None.
 
-    Plain (`approve`, `git prune`): prune; run in a linked worktree, then the main checkout
+    Plain (`git prune`): prune; run in a linked worktree, then the main checkout
     fast-forwarded and the worktree deleted. By number (`approve <n>`): the main checkout
     fast-forwarded, and, run in the linked worktree holding PR <n>'s work, that worktree pruned
     before it and deleted after, unless it holds work the PR lacks: then its branch and folder
-    stay. (The plain form needs no such check: its push made the branch's tip the PR's head.)
-    The deletion is last: nothing can run in its folder after it."""
+    stay. The deletion is last: nothing can run in its folder after it."""
     top, main, checked_out = here()
     linked = top != main
     own = linked and (number is None or holds(top, main, checked_out, repo.branch, number))

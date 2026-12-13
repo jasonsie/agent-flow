@@ -3,12 +3,11 @@
 
   worktree_flow.py [--repo DIR]   ask "Turn the worktree flow on|off in <repo>?"; on yes, flip it
 
-The flow switch is worktree-guard's: the local git config `worktree-guard.flow`, `true` when on,
-unset when off (a repo starts off). An agent runs this when the person invokes /worktree-flow;
+The flow switch is worktree-guard's (its docstring defines it). An agent runs this when the person invokes /worktree-flow;
 the answer is the person's yes, which no agent and no prompt the person did not type can give.
 macOS asks in a dialog. Elsewhere (Linux, WSL) it asks at the controlling terminal, /dev/tty and
 never stdin, and a yes is the 4-digit code shown there, so that input prepared before the question
-cannot be one. No, no answer, or nowhere to ask: nothing changes, exit 1 with the reason.
+cannot be one (a program that drives a terminal of its own and reads the code could). No, no answer, or nowhere to ask: nothing changes, exit 1 with the reason.
 Python 3.11+, stdlib only.
 """
 from __future__ import annotations

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Worktree flow
 
-The **flow switch** decides whether worktree-guard gates a repo: on, each task works in its own
+worktree-guard's flow switch decides whether worktree-guard gates a repo: on, each task works in its own
 worktree (the `worktree-guard` skill); off, the default, plain git. This skill is the only way to
 flip it, and the person's invoking it is the only reason to.
 

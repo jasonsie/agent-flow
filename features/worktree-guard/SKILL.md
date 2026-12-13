@@ -7,9 +7,10 @@ description: Name work and edit in its own worktree, and clear linked worktrees.
 
 A repo that is off gets nothing from the guard: every edit passes, with no owner and no
 message. In a repo that is on (see Flow switch), each task has a worktree and each worktree
-one session: the first session to edit a worktree owns it until it ends, and another
-session's edit there is refused. The hook in [scripts/worktree_guard.py](scripts/worktree_guard.py)
-does the gating; this skill is what a session does.
+one session, its owner; another session's edit there is refused. The hook in
+[scripts/worktree_guard.py](scripts/worktree_guard.py) does the gating, and its docstring
+defines the terms (main checkout, worktree, work name, flow switch, owner, first-edit gate,
+cap, leftover); this skill is what a session does.
 
 ## Commands
 
@@ -50,12 +51,9 @@ deleted the guard tells Codex in one line. Not an error: the notice is how Codex
 
 ## Flow switch
 
-The local git config `worktree-guard.flow true` turns a repo on; unset, it is off. The person
-flips it with `/worktree-flow` (the `worktree-flow` skill), never an agent on its own: the guard
-refuses an agent's `git config` write of the key. `list` shows `flow: on|off`. In a repo that is on, an edit of a file in the
-main checkout (or a git command that changes it) is stopped with "name this work". Reads pass.
-The edited file's repo decides, wherever the session started; a file outside git is never
-gated.
+The person flips it with `/worktree-flow` (the `worktree-flow` skill), never an agent on its
+own. `list` shows `flow: on|off`. Reads pass the first-edit gate. The edited file's repo
+decides, wherever the session started; a file outside git is never gated.
 In a repo that is on, only the main checkout and the worktrees under `.claude/worktrees/` are gated
 or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them) is left alone.
 
@@ -75,7 +73,7 @@ or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them
 4. **Finish.** Done and committed: run the `ship-pr` skill (`ai-dotfiles ship-pr`). It runs the
    repo's checks, pushes the work as the branch `<type>/<slug>`, opens the PR and deletes
    the worktree; your session is then back in the main checkout, and your next first edit
-   starts a new task.
+   starts a new task. The person reviews the PR and lands it with `approve <n>`.
 5. **Gone for good.** Work that was never shipped: `list` shows a worktree with no branch as `<type>/<slug> (no branch)`;
    `rm` tags its tip `archive/<slug>`, and refuses unpushed or uncommitted work without
    `--force`; from an agent the guard refuses that when another live session owns it or it holds
@@ -122,9 +120,9 @@ bound), it still makes the worktree and prints its path; the first edit there cl
 
 ## Leftovers
 
-When a worktree is made, and when a session ends, the guard deletes the linked worktrees whose
-owner is gone and that have nothing to lose: no uncommitted or untracked files, and every
-commit on a remote-tracking ref (pushed). One nobody has claimed yet is spared for an hour.
+When a worktree is made, and when a session ends, the guard deletes the leftovers that have
+nothing to lose: no uncommitted or untracked files, and every commit on a remote-tracking ref
+(pushed). One nobody has claimed yet is spared for an hour.
 A session's end sweeps every repo that is on where it edited, claimed a worktree or ran `worktree
 new` or `pr`.
 Anything else stays, and `list` marks it `LEFT BEHIND: owner gone, 2 commits not pushed, 1 file

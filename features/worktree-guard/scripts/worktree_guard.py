@@ -16,9 +16,33 @@
   worktree-guard release [PATH]                       clear a worktree's owner (people only)
   worktree-guard share   [PATH]                       let any session edit it (people only)
 
-A repo that is on holds a limited number of worktrees not shipped (../limits.json): at the limit,
-`new`, `pr` and Claude Code's WorktreeCreate refuse another. The person passes it once with
-`new` or `pr` --over-cap.
+The flow, in a repo that is on: a session's first edit stops at the first-edit gate; `new`
+makes its worktree; it edits, tests and commits there only; ship-pr pushes it as the branch
+<type>/<slug>, opens the PR and deletes the worktree; a change to an open PR starts with `pr <n>`;
+the person lands it with `approve <n>`. Why: sessions working at once never touch each other's
+files, and finished work always ends as a PR. No local branch exists while working, so one piece
+of work never has a worktree and a branch at once.
+
+Terms (ship is ship-pr's: features/git/ship-pr/scripts/ship_pr.py):
+  main checkout   the repo's own folder, the one the person's editor opens; in a repo that is
+                  on, no agent edits it
+  worktree        a linked working folder of the repo (git worktree add); the guard's are
+                  .claude/worktrees/<type>-<slug>, detached, with no local branch
+  work name       <type>/<slug> (fix/prune-worktrees), picked by the agent at its first edit:
+                  the worktree's folder and, once shipped, the PR's branch
+  flow switch     git config --local worktree-guard.flow true; unset is off, the default. Per
+                  repo: nothing committed, unseen by cloud sessions. Only the person's
+                  /worktree-flow flips it; the guard refuses an agent's write of the key
+  owner           the session that claimed a worktree, from its first edit there until it ends
+                  or its process is gone; another live session's edit there is refused
+  first-edit gate an edit of a file in the main checkout, or a git command that changes it, is
+                  stopped with "name this work"; only the main checkout and .claude/worktrees/
+                  are gated or claimed
+  cap             at most ../limits.json's count of worktrees not shipped (nothing pushed,
+                  commits on no remote, or uncommitted files; an untouched `pr` checkout does
+                  not count): at it `new`, `pr` and Claude Code's WorktreeCreate refuse another.
+                  The person passes it once with --over-cap; an unreadable limit is not checked
+  leftover        a linked worktree whose owner is gone
 
 The CLIs' hooks reach the guard through the door (`ai-dotfiles hook`, lib/door.py), which calls
 hook(event) before edits and shell commands, when a session ends, and for Claude Code's own
@@ -32,10 +56,7 @@ made before can still be listed and removed. An edit is a file-edit tool or a gi
 changes the working tree or the index. Subagents share their parent's ownership. A failure never
 blocks an edit; it says the edit was not protected.
 
-A repo whose flow is on (git config --local worktree-guard.flow true, set by /worktree-flow): a session
-owns a worktree from its first edit there until it ends or its process is gone; an edit in a
-worktree another live session owns is refused. An edit of a file in the main checkout is
-stopped, and the agent is asked to name the work with
+In a repo whose flow is on, the first-edit gate asks the agent to name the work with
 `ai-dotfiles worktree new <type>/<slug>`. That fetches origin and makes .claude/worktrees/
 <type>-<slug> detached at origin's default branch, with no local branch. The hook notes which
 session is about to run it (naming/<CLI pid>.json); the command finds the note by its own pid or
@@ -44,8 +65,8 @@ so Claude is told to call EnterWorktree and Codex, Pi and Antigravity are steere
 session's worktree is refused. The edited file's repo decides, wherever the session started; a
 file outside git is never gated.
 
-Leftovers: when the guard makes a worktree, and when a session ends, it removes the linked worktrees
-whose owner is gone and that have nothing to lose: no uncommitted or untracked files, and every
+Leftovers: when the guard makes a worktree, and when a session ends, it removes the leftovers
+that have nothing to lose: no uncommitted or untracked files, and every
 commit on a remote-tracking ref. A worktree nobody has claimed yet is left alone for an hour. The
 rest are never removed automatically: `list` marks them LEFT BEHIND with counts, a new session that
 edits there takes them over, and `rm` archive-tags before deleting.
