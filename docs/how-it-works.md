@@ -357,9 +357,9 @@ change to the look fails the other's tests until it matches.
 
 ## Approve
 
-When the user has reviewed an agent's branch and says "approve", the `approve` skill lands
-it. The agent commits (small-commits) and writes the PR body (pr skill); then
-`ai-dotfiles approve --title T --body-file F` runs the git step skills in order.
+When the user has reviewed an agent's PR and says "approve <n>", the `approve` skill lands it:
+`ai-dotfiles approve <n>` runs the git step skills in order. Work reaches a PR through
+`ship-pr` in a repo whose flow is on; elsewhere through `ai-dotfiles git push` and `git pr`.
 
 ```text
 features/git/                          a bundle; the installer links each skill by its own name
@@ -371,25 +371,22 @@ features/git/                          a bundle; the installer links each skill 
   archive-tag/   archive/<name> at the tip; worktree-guard imports it too
   merge-pr/      a merge commit
   prune-branch/  base pulled; branch deleted here and on origin; then its worktree
-  approve/       preflight, then the six above, in that order
+  approve/       PR n landed: approve-pr, archive-tag, merge-pr, prune-branch, in that order
   ship-pr/       an agent's finish: checks, push as <type>/<slug>, PR, worktree deleted
 ```
 
-- **Steps:** preflight (a branch other than the base, no tracked changes), then the six.
-  Each is skipped when done, so a stopped run is rerun as is; nothing is undone on failure.
-  Each step's skill holds the fix for its own stops.
-- **By number:** `ai-dotfiles approve <n>` lands PR n from any session, with no local branch or
-  worktree: reviewer approval, archive tag at the PR head, merge commit, remote branch deleted,
-  then the main checkout fast-forwarded only when git can without touching uncommitted files
-  (never a stash or reset; otherwise skipped, with the reason). Each step is skipped when done.
-  Run in PR n's own linked worktree, it ends that worktree too, as below.
-- **The end:** run in the linked worktree that holds the work, either form leaves only the
+- **Steps:** from any session, with no local branch or worktree: reviewer approval, archive tag
+  at the PR head, merge commit, remote branch deleted, then the main checkout fast-forwarded only
+  when git can without touching uncommitted files (never a stash or reset; otherwise skipped,
+  with the reason). Each is skipped when done, so a stopped run is rerun as is; nothing is undone
+  on failure. Each step's skill holds the fix for its own stops.
+- **The end:** run in the linked worktree that holds the work, it leaves only the
   archive tag: the branch deleted, the main checkout fast-forwarded, then the worktree deleted,
   last (nothing can run in its folder after it), through worktree-guard, so its record, its
   owner and the session's binding go too. It is kept, as a `skipped:` line, in a repo whose
   flow is off, when the guard did not make it, while another live session owns it, or while it
-  holds uncommitted files or a commit on no remote. A worktree holding other work is untouched;
-  by number, so is the PR's own while it holds uncommitted files or commits the PR lacks.
+  holds uncommitted files or a commit on no remote. A worktree holding other work is untouched,
+  and so is the PR's own while it holds uncommitted files or commits the PR lacks.
 - **Ship:** `ai-dotfiles ship-pr` is the agent's own finish, before the person reviews: in the worktree
   `worktree new` made (no branch) it runs the checks (the commands of the repo's `AGENTS.md`
   Verify block), pushes HEAD as `<type>/<slug>`, opens the PR and deletes the worktree. It stops
