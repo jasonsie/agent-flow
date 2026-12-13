@@ -387,7 +387,7 @@ features/git/                          a bundle; the installer links each skill 
   flow is off, when the guard did not make it, while another live session owns it, or while it
   holds uncommitted files or a commit on no remote. A worktree holding other work is untouched,
   and so is the PR's own while it holds uncommitted files or commits the PR lacks.
-- **Ship:** `ai-dotfiles ship-pr` is the agent's own finish, before the person reviews: in the worktree
+- **`ship-pr`:** `ai-dotfiles ship-pr` is the agent's own finish, before the person reviews: in the worktree
   `worktree new` made (no branch) it runs the checks (the commands of the repo's `AGENTS.md`
   Verify block), pushes HEAD as `<type>/<slug>`, opens the PR and deletes the worktree. It stops
   with no Verify block unless `--no-checks`, and, for a worktree whose name is not
@@ -676,32 +676,12 @@ deletion.
 - **Floor:** the minimum number of pages a source must yield before its mirror is replaced.
 - **Emitted vs verified:** writing a config is not proof that it works. Verified means the
   CLI itself reports it (`mcp list`, a session listing the skill, `codex debug prompt-input`).
-- **Flow switch:** the repo-local git config `worktree-guard.flow`, toggled by the person's
-  `/worktree-flow` once they say yes: OK in a dialog on macOS; on Linux, a shown code typed at the
-  controlling terminal (`/dev/tty`, never stdin), refused where there is none. An agent's call
-  and a prompt the person did not type do not answer it (a program that drives a terminal of its
-  own and reads the code could), and the guard refuses an agent's `git config` write of the key. A repo
-  that is off gets nothing from the guard. Claude's `WorktreeCreate` hook still runs there, only to
-  reproduce Claude's own default (a branch `worktree-<name>` from the session's HEAD).
-- **Work name:** `<type>/<slug>` (for example `fix/prune-worktrees`), what a task is called. It
-  names the worktree folder (`fix-prune-worktrees`) and, when shipped, the branch and the PR.
-- **First-edit gate:** in a repo that is on, a session's first edit in the main checkout is
-  stopped with "name this work"; `ai-dotfiles worktree new <type>/<slug>` makes the worktree, and
-  the edits go there. Only the main checkout and `.claude/worktrees/` are gated or claimed.
-- **Cap:** in a repo that is on, no new worktree while it holds the limit of ones not shipped
-  (`features/worktree-guard/limits.json`, 3): nothing pushed yet, commits on no remote (also after
-  a push), or uncommitted files. A `worktree pr` checkout that is untouched does not count. The
-  person passes it once with `worktree new` or `pr` `--over-cap`. A limit that cannot be read is
-  not checked, and a warning names the file.
-- **Ship:** an agent's finish in its worktree (`ai-dotfiles ship-pr`): checks, push, PR, worktree
-  deleted. The person's `approve <n>` follows.
-- **Leftover:** a linked worktree whose owner is gone. One with nothing to lose is deleted when a
-  worktree is made or a session ends; one holding uncommitted files or unpushed commits stays,
-  listed as LEFT BEHIND, until a session takes it over or `worktree rm` drops it
-  (`rm --force` is the person's, not an agent's, on a worktree another live session owns or
-  one holding uncommitted files; `git worktree remove`, `move` or `mv` and a recursive `rm` of a
-  worktree the guard made, or one another session works in, are refused from an agent, which
-  uses `worktree rm`).
+- **Worktree flow:** main checkout, worktree, work name, flow switch, owner, first-edit gate, cap
+  and leftover are defined in worktree-guard's docstring (`features/worktree-guard/scripts/worktree_guard.py`),
+  ship in ship-pr's (`features/git/ship-pr/scripts/ship_pr.py`). The design record (decisions D1 to D9,
+  P1 to P4, A1 to A5, S1 to S4, with the options rejected) is in git history:
+  `git log --diff-filter=D -- docs/plans/worktree-convention.md docs/plans/flow-switch-skill.md`, the
+  commit before the deletion.
 - **Label:** the line on an agent's row in Herdr's sidebar, type › status › result: what the
   prompt is for, whose move it is, and what the move is when it is the person's
   (`execute › wait › ask`). The `herdr-title` hook sets it; see `features/herdr-title/SKILL.md`.
