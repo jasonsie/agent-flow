@@ -185,7 +185,12 @@ def alive(claim):
         return False
     except PermissionError:
         pass
-    return not claim.get('started') or started(pid) == claim['started']
+    if not claim.get('started'):
+        return True
+    # Only a start time ps reads and that differs proves the pid was reused; a failed read is no
+    # evidence of reuse, and treating it as one makes a running owner look dead (#340).
+    now = started(pid)
+    return not now or now == claim['started']
 
 
 # --- git ---------------------------------------------------------------------------------

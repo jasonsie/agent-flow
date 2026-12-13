@@ -147,6 +147,23 @@ class GuardCallsTest(unittest.TestCase):
         self.assertEqual(guard.new_names('ai-dotfiles worktree pr'), [])
 
 
+class AliveTest(unittest.TestCase):
+    """Whether a recorded owner still runs: its pid, and its start time when ps can tell (#340)."""
+
+    def owner(self, pid, started):
+        return {'session': 's', 'cli': 'claude', 'pid': pid, 'started': started}
+
+    def test_a_running_owner_whose_start_time_ps_cannot_read_is_still_alive(self):
+        with patch.object(guard, 'started', return_value=''):
+            self.assertTrue(guard.alive(self.owner(ME, 'Sun Dec 13 07:00:00 2026')))
+
+    def test_a_running_pid_with_another_start_time_is_a_new_process(self):
+        self.assertFalse(guard.alive(self.owner(ME, 'Thu Jan  1 00:00:00 1970')))
+
+    def test_a_pid_that_does_not_run_is_dead_whatever_ps_says(self):
+        self.assertFalse(guard.alive(self.owner(dead_pid(), '')))
+
+
 class Repo(unittest.TestCase):
     """A temp repo with one commit, guard state of its own, and each CLI's hook input."""
 
@@ -2202,6 +2219,13 @@ class PrTest(OriginRepo):
             self.assertEqual((moved['linked'], moved['work'], moved['branch']), (str(linked), 'feat/thing', None), cli)
             self.assertEqual('EnterWorktree' in out, cli == 'claude', (cli, out))
             self.assertEqual(self.cli('rm', 'feat-thing', '--repo', str(self.repo), '--force')[0], 0)
+
+    def test_the_session_keeps_the_worktree_when_ps_cannot_read_its_start_time_then(self):
+        self.announce('claude', 'sess')
+        with patch.object(guard, 'started', return_value=''):  # ps failing under load, as in #340
+            self.assertEqual(self.pr()[0], 0)
+        claim = guard.read_claim(guard.claim_file(self.linked('feat-thing')))
+        self.assertEqual((claim or {}).get('session'), 'sess')
 
     def test_the_main_checkout_stays_closed_to_the_bound_session(self):
         self.announce('claude', 'sess')
