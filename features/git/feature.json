@@ -9,8 +9,8 @@
     },
     "approve": {
       "run": "approve/scripts/approve.py",
-      "usage": "[n] [flags]",
-      "help": "land PR n from any session, or the branch checked out here"
+      "usage": "<n> [flags]",
+      "help": "land PR n from any session"
     },
     "git push": {
       "run": "push-branch/scripts/push_branch.py",

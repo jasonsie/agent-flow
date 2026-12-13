@@ -1,6 +1,6 @@
 """The git step skills (features/git/), each run alone; every git and gh call faked through git_run.sh.
 
-approve, which runs them all, is in test_approve.py. Fake, land and the answers are shared with it.
+approve, which lands a PR through them, is in test_approve.py. Fake, land and the answers are shared with it.
 Run: python3 -m unittest discover -s scripts/tests -p 'test_git_skills.py' -v
 """
 from contextlib import redirect_stderr, redirect_stdout
