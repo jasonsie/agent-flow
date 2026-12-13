@@ -13,9 +13,10 @@ uncommitted files (never a stash or reset; otherwise the `main` line says `skipp
 Nothing else local changes, unless the run is in PR n's own worktree (below). Each step is skipped
 when done.
 
-A bare "approve" names no PR: take the one this conversation shipped, else ask which. Work with no
-PR yet gets one first: `ship-pr` in a repo whose flow is on; elsewhere `ai-dotfiles git push`, then
-`ai-dotfiles git pr --title "<title>" --body-file <file>` (`open-pr`).
+A bare "approve" names no PR: take the one this conversation shipped, else ask which. In a repo
+whose flow is off, "approve" of uncommitted work on a branch is the review: commit it
+(`small-commits`), write the PR body (`pr`), run `ai-dotfiles git push`, then `ai-dotfiles git pr
+--title "<title>" --body-file <file>`, and land the PR it prints with `approve <n>`.
 
 Run in the linked worktree that holds the work, it leaves only the archive tag: the branch deleted
 (`prune`), the main checkout fast-forwarded (`main`), then the worktree deleted, last
