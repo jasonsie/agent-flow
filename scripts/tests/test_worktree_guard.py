@@ -1684,6 +1684,15 @@ class BoundTest(OriginRepo):
         self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
         self.assertEqual(git(self.repo, 'branch', '--list'), '* main')
 
+    def test_an_in_place_edit_stays_in_the_main_checkout_for_a_bound_session(self):
+        git(self.repo, 'config', '--local', guard.IN_PLACE_KEY, 'a.txt')
+        self.new('pi', 'pppp1111', ME, 'fix/p')
+        self.new('claude', 'cccc1111', ME, 'fix/c')
+        pi = self.edit('pi', 'pppp1111', ME) or {}
+        self.assertNotIn('input', pi)  # not steered into fix-p (its footer may still hear the work name)
+        self.assertFalse(pi.get('block'), pi)
+        self.assertTrue(self.plain('claude', self.edit('claude', 'cccc1111', ME)))  # not sent to fix-c
+
     def test_a_tree_changing_git_command_follows_the_session_into_its_worktree(self):
         self.new('codex', 'cdx', ME, 'fix/c')
         steered = self.shell('codex', 'cdx', ME, 'git commit -am x')['hookSpecificOutput']['updatedInput']['command']
@@ -1852,6 +1861,34 @@ class FlowTest(Repo):
                 self.assertFalse(self.denied(cli, self.shell_in(cli, command)), (cli, command))
         reply = self.shell_in('claude', f'git config --unset {key}')
         self.assertIn('/worktree-flow', reply['hookSpecificOutput']['permissionDecisionReason'])
+
+    def test_in_place_paths_let_file_edits_through_the_main_checkout_and_nothing_else(self):
+        self.on()
+        git(self.repo, 'config', '--local', guard.IN_PLACE_KEY, 'notes/* *.md')
+        for cli in CLIS:
+            for path in ('notes/n.txt', 'notes/deep/n.txt', 'top.md'):
+                self.assertFalse(self.denied(cli, self.edit(cli, 'ee', ME, path=path)), (cli, path))
+            for path in ('a.txt', '.claude/x.md'):  # .claude never, whatever the globs say
+                self.assertTrue(self.stopped(cli, self.edit(cli, 'ee', ME, path=path)), (cli, path))
+            if cli != 'agy':
+                self.assertTrue(self.denied(cli, self.shell_in(cli, 'git add notes/n.txt')), cli)
+                self.assertTrue(self.denied(cli, self.shell_in(cli, 'git commit -am x')), cli)
+        self.assertEqual(list(guard.state_root().glob('claims/*.json')), [])  # an in-place edit claims nothing
+
+    def test_in_place_paths_do_nothing_in_a_repo_that_is_off_or_without_globs(self):
+        git(self.repo, 'config', '--local', guard.IN_PLACE_KEY, 'notes/*')
+        self.assertTrue(self.plain(self.edit('claude', 'ee', ME, path='a.txt')))  # off: everything passes
+        self.on()
+        git(self.repo, 'config', '--local', '--unset-all', guard.IN_PLACE_KEY)
+        self.assertTrue(self.stopped('claude', self.edit('claude', 'ee', ME, path='notes/n.txt')))
+
+    def test_an_agent_cannot_write_the_in_place_paths_through_git_config(self):
+        key = guard.IN_PLACE_KEY
+        for command in (f'git config --local {key} "*"', f'git config --add {key} x/*', f'git config --unset-all {key}',
+                        f'git config set {key} "*"', f'git config {key.lower()} "*"'):
+            for cli in CLIS:
+                self.assertTrue(self.denied(cli, self.shell_in(cli, command)), (cli, command))
+        self.assertFalse(self.denied('claude', self.shell_in('claude', f'git config --get-all {key}')))
 
     def test_an_agent_cannot_release_or_share_in_any_cli(self):
         for cli in CLIS:

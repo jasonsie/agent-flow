@@ -676,7 +676,7 @@ deletion.
 - **Floor:** the minimum number of pages a source must yield before its mirror is replaced.
 - **Emitted vs verified:** writing a config is not proof that it works. Verified means the
   CLI itself reports it (`mcp list`, a session listing the skill, `codex debug prompt-input`).
-- **Worktree flow:** main checkout, worktree, work name, flow switch, owner, first-edit gate, cap
+- **Worktree flow:** main checkout, worktree, work name, flow switch, in-place paths, owner, first-edit gate, cap
   and leftover are defined in worktree-guard's docstring (`features/worktree-guard/scripts/worktree_guard.py`),
   ship in ship-pr's (`features/git/ship-pr/scripts/ship_pr.py`). The design record (decisions D1 to D9,
   P1 to P4, A1 to A5, S1 to S4, with the options rejected) is in git history:

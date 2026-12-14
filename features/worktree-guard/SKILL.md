@@ -57,6 +57,12 @@ decides, wherever the session started; a file outside git is never gated.
 In a repo that is on, only the main checkout and the worktrees under `.claude/worktrees/` are gated
 or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them) is left alone.
 
+**In-place paths.** The person may also list, with `/worktree-flow --in-place "<globs>"`, main-checkout
+files that a file-edit tool writes without a worktree (`worktree-guard.inPlace`; `*` crosses `/`; never
+`.git` or `.claude`). Such an edit passes the first-edit gate, claims nothing and is never steered into
+the session's worktree. Git commands that change the main checkout stay gated: a tool built for in-place
+work commits from its own script. An agent never sets the paths.
+
 ## Name the work (first edit, repo on)
 
 1. **Name it.** Run `ai-dotfiles worktree new <type>/<slug>` (for example

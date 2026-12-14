@@ -2,6 +2,9 @@
 """worktree-flow: toggle a repo's worktree flow, once the person says yes.
 
   worktree_flow.py [--repo DIR]   ask "Turn the worktree flow on|off in <repo>?"; on yes, flip it
+  worktree_flow.py --in-place "GLOBS" [--repo DIR]
+                                  ask "Let agents edit GLOBS in place in <repo>?"; on yes, set the
+                                  in-place paths (an empty GLOBS asks to clear them)
 
 The flow switch is worktree-guard's (its docstring defines it). An agent runs this when the person invokes /worktree-flow;
 the answer is the person's yes, which no agent and no prompt the person did not type can give.
@@ -72,11 +75,29 @@ def applescript(text):
     return '"' + text.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
+def set_in_place(main_checkout, globs, platform, tty):
+    """Set the repo's in-place paths to `globs` (none: clear them) on the person's yes."""
+    question = (f'Let agents edit {" ".join(globs)} in place in {main_checkout.name}?' if globs
+                else f'Stop agents editing any file in place in {main_checkout.name}?')
+    if not ask(question, platform, tty):
+        print(f'worktree-flow: unchanged, no yes: in-place paths stay as they were in {main_checkout}', file=sys.stderr)
+        return 1
+    guard.git(main_checkout, 'config', '--local', '--unset-all', guard.IN_PLACE_KEY, check=False)
+    if globs:
+        guard.git(main_checkout, 'config', '--local', guard.IN_PLACE_KEY, ' '.join(globs))
+    print(f'worktree-flow: in-place: {" ".join(globs) or "none"} in {main_checkout}')
+    return 0
+
+
 def main(argv=None, platform=sys.platform, tty=TTY):
     parser = argparse.ArgumentParser(prog='worktree_flow.py', description="toggle the repo's worktree flow, after the person's yes")
     parser.add_argument('--repo', help='a folder in the repository (default: here)')
+    parser.add_argument('--in-place', metavar='GLOBS', help="the main-checkout files agents may edit without a "
+                        "worktree, as space-separated globs whose * crosses /; '' clears them")
     args = parser.parse_args(argv)
     main_checkout = guard.repo_main(args.repo)
+    if args.in_place is not None:
+        return set_in_place(main_checkout, args.in_place.split(), platform, tty)
     turn = 'off' if guard.flow_on(main_checkout) else 'on'
     answer = ask(f'Turn the worktree flow {turn} in {main_checkout.name}?', platform, tty)
     if not answer:

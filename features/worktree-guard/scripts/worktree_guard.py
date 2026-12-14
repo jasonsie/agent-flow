@@ -38,6 +38,10 @@ Terms (ship is ship-pr's: features/git/ship-pr/scripts/ship_pr.py):
   first-edit gate an edit of a file in the main checkout, or a git command that changes it, is
                   stopped with "name this work"; only the main checkout and .claude/worktrees/
                   are gated or claimed
+  in-place paths  git config --local worktree-guard.inPlace: globs (`*` crosses `/`) of main-
+                  checkout files a file-edit tool may write without a worktree, never under .git
+                  or .claude; git commands there are still gated. Only /worktree-flow --in-place
+                  sets them, after the person's yes
   cap             at most ../limits.json's count of worktrees not shipped (nothing pushed,
                   commits on no remote, or uncommitted files; an untouched `pr` checkout does
                   not count): at it `new`, `pr` and Claude Code's WorktreeCreate refuse another.
@@ -123,6 +127,8 @@ KEEP_SECONDS = 30 * 24 * 3600
 SESSIONS = agent_hooks.Store(ENV, DEFAULT_STATE, KEEP_SECONDS, 'sessions')
 LINKED = Path('.claude/worktrees')
 FLOW_KEY = 'worktree-guard.flow'  # local git config: `true` when the repo works through worktrees
+IN_PLACE_KEY = 'worktree-guard.inPlace'  # local git config: globs of main-checkout files agents may edit in place
+NEVER_IN_PLACE = ('.git', '.claude')  # the repo's own records and the guard's worktrees, whatever the globs say
 GIT_CHANGES = frozenset(
     'add am apply checkout cherry-pick clean commit merge mv pull rebase reset restore revert rm stash switch'.split())
 GIT_OPTIONS_WITH_VALUE = frozenset(('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'))
@@ -256,6 +262,23 @@ def ours(worktree):
 def flow_on(worktree):
     """Whether the repo of `worktree` works through worktrees (/worktree-flow turns it on)."""
     return git(worktree, 'config', '--local', '--bool', '--get', FLOW_KEY, check=False) == 'true'
+
+
+def in_place(path):
+    """Whether a file-edit tool may write `path` in its repo's main checkout of a repo that is on:
+    the person listed it in the in-place paths (/worktree-flow --in-place). Only file edits pass this
+    way; a git command that changes the main checkout is still stopped."""
+    worktree = worktree_of(path)
+    if not worktree or worktree != main_of(worktree):
+        return False
+    try:
+        rest = Path(os.path.realpath(path)).relative_to(worktree)
+    except ValueError:
+        return False
+    if not rest.parts or rest.parts[0] in NEVER_IN_PLACE:
+        return False
+    globs = (git(worktree, 'config', '--local', '--get-all', IN_PLACE_KEY, check=False) or '').split()
+    return any(fnmatch.fnmatchcase(rest.as_posix(), glob) for glob in globs)
 
 
 def head_of(worktree):
@@ -485,9 +508,10 @@ def guard_runs(command):
 
 
 def flow_writes(command):
-    """Whether a shell command line runs a `git config` that sets or unsets the flow switch
-    (`worktree-guard.flow`, or its whole section). Reads, and `git -c` for one command, pass."""
-    section, key = FLOW_KEY.split('.')[0], FLOW_KEY.lower()
+    """Whether a shell command line runs a `git config` that sets or unsets the flow switch or the
+    in-place paths (`worktree-guard.flow`, `worktree-guard.inPlace`, or their whole section). Reads,
+    and `git -c` for one command, pass."""
+    section, keys = FLOW_KEY.split('.')[0], {FLOW_KEY.lower(), IN_PLACE_KEY.lower()}
     for name, rest in commands(command):
         if name != 'git':
             continue
@@ -500,7 +524,7 @@ def flow_writes(command):
         args = [word.lower() for word in words[at + 1:]]
         if CONFIG_READS & set(args):
             continue
-        if key in args or (section in args and any('section' in arg for arg in args)):
+        if keys & set(args) or (section in args and any('section' in arg for arg in args)):
             return True
     return False
 
@@ -889,7 +913,7 @@ def steer(event, moved):
         data = event.adapter.with_command(event.tool_input, steered, str(here) if here else None)
     else:
         data = event.adapter.retarget(event.tool_input, event.action, event.folder or os.getcwd(),
-                                      lambda path: into(path, moved))
+                                      lambda path: None if in_place(path) else into(path, moved))
     return data if data != event.tool_input else None
 
 
@@ -1124,7 +1148,8 @@ def route(event, state, table=None):
         return Deny(f"worktree-guard: rm --force: {forced}; that is for a person, run from a terminal. "
                     'Ask the user to run it.')
     if event.action == 'shell' and flow_writes(event.command):
-        return Deny('worktree-guard: the worktree flow switch is the person\'s; ask them to run /worktree-flow.')
+        return Deny('worktree-guard: the worktree flow switch and in-place paths are the person\'s; '
+                    'ask them to run /worktree-flow.')
     moved, steered = state.get('moved'), None
     if moved and not event.adapter.enters_worktree:
         steered = steer(event, moved)
@@ -1135,6 +1160,8 @@ def route(event, state, table=None):
                 folder = str(here) if here else folder
             event = replace(event, tool_input=steered, folder=folder)
     paths = targets(event)
+    if event.action == 'edit':
+        paths = [path for path in paths if not in_place(path)]
     worktrees = list(dict.fromkeys(w for w in map(worktree_of, paths) if w and ours(w) and flow_on(w)))  # off: nothing
     notes = []
     note_naming(event, table)
