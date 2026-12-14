@@ -19,5 +19,10 @@ flip it, and the person's invoking it is the only reason to.
    (no, no answer within a minute, or nowhere to ask). On Linux an agent's shell usually has no
    terminal: give the person the command the line names, to run in a terminal of their own.
 
+**In-place paths.** When the person asks for them (`/worktree-flow --in-place "<globs>"`), run the
+script with `--in-place "<globs>"` instead; `--in-place ""` clears them. It asks "Let agents edit
+<globs> in place in <repo>?" the same way and prints `in-place: <globs>|none in <repo>`. Listed
+main-checkout files then take file edits without a worktree (worktree-guard's "In-place paths").
+
 Done when the person has the new state or the reason it stayed. `ai-dotfiles worktree list` shows
 the state at any time.

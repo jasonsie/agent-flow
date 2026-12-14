@@ -87,6 +87,35 @@ class ToggleTest(unittest.TestCase):
         self.assertEqual(self.flow_setting(), 'true')
         self.assertEqual(self.asked, ['Turn the worktree flow on in zkfy?'])
 
+    def set_in_place(self, answer, globs):
+        def ask(question, *seams):
+            self.asked.append(question)
+            return answer
+        out = io.StringIO()
+        with patch.object(flow, 'ask', ask), redirect_stdout(out), redirect_stderr(out):
+            status = flow.main(['--repo', str(self.repo), '--in-place', globs], platform='darwin')
+        return status, out.getvalue()
+
+    def in_place_setting(self):
+        return git(self.repo, 'config', '--local', '--get-all', 'worktree-guard.inPlace').stdout.strip()
+
+    def test_in_place_paths_are_set_replaced_and_cleared_on_yes_only(self):
+        self.assertEqual(self.set_in_place(False, '111.cs/*')[0], 1)
+        self.assertEqual(self.in_place_setting(), '')
+        status, output = self.set_in_place(True, '111.cs/* 222.web/*')
+        self.assertEqual(status, 0)
+        self.assertEqual(self.in_place_setting(), '111.cs/* 222.web/*')
+        self.assertIn('in-place: 111.cs/* 222.web/*', output)
+        self.assertEqual(self.set_in_place(True, 'notes/*')[0], 0)
+        self.assertEqual(self.in_place_setting(), 'notes/*')
+        self.assertEqual(self.set_in_place(True, '')[0], 0)
+        self.assertEqual(self.in_place_setting(), '')
+        self.assertEqual(self.asked, ['Let agents edit 111.cs/* in place in zkfy?',
+                                      'Let agents edit 111.cs/* 222.web/* in place in zkfy?',
+                                      'Let agents edit notes/* in place in zkfy?',
+                                      'Stop agents editing any file in place in zkfy?'])
+        self.assertEqual(git(self.repo, 'config', '--local', '--get', 'worktree-guard.flow').stdout.strip(), '')
+
     def test_outside_a_repository_says_so(self):
         outside = Path(tempfile.mkdtemp())
         with self.assertRaises(SystemExit):
