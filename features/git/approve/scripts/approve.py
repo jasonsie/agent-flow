@@ -12,6 +12,9 @@ command, and is skipped when already done, so a run that stopped can be rerun:
   tag         archive/<name> at the PR's head, pushed                       (archive-tag)
   merge       a merge commit                                                (merge-pr)
   branch      the branch deleted on origin                                  (prune-branch)
+  prune       outside PR <n>'s worktree: a local branch of its name deleted when no worktree has
+              it checked out and its tip is in origin/<base> or archive-tagged; otherwise kept,
+              with why; no line when there is none                          (prune-branch)
   main        the main checkout fast-forwarded to origin/<base>, only when git can without
               touching uncommitted files (never a stash or reset); otherwise skipped, with why
 

@@ -10,8 +10,10 @@ as `ai-dotfiles approve <n>`, running the git step skills in order. The reviewer
 the archive tag is made at the PR's head, the PR is merged by merge commit, the remote branch is
 deleted, and the main checkout is fast-forwarded only when git can do it without touching
 uncommitted files (never a stash or reset; otherwise the `main` line says `skipped:` and why).
-Nothing else local changes, unless the run is in PR n's own worktree (below). Each step is skipped
-when done.
+A local branch of the PR's name, such as one made in a worktree `ship-pr` has since deleted, is
+deleted too (`prune`) when no worktree has it checked out and its tip is merged or archive-tagged;
+otherwise the `prune` line says `skipped:` and why. Nothing else local changes, unless the run is
+in PR n's own worktree (below). Each step is skipped when done.
 
 A bare "approve" names no PR: take the one this conversation shipped, else ask which. In a repo
 whose flow is off, "approve" of uncommitted work on a branch is the review: commit it

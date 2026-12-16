@@ -49,7 +49,7 @@ class ByNumberTest(unittest.TestCase):
         code, output, err, fake = run(['7'], **BEHIND)
         self.assertEqual(code, 0, output + err)
         steps = [line.split()[0] for line in output.splitlines()[:-1]]
-        self.assertEqual(steps, ['pr', 'reviewer', 'review', 'tag', 'merge', 'branch', 'main'])
+        self.assertEqual(steps, ['pr', 'reviewer', 'review', 'tag', 'merge', 'branch', 'prune', 'main'])
         self.assertIn('landed https://github.com/o/r/pull/7', output)
         for prefix in NOT_LOCAL:
             self.assertEqual(fake.ran(prefix), [], prefix)
@@ -253,6 +253,52 @@ class FastForwardTest(unittest.TestCase):
     def test_when_git_itself_refuses_the_move_is_skipped_with_its_reason(self):
         output, fake = self.land(**{f'git -C {MAIN} merge --ff-only origin/main': (1, '', 'error: Your local changes would be overwritten')})
         self.assertIn('main       skipped: git refused: error: Your local changes would be overwritten', output)
+
+
+STRAY = {**BEHIND,   # a local feat/x no worktree has checked out: left by a worktree ship-pr already deleted
+         'git worktree list --porcelain': f'worktree {MAIN}\nHEAD {OLD}\nbranch refs/heads/main'}
+
+
+class StrayBranchTest(unittest.TestCase):
+    """Run outside the PR's worktree, a local branch of the PR's name that no worktree has checked
+    out is deleted too, once nothing would be lost, so the landing leaves only the archive tag."""
+
+    def test_a_merged_local_branch_checked_out_nowhere_is_deleted_before_main_moves(self):
+        code, output, err, fake = run(['7'], **STRAY)
+        self.assertEqual(code, 0, output + err)
+        self.assertEqual(steps_of(output), ['pr', 'reviewer', 'review', 'tag', 'merge', 'branch', 'prune', 'main', 'landed'])
+        self.assertIn('prune      local branch feat/x deleted', output)
+        self.assertEqual(fake.ran('git branch -q -D'), ['git branch -q -D feat/x'])
+        self.assertEqual(fake.ran('git checkout') + fake.ran('git pull'), [], 'the checkout this run is in stays as it is')
+        names = [c for c, _ in fake.calls]
+        self.assertLess(names.index('git fetch -q origin main'), names.index('git branch -q -D feat/x'),
+                        'origin/main is fetched after the merge, before it vouches for the branch')
+
+    def test_a_local_branch_holding_commits_kept_nowhere_stays(self):
+        code, output, err, fake = run(['7'], **STRAY, **{f'git merge-base --is-ancestor {TIP} origin/main': FAIL})
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('prune      skipped: local feat/x is at aaaaaaa, neither in origin/main nor under an archive tag; '
+                      'it stays', output)
+        self.assertEqual(fake.ran('git branch -q -D'), [])
+        self.assertIn('landed https://github.com/o/r/pull/7', output)
+
+    def test_a_local_branch_checked_out_in_another_worktree_stays(self):
+        code, output, err, fake = run(['7'], **BEHIND)
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('prune      skipped: feat/x is checked out in /elsewhere; it stays', output)
+        self.assertEqual(fake.ran('git branch -q -D'), [])
+
+    def test_no_local_branch_no_prune_line(self):
+        code, output, err, fake = run(['7'], **STRAY, **{'git rev-parse --verify -q refs/heads/feat/x': FAIL})
+        self.assertEqual(code, 0, output + err)
+        self.assertNotIn('prune', steps_of(output))
+        self.assertEqual(fake.ran('git branch -q -D'), [])
+
+    def test_a_dry_run_deletes_nothing(self):
+        code, output, err, fake = run(['7', '--dry-run'], **STRAY)
+        self.assertEqual(code, 0, output + err)
+        self.assertIn('would  git branch -q -D feat/x', output)
+        self.assertEqual(fake.ran('git branch -q -D') + fake.ran('git fetch'), [])
 
 
 WT = f'{MAIN}/.claude/worktrees/feat-x'

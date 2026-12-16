@@ -14,6 +14,9 @@ uncommitted files, and deletes the worktree, last: only the archive tag is left.
 deletes it (its record, owner and the session's binding go too) or keeps it, with why: in a repo
 whose flow is off, one the guard did not make, one another live session owns, or one holding
 uncommitted changes or a commit on no remote. Kept is a `skipped:` line, not a stop.
+
+`approve <n>` run outside PR <n>'s worktree deletes a local branch of the PR's name that no
+worktree has checked out once its tip is merged or archive-tagged (stray), else keeps it, with why.
 """
 from __future__ import annotations
 
@@ -163,6 +166,37 @@ def prune(repo, dry):
     return ', '.join(done) or 'nothing left'
 
 
+def checked_out_in(branch):
+    """The folder of the worktree that has `branch` checked out, or None."""
+    path = None
+    for line in git_run.out(['git', 'worktree', 'list', '--porcelain']).splitlines():
+        if line.startswith('worktree '):
+            path = line.split(' ', 1)[1]
+        elif line == f'branch refs/heads/{branch}':
+            return path
+    return None
+
+
+def stray(repo, dry):
+    """A step line for the local branch of the landed PR when the run is not in its worktree, or None
+    when there is none. `ship-pr` deletes the worktree but not a branch someone made in it, and `git
+    worktree remove` leaves branches, so without this the landing leaves a local branch behind. It is
+    deleted only when no worktree has it checked out and its tip is in origin/<base> or under an
+    archive tag; otherwise it stays, with why. A dry run fetches nothing and does not check."""
+    code, local, _ = git_run.sh(['git', 'rev-parse', '--verify', '-q', f'refs/heads/{repo.branch}'])
+    if code != 0 or not local:
+        return None
+    holder = checked_out_in(repo.branch)
+    if holder:
+        return f'skipped: {repo.branch} is checked out in {holder}; it stays'
+    git_run.act(['git', 'fetch', '-q', 'origin', repo.base], dry)  # the merge: origin/<base> vouches for it
+    if not dry and not kept(local, repo.base):
+        return (f'skipped: local {repo.branch} is at {local[:7]}, neither in origin/{repo.base} nor under an '
+                'archive tag; it stays')
+    git_run.act(['git', 'branch', '-q', '-D', repo.branch], dry)
+    return f'would delete local branch {repo.branch}' if dry else f'local branch {repo.branch} deleted'
+
+
 def here():
     """(the worktree this run is in, the main checkout, the branch checked out here or None), from
     git's list of worktrees, which names the main checkout first."""
@@ -222,6 +256,10 @@ def finish(repo, dry, number=None):
     held = unlanded(repo.tip, dry) if own and number is not None else ''
     if number is None or (own and not held):
         git_run.step('prune', prune(repo, dry))
+    elif not own:
+        line = stray(repo, dry)
+        if line:
+            git_run.step('prune', line)
     if number is not None or linked:
         git_run.step('main', fast_forward(repo.base, dry))
     if held:
