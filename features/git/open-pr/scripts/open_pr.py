@@ -4,7 +4,8 @@
   ai-dotfiles git pr [--title T --body-file F] [--dry-run]
 
 An open or merged PR for the branch is reused; otherwise one is opened against the base from
---title and --body-file (the body written per the pr skill). Prints the PR's URL.
+--title and --body-file (the body written per the matt-pr skill; `pr` in an install without
+agent-setup). Prints the PR's URL.
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ def pull_request(repo, title, body_file, dry):
     if not repo.ahead:
         raise Stop(f'pr: no commits ahead of origin/{repo.base} and no PR; nothing to land')
     if not title or not body_file:
-        raise Stop('pr: no open PR for this branch; pass --title and --body-file (pr skill) to open one')
+        raise Stop('pr: no open PR for this branch; pass --title and --body-file (matt-pr skill; pr without agent-setup) to open one')
     if not os.path.isfile(body_file):
         raise Stop(f'pr: body file not found: {body_file}')
     create = ['gh', 'pr', 'create', '--base', repo.base, '--head', repo.branch, '--title', title, '--body-file', body_file]
@@ -62,7 +63,7 @@ def run(args):
 
 def configure(parser):
     parser.add_argument('--title', help='the PR title, when no PR is open for the branch')
-    parser.add_argument('--body-file', help='the PR body (pr skill), when no PR is open for the branch')
+    parser.add_argument('--body-file', help='the PR body (matt-pr skill; pr without agent-setup), when no PR is open for the branch')
 
 
 def main(argv=None):

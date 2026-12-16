@@ -15,7 +15,7 @@ when done.
 
 A bare "approve" names no PR: take the one this conversation shipped, else ask which. In a repo
 whose flow is off, "approve" of uncommitted work on a branch is the review: commit it
-(`small-commits`), write the PR body (`pr`), run `ai-dotfiles git push`, then `ai-dotfiles git pr
+(`small-commits`), write the PR body (the `matt-pr` skill; `pr` in an install without agent-setup), run `ai-dotfiles git push`, then `ai-dotfiles git pr
 --title "<title>" --body-file <file>`, and land the PR it prints with `approve <n>`.
 
 Run in the linked worktree that holds the work, it leaves only the archive tag: the branch deleted
