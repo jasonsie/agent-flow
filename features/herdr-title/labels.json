@@ -44,6 +44,9 @@
   },
   "outside": {
     "plan": "plan",
+    "diagram-design": "explain",
+    "archify": "explain",
+    "archify-pr": "explain",
     "grill-me": "grill",
     "deep-research": "study",
     "code-review": "review",
