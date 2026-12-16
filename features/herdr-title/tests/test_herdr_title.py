@@ -144,6 +144,12 @@ class CertainTest(Sandbox):
         self.assertEqual(self.labels(call), GRILL)
         self.assertEqual(self.calls('claude'), [])
 
+    def test_a_matt_skill_gets_the_same_type_under_its_old_and_its_new_name(self):
+        # agent-setup names them matt-…; a cloud session still has them under the old names
+        for session, prompt in enumerate(('/grilling', '/matt-grilling')):
+            self.hook('prompt', session=f's{session}', prompt=prompt)
+        self.assertEqual([self.labels(call) for call in self.calls('herdr')], [GRILL, GRILL])
+
     def test_approve_alone_or_with_a_pr_number_is_a_command(self):
         for session, prompt in enumerate(('approve', 'Approve 57', 'approve #57.', ' ship it ')):
             self.hook('prompt', session=f's{session}', prompt=prompt)

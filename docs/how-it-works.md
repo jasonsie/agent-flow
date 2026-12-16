@@ -128,8 +128,9 @@ security check, then any script of the person's, then the adapter.
 - **A plugin stands on its own:** others install it through each tool's own plugin manager. The
   `portable-plugin` skill has the rules for that.
 
-Matt Pocock's skills are a plugin: the adapted copies (`grilling`, `tdd`, `to-spec` and the rest) live in
-the owner's fork, sieener/skill, released as `mattpocock-skills`.
+Matt Pocock's skills are a plugin: the adapted copies (`matt-grilling`, `matt-tdd`, `matt-to-spec` and the rest) live in
+the owner's fork, sieener/skill, released as `mattpocock-skills`. agent-setup names them `matt-…`; an install
+without agent-setup, and a cloud session, keep the old names (`grilling`, `tdd`, `to-spec`): drop the prefix.
 
 ## Principles
 
@@ -160,7 +161,7 @@ or `table.key`. Details: [installer-folder.md](installer-folder.md#the-apps).
 
 ## Memory
 
-- **Across sessions:** the `handoff` skill writes the session's state to a temporary file
+- **Across sessions:** the `matt-handoff` skill writes the session's state to a temporary file
   that another session or CLI picks up; nothing in a repository tracks tasks.
 - **Project memory:** the project's `AGENTS.md`, read natively by every CLI. When a
   project also has a `CLAUDE.md`, it links to `AGENTS.md` or imports it with `@AGENTS.md`.
@@ -436,7 +437,7 @@ rules, settings and skills from their folder (below). On this repo, the committe
     branch deletes and repositories the session is not on; `gh api` REST works on its own repo.
     So the git steps stay on the Mac: a cloud session pushes its `claude/…` branch, the session's
     Create PR opens the PR, and `approve <n>` lands it. The skills that use the GitHub tracker
-    (to-spec, to-tickets, triage, wayfinder, implement-spec, spec-review) reach issues through
+    (matt-to-spec, matt-to-tickets, matt-triage, matt-wayfinder, matt-implement-spec, matt-spec-review) reach issues through
     `gh api` only.
   - **The Mac's own:** the daily log (its journal and its schedule), web-teardown (a local
     browser, an open network), Herdr, worktree-guard (a cloud session already works alone on
