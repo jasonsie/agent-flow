@@ -22,7 +22,7 @@ INLINE_CODE_RE = re.compile(r'``[^`]*``|`[^`]*`')
 LINK_RE = re.compile(r'!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)')
 
 # Anthropic's limits for a skill ("Skill authoring best practices", platform.claude.com); the
-# writing-for-agents skill states them in SKILL-MECHANICS.md.
+# matt-writing-for-agents skill states them in SKILL-MECHANICS.md.
 MAX_NAME_CHARS = 64
 MAX_DESCRIPTION_CHARS = 1024
 MAX_BODY_LINES = 500
