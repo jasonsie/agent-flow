@@ -4,9 +4,8 @@
   small-commits check [GIT COMMIT ARGS...]             what the hook would say to `git commit ARGS` here
 
 The CLIs' hooks reach it through the door (`agent-flow hook`, lib/door.py), which calls
-hook(event) before each shell command, after worktree-guard (../feature.json); a cloud session on
-this repo runs it too, from .claude/settings.json. No rule text in the person's rules file: this
-hook is the rule, and its block message points at the small-commits skill (../SKILL.md), which
+hook(event) before each shell command, after worktree-guard (../feature.json), in a cloud session too. No rule text in the person's rules file: this
+hook is the rule, and its block message points at the small-commits skill (skills/small-commits/SKILL.md), which
 holds the protocol an agent follows.
 
 The hook sees each `git commit` a session runs and measures what it would commit: the staged

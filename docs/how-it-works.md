@@ -32,7 +32,7 @@ the agent ─► its hook entry ─► agent-flow hook <kind> --cli <cli> ─►
   for `~/.codex/hooks.json` instead, where one approval lasts until the events or tools change.
 - **Python:** the first hook links a Python 3.11 or later at `~/.local/state/agent-flow/python3`, and every command then
   uses it (`lib/python_link.py`). `$PYTHON` overrides it.
-- **In a cloud session** only the features whose `feature.json` says `cloud` run: small-commits. The session already
+- **In a cloud session** that loads the plugin, only the features whose `feature.json` says `cloud` run: small-commits. The session already
   works alone on its own copy of the repo, and has no Herdr.
 
 ## Status line
@@ -66,7 +66,7 @@ change to the look fails the other's tests until it matches.
   reset has passed is left out. The figures are those of the session's last API response: the
   CLI re-runs the script on changes in the session and at each reset time, not on a clock, so
   they can lag what other sessions have spent since.
-- **Codex** runs no script: `tui.status_line` lists its own items (`current-dir`, `git-branch`,
+- **Codex** runs no script: `tui.status_line` in `~/.codex/config.toml`, which agent-setup or you set, lists its own items (`current-dir`, `git-branch`,
   `model-with-reasoning`, `codex-version`, `context-remaining`, `five-hour-limit`,
   `weekly-limit`) and cannot follow a steered session, so its footer keeps showing the main checkout: **a gap, not emulated**. Instead
   worktree-guard answers the session's next tool call after a worktree is made or deleted with

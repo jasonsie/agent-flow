@@ -1,9 +1,8 @@
 """door: `agent-flow hook <kind> --cli <cli>`, the one hook call that serves every feature.
 
 Every CLI reaches the features through this door. The hook files of Claude Code, Codex and
-Antigravity hold one entry per event that runs it (scripts/write_hooks.py writes them), Pi's
-extension (extensions/hooks.ts) sends it each event, and a cloud session's project hooks
-(.claude/settings.json) call it too. It reads the CLI's hook input once, then runs, in this one
+Antigravity hold one entry per event that runs it (scripts/write_hooks.py writes them), and Pi's
+extension (extensions/hooks.ts) sends it each event. It reads the CLI's hook input once, then runs, in this one
 process and in the features' order (lib/features.py), every feature whose feature.json wants the
 event (for a tool event: the tool's action), calling its module's hook(event):
 
@@ -31,7 +30,7 @@ reply is the new worktree's path on stdout, no JSON. A feature that fails one sa
 after its name, and the door exits 1: there is no worktree to enter. Any other bad call stays silent
 and exits 0, since status 2 and stderr would steer the CLI.
 
-The `agent-flow` command starts this file with the Python the hooks step linked (see there).
+The `agent-flow` command starts this file with the Python it linked (lib/python_link.py).
 Python 3.11+, stdlib only.
 """
 from __future__ import annotations

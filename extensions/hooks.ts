@@ -1,4 +1,4 @@
-// Pi extension for agent-flow' hooks. Pi has no hook files, so this extension hands each event to
+// Pi extension for agent-flow's hooks. Pi has no hook files, so this extension hands each event to
 // the door, `agent-flow hook <kind> --cli pi` (lib/door.py), in the shape scripts/agent_hooks.py
 // reads; the door runs every feature whose feature.json wants it, in order, in one process. It asks
 // before each tool call and when the session shuts down (with its reason), and waits for the reply;

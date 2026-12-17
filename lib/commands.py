@@ -42,8 +42,8 @@ def help_text(found):
               for name, command in sorted(table(found).items())]
     width = max(len(left) for left, _ in lines) + 2
     body = '\n'.join(f'  {left.ljust(width)}{right}' for left, right in lines)
-    return ("agent-flow — run the features' commands from any folder "
-            f'(linked into ~/.local/bin).\n\nUsage:\n{body}\n  {NOTE}\n')
+    return ("agent-flow — run the features' commands from any folder."
+            f'\n\nUsage:\n{body}\n  {NOTE}\n')
 
 
 def resolve(commands, argv):
