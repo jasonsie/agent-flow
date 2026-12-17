@@ -47,7 +47,7 @@ class WrapperTest(unittest.TestCase):
         folder = self.feature()
         first = self.run_wrapper('greet', 'x', 'y')
         self.assertEqual((first.returncode, first.stdout), (0, 'ran x y\n'), first.stderr)
-        self.assertRegex(self.run_wrapper('--help').stdout, r'ai-dotfiles greet +greets')
+        self.assertRegex(self.run_wrapper('--help').stdout, r'agent-flow greet +greets')
         shutil.move(str(folder), str(self.checkout / 'features/moved'))
         second = self.run_wrapper('greet', 'x', 'y')
         self.assertEqual((second.returncode, second.stdout), (0, 'ran x y\n'), second.stderr)
@@ -69,7 +69,7 @@ class WrapperTest(unittest.TestCase):
                                env={k: v for k, v in self.env.items() if k != 'PYTHON'},
                                capture_output=True, text=True)
         self.assertEqual(shown.returncode, 0, shown.stderr)
-        self.assertIn('ai-dotfiles statusline', shown.stdout)
+        self.assertIn('agent-flow statusline', shown.stdout)
 
 
 if __name__ == '__main__':

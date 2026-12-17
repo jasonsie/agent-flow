@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The status line Claude Code and Antigravity show: the session's JSON on stdin, lines on stdout.
 
-Both CLIs run `ai-dotfiles statusline` (the `statusLine` key the statusline feature adds, lib/installer/apps/)
+Both CLIs run `agent-flow statusline` (the `statusLine` key the statusline feature adds, lib/installer/apps/)
 whenever the session changes and show what it prints. Codex renders the same items itself from
 its `tui.status_line` list. Pi draws the same lines natively (extensions/statusline.ts), from the same
 facts; both renderers pass the golden cases in features/statusline/tests/statusline_cases.json. Up to three lines:
@@ -43,7 +43,7 @@ COLORS = {
 RESET = '\033[0m'
 WINDOWS = (('five_hour', ''), ('seven_day', ''), ('spend_limit', 'spend'))  # Claude's rate_limits; '' shows no label
 GUARD_STATE = 'WORKTREE_GUARD_STATE'  # the worktree guard's state folder: this variable, else the default
-GUARD_DEFAULT = '~/.local/state/ai-dotfiles/worktree-guard'
+GUARD_DEFAULT = '~/.local/state/agent-flow/worktree-guard'
 GIT_FACTS = ['rev-parse', '--abbrev-ref', 'HEAD', '--git-dir', '--git-common-dir', '--show-toplevel']
 
 

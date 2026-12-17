@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """archive-tag: keep a branch's record as an annotated tag before the branch is deleted.
 
-  ai-dotfiles git tag [--description TEXT] [--unmerged] [--dry-run]   tag the current branch, push it
+  agent-flow git tag [--description TEXT] [--unmerged] [--dry-run]   tag the current branch, push it
 
 The one archive format, shared by approve and worktree-guard. The name is
 `archive/<branch without its first segment>` (`feat/a/b` -> `archive/a-b`); a name already

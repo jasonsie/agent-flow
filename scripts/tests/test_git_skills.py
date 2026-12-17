@@ -190,7 +190,7 @@ if __name__ == '__main__':
 
 
 class StepTest(unittest.TestCase):
-    """Each step skill runs alone as `ai-dotfiles git <step>`."""
+    """Each step skill runs alone as `agent-flow git <step>`."""
 
 
     def test_merge_alone_finds_the_pr_and_merges(self):

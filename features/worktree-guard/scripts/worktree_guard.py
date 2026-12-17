@@ -48,7 +48,7 @@ Terms (ship is ship-pr's: features/git/ship-pr/scripts/ship_pr.py):
                   The person passes it once with --over-cap; an unreadable limit is not checked
   leftover        a linked worktree whose owner is gone
 
-The CLIs' hooks reach the guard through the door (`ai-dotfiles hook`, lib/door.py), which calls
+The CLIs' hooks reach the guard through the door (`agent-flow hook`, lib/door.py), which calls
 hook(event) before edits and shell commands, when a session ends, and for Claude Code's own
 worktrees; ../feature.json says which events, per CLI. A cloud session runs none of it: the session
 already works alone on its own branch, and the guard's records belong to a Mac.
@@ -61,7 +61,7 @@ changes the working tree or the index. Subagents share their parent's ownership.
 blocks an edit; it says the edit was not protected.
 
 In a repo whose flow is on, the first-edit gate asks the agent to name the work with
-`ai-dotfiles worktree new <type>/<slug>`. That fetches origin and makes .claude/worktrees/
+`agent-flow worktree new <type>/<slug>`. That fetches origin and makes .claude/worktrees/
 <type>-<slug> detached at origin's default branch, with no local branch. The hook notes which
 session is about to run it (naming/<CLI pid>.json); the command finds the note by its own pid or
 an ancestor's, claims the worktree for that CLI process and records it in the session's state,
@@ -84,7 +84,7 @@ its WorktreeCreate and WorktreeRemove hooks. In a repo that is on they are made 
 as `new` makes them; in any other repo exactly as Claude makes them (.claude/worktrees/<name> on
 branch worktree-<name> from HEAD), so the global hook changes nothing there.
 
-State: $WORKTREE_GUARD_STATE, else ~/.local/state/ai-dotfiles/worktree-guard/ (claims/ per
+State: $WORKTREE_GUARD_STATE, else ~/.local/state/agent-flow/worktree-guard/ (claims/ per
 worktree, sessions/ per session). The CLIs' hook formats live in the repo's
 scripts/agent_hooks.py. Python 3.11+, stdlib only.
 """
@@ -122,7 +122,7 @@ import shell_reader  # noqa: E402  (reads a command line: the one reader small-c
 import adapters  # noqa: E402  (what differs between the CLIs)
 
 ENV = 'WORKTREE_GUARD_STATE'
-DEFAULT_STATE = '~/.local/state/ai-dotfiles/worktree-guard'
+DEFAULT_STATE = '~/.local/state/agent-flow/worktree-guard'
 KEEP_SECONDS = 30 * 24 * 3600
 SESSIONS = agent_hooks.Store(ENV, DEFAULT_STATE, KEEP_SECONDS, 'sessions')
 LINKED = Path('.claude/worktrees')
@@ -490,7 +490,7 @@ def program_runs(argv, tail, folder):
 
 
 def guard_calls(command):
-    """[(verb, arguments)] for each worktree command (`ai-dotfiles worktree <verb> ...`, or the
+    """[(verb, arguments)] for each worktree command (`agent-flow worktree <verb> ...`, or the
     guard script with a verb) a shell command line runs, read as `commands` reads it."""
     return [(verb, args) for verb, args, _ in guard_runs(command)]
 
@@ -499,7 +499,7 @@ def guard_runs(command):
     """`guard_calls`, each with the folder it runs in (see `commands_in`)."""
     found = []
     for name, rest, folder in commands_in(command):
-        if name == 'ai-dotfiles':
+        if name == 'agent-flow':
             if rest[:1] == ['worktree'] and rest[1:2]:
                 found.append((rest[1], rest[2:], folder))
         elif name in GUARD_NAMES and rest[:1]:
@@ -811,7 +811,7 @@ def removal_refusal(command, folder, session):
                     hit, what = kind, 'a recursive rm of a linked worktree'
     if hit == 'record':
         return (f"worktree-guard: {what} skips the guard's checks (the owner, uncommitted files, the archive tag). "
-                'Run `ai-dotfiles worktree rm <name>` instead.')
+                'Run `agent-flow worktree rm <name>` instead.')
     if hit == 'claimed':
         return (f'worktree-guard: {what} would remove a worktree another session works in, and the guard has no '
                 'record of it for `worktree rm`: leave it alone, or ask the user.')
@@ -1085,7 +1085,7 @@ def stop_text(state, worktree):
 
 
 STOP = ('worktree-guard: this repo works through worktrees, and its main checkout is not edited by '
-        'agents. Name this work: run `ai-dotfiles worktree new <type>/<slug>` (for example '
+        'agents. Name this work: run `agent-flow worktree new <type>/<slug>` (for example '
         'fix/prune-worktrees), then make this change there.')
 
 
@@ -1176,7 +1176,7 @@ def route(event, state, table=None):
             verdict, claim, previous = take(worktree, me, table)
             if verdict == 'busy':  # in a repo that is on, every session has a worktree of its own
                 return Deny(f'worktree-guard: {worktree} belongs to {who(claim)}. Do not edit it; work in '
-                            'your own worktree: `ai-dotfiles worktree new <type>/<slug>`.')
+                            'your own worktree: `agent-flow worktree new <type>/<slug>`.')
             if verdict == 'new':
                 notes.append(leftovers(worktree, previous, state))
     text = ' '.join(n for n in notes if n)
@@ -1323,7 +1323,7 @@ def remove(main, name, force=False, quiet_refusal=False):
     unreadable = linked.is_dir() and not readable(linked)
     if unreadable and not force:
         return False, [f"worktree-guard: git can't read {name} (its .git is gone): only a person can remove it, "
-                       f'with `ai-dotfiles worktree rm {name} --force`']
+                       f'with `agent-flow worktree rm {name} --force`']
     notes = []
     if unreadable:  # its commits are read through its record, and tagged first unless a ref already holds them
         ref = record_head(linked)
@@ -1539,7 +1539,7 @@ def advice(main, name, meta, session):
             return (f'no session owns it, but it holds work ({held_work(risk)}): take it over and ship it; '
                     'remove it only after that, or ask the user to remove it')
         return ('no session owns it: take it over (enter it and finish it) or remove it '
-                f'(ai-dotfiles worktree rm {name})')
+                f'(agent-flow worktree rm {name})')
     if claim.get('session') == session:
         return 'yours: ship it (ship-pr)'
     return 'another session works there: leave it alone; ship your own work or ask the user'
@@ -1746,7 +1746,7 @@ def cmd_pr(args):
     if not FOLDER_NAME.fullmatch(folder):
         return refuse(f'its branch {branch!r} does not make a folder name')
     if (main / LINKED / folder).exists() or meta_file(main, folder).exists():
-        return refuse(f'{LINKED.as_posix()}/{folder} is taken; see ai-dotfiles worktree list')
+        return refuse(f'{LINKED.as_posix()}/{folder} is taken; see agent-flow worktree list')
     fetched, why = fetch(main)
     base = git(main, 'rev-parse', '-q', '--verify', f'refs/remotes/origin/{branch}^{{commit}}', check=False)
     if not fetched or not base:
@@ -1819,7 +1819,7 @@ def native_create(event):
         return linked
     sweep(main)
     why = full(main, str(event.session),  # the hook takes no option: name the command that does
-               f', from a terminal: ai-dotfiles worktree new <type>/<slug> {OVER_CAP}')
+               f', from a terminal: agent-flow worktree new <type>/<slug> {OVER_CAP}')
     if why:
         raise ValueError(f'cannot start {event.name}: {why}')
     ref, notes = start_point(main, HOOK_FETCH_SECONDS)

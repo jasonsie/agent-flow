@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """open-pr: the open pull request for the branch being landed, or a new one.
 
-  ai-dotfiles git pr [--title T --body-file F] [--dry-run]
+  agent-flow git pr [--title T --body-file F] [--dry-run]
 
 An open or merged PR for the branch is reused; otherwise one is opened against the base from
 --title and --body-file (the body written per the matt-pr skill; `pr` in an install without
@@ -51,7 +51,7 @@ def found(repo):
     """The branch's PR, or Stop: for the steps that need one to exist."""
     pr = find_pr(repo)
     if not pr:
-        raise Stop(f'pr: no open PR for {repo.branch}; open one first (ai-dotfiles git pr)')
+        raise Stop(f'pr: no open PR for {repo.branch}; open one first (agent-flow git pr)')
     return pr
 
 

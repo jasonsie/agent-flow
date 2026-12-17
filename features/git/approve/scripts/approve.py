@@ -2,7 +2,7 @@
 """approve: land PR <n>, reviewed by the person, from any session: the git step skills, in order,
 as one resumable run.
 
-  ai-dotfiles approve <n> [--reviewer LOGIN] [--dry-run]
+  agent-flow approve <n> [--reviewer LOGIN] [--dry-run]
 
 The PR is read from GitHub; nothing local is needed. Each step is its own skill, with its own
 command, and is skipped when already done, so a run that stopped can be rerun:
@@ -25,7 +25,7 @@ no other live session owns it and it holds nothing origin lacks. Any other workt
 and so is that one while it holds uncommitted files or commits the PR's head lacks: then its
 branch and folder stay (a skipped: worktree line).
 
-The work reaches a PR first: `ship-pr` in a repo whose flow is on; elsewhere `ai-dotfiles git
+The work reaches a PR first: `ship-pr` in a repo whose flow is on; elsewhere `agent-flow git
 push` and `git pr`.
 
 An open PR whose base is not the default branch, such as a stacked one (`worktree new --on`), is
@@ -152,7 +152,7 @@ def run(args):
 
 
 def configure(parser):
-    parser.prog = 'ai-dotfiles approve'
+    parser.prog = 'agent-flow approve'
     parser.add_argument('pr', metavar='n', type=int, help='the PR number to land')
     parser.add_argument('--reviewer', metavar='LOGIN', help='the GitHub login that approves; verified, then cached')
 

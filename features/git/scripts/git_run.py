@@ -116,8 +116,8 @@ def step(name, result):
 
 
 def cli(name, doc, run, configure=None, argv=None):
-    """`ai-dotfiles git <name>`: parse, run(args), and turn a Stop into its message and exit code."""
-    parser = argparse.ArgumentParser(prog=f'ai-dotfiles git {name}', description=doc,
+    """`agent-flow git <name>`: parse, run(args), and turn a Stop into its message and exit code."""
+    parser = argparse.ArgumentParser(prog=f'agent-flow git {name}', description=doc,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--dry-run', action='store_true', help='print what would change; read-only commands still run')
     if configure:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """ship-pr: finish the work of a worktree: checks, push as <type>/<slug>, PR, worktree deleted.
 
-  ai-dotfiles ship-pr --title T --body-file F [--work <type>/<slug>] [--no-checks] [--dry-run]     run from inside the worktree
+  agent-flow ship-pr --title T --body-file F [--work <type>/<slug>] [--no-checks] [--dry-run]     run from inside the worktree
 
-For an agent that worked in a worktree made by `ai-dotfiles worktree new <type>/<slug>` (no
+For an agent that worked in a worktree made by `agent-flow worktree new <type>/<slug>` (no
 branch) and has committed. In order, each skipped when already done, so a stopped run can be
 rerun from the same worktree:
 
@@ -23,7 +23,7 @@ The base is origin's default branch. In a stacked worktree (`worktree new <type>
 <type>/<slug>`) it is the other work's branch: preflight counts commits ahead of it and the PR opens
 against it. A base that has landed and is gone from origin gives way to the default branch.
 
-A worktree made by `ai-dotfiles worktree pr <n>` fixes that open PR: its push goes to the PR's own
+A worktree made by `agent-flow worktree pr <n>` fixes that open PR: its push goes to the PR's own
 branch, only as a fast-forward of origin's (a branch that moved on, or a push origin refuses, stops
 the run), no PR is opened, and the worktree is deleted the same way. Another worktree can never
 push to a branch already on origin.
@@ -131,7 +131,7 @@ def push(repo, dry):
         return 'already pushed'
     if remote:
         raise Stop(f'push: origin already has {repo.branch} at {remote[:7]}; name this work differently '
-                   f'(ai-dotfiles worktree new <type>/<slug>)')
+                   f'(agent-flow worktree new <type>/<slug>)')
     git_run.act(['git', 'push', '-q', 'origin', f'HEAD:refs/heads/{repo.branch}'], dry)
     return f'would push {repo.branch}' if dry else f'{repo.branch} pushed'
 
@@ -161,7 +161,7 @@ def where(chosen=None):
     main = guard.main_of(top)
     meta = guard.read_meta(main, top.name) if top != main else None
     if not meta or not meta.get('work'):
-        raise Stop(f'ship-pr: {top.name} was not made by `ai-dotfiles worktree new`; run ship-pr from the worktree it made')
+        raise Stop(f'ship-pr: {top.name} was not made by `agent-flow worktree new`; run ship-pr from the worktree it made')
     work = meta['work']
     if meta.get('pr') or guard.WORK_NAME.fullmatch(work):
         if chosen and chosen != work:
@@ -227,7 +227,7 @@ def run(args):
     said = ' '.join(lines).replace('worktree-guard: ', '')
     print(f'shipped {pr["url"]}')
     if not done:
-        raise Stop(f'worktree: {said}; the PR is open; delete it with ai-dotfiles worktree shipped {top.name} '
+        raise Stop(f'worktree: {said}; the PR is open; delete it with agent-flow worktree shipped {top.name} '
                    f'once it is clean')
     step('worktree', said or f'{top.name} deleted')
     print(f'Back in {main}. Claude Code: call ExitWorktree (action keep) or cd there; the next first '
@@ -235,7 +235,7 @@ def run(args):
 
 
 def configure(parser):
-    parser.prog = 'ai-dotfiles ship-pr'
+    parser.prog = 'agent-flow ship-pr'
     parser.add_argument('--no-checks', action='store_true',
                         help="ship without running checks; needed when the repo's AGENTS.md has no Verify block")
     parser.add_argument('--work', metavar='<type>/<slug>',

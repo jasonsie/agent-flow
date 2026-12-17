@@ -24,5 +24,5 @@ script with `--in-place "<globs>"` instead; `--in-place ""` clears them. It asks
 <globs> in place in <repo>?" the same way and prints `in-place: <globs>|none in <repo>`. Listed
 main-checkout files then take file edits without a worktree (worktree-guard's "In-place paths").
 
-Done when the person has the new state or the reason it stayed. `ai-dotfiles worktree list` shows
+Done when the person has the new state or the reason it stayed. `agent-flow worktree list` shows
 the state at any time.

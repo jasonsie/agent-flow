@@ -1,16 +1,16 @@
-"""commands: `ai-dotfiles <command>` runs what a feature's declaration adds, and --help prints from them.
+"""commands: `agent-flow <command>` runs what a feature's declaration adds, and --help prints from them.
 
 The wrapper (bin/agent-flow) runs the door's own commands itself (OWN below, the one list of
 them: the status line and the hook door) and hands every other word
 here. A feature adds a command in its feature.json (lib/features.py, "commands"): the script to run,
-its line in --help, and for a step of a group (`ai-dotfiles git push`) a name of two words. This module
+its line in --help, and for a step of a group (`agent-flow git push`) a name of two words. This module
 finds the features by their folders, so a feature whose folder moves, or a new one, needs no edit to the
 wrapper or here; --help is printed from the same declarations, so no list of commands is kept by hand
 beyond OWN.
 
 The command runs in this process's place (os.execv) under the Python the wrapper chose, so its stdin,
 terminal, dialogs and exit status are its own; every word after the command's name, flags included
-(`ai-dotfiles worktree --help`), goes to it. A declaration that does not check stops the call and
+(`agent-flow worktree --help`), goes to it. A declaration that does not check stops the call and
 names its file. The wrapper starts this file with $PYTHON or python3, the system's 3.9 among them, so
 what it and lib/features.py load stays free of newer syntax.
 """
@@ -37,12 +37,12 @@ def table(found):
 
 
 def help_text(found):
-    lines = [(f'ai-dotfiles {usage}', text) for _, usage, text in OWN]
-    lines += [(f'ai-dotfiles {name} {command.usage}'.rstrip(), command.help)
+    lines = [(f'agent-flow {usage}', text) for _, usage, text in OWN]
+    lines += [(f'agent-flow {name} {command.usage}'.rstrip(), command.help)
               for name, command in sorted(table(found).items())]
     width = max(len(left) for left, _ in lines) + 2
     body = '\n'.join(f'  {left.ljust(width)}{right}' for left, right in lines)
-    return ("ai-dotfiles — run the features' commands from any folder "
+    return ("agent-flow — run the features' commands from any folder "
             f'(linked into ~/.local/bin).\n\nUsage:\n{body}\n  {NOTE}\n')
 
 
@@ -56,7 +56,7 @@ def resolve(commands, argv):
 
 
 def main(argv=None, root=declared.ROOT, stdout=None, stderr=None, execute=os.execv):
-    """Exit status of one `ai-dotfiles <argv>` the door does not run itself; `execute` replaces this
+    """Exit status of one `agent-flow <argv>` the door does not run itself; `execute` replaces this
     process with the command's script and does not return."""
     argv = sys.argv[1:] if argv is None else list(argv)
     stdout, stderr = stdout or sys.stdout, stderr or sys.stderr
@@ -75,7 +75,7 @@ def main(argv=None, root=declared.ROOT, stdout=None, stderr=None, execute=os.exe
         return 0
     steps = [name.split(' ')[1] for name in commands if name.startswith(argv[0] + ' ')]
     if steps:
-        print(f'[ERR] ai-dotfiles {argv[0]} <step>: {", ".join(steps)}; got: {" ".join(argv[1:2])}', file=stderr)
+        print(f'[ERR] agent-flow {argv[0]} <step>: {", ".join(steps)}; got: {" ".join(argv[1:2])}', file=stderr)
     else:
         print(f'[ERR] Unknown command: {argv[0]}', file=stderr)
         stderr.write(help_text(found))

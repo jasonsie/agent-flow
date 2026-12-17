@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """approve-pr: approve the branch's PR as this repo's reviewer account.
 
-  ai-dotfiles git review [--reviewer LOGIN] [--dry-run]   approve the open PR
-  ai-dotfiles git reviewer [LOGIN | --unset]              show, set or clear this repo's reviewer
+  agent-flow git review [--reviewer LOGIN] [--dry-run]   approve the open PR
+  agent-flow git reviewer [LOGIN | --unset]              show, set or clear this repo's reviewer
 
 GitHub refuses self-approval, so each repo names its own reviewer: a second gh login, cached
 in `git config --local approve.reviewer`. A login is cached only once it has a `gh auth`
@@ -24,7 +24,7 @@ import open_pr  # noqa: E402
 KEY = 'approve.reviewer'
 NO_REVIEWER = 3
 # Either the owner or an agent they let land runs this, so the text claims no one's review.
-APPROVAL = 'Approved by `ai-dotfiles approve`, the step that lands this branch.'
+APPROVAL = 'Approved by `agent-flow approve`, the step that lands this branch.'
 
 
 def cached_reviewer():

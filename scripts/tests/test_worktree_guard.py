@@ -1,7 +1,7 @@
 """worktree-guard: sessions sharing a checkout are kept out of each other's changes.
 
 Every hook call goes through the door (lib/door.py), as the CLIs' do: in this process with the
-guard alone, or as the CLI runs it, `ai-dotfiles hook`.
+guard alone, or as the CLI runs it, `agent-flow hook`.
 
 Run: python3 -m unittest discover -s scripts/tests -p 'test_worktree_guard.py' -v
 """
@@ -46,7 +46,7 @@ def git(cwd, *args):
 
 
 def door_env(**extra):
-    """The environment `ai-dotfiles hook` runs in here: this Python, and no Herdr pane to label."""
+    """The environment `agent-flow hook` runs in here: this Python, and no Herdr pane to label."""
     return {**{k: v for k, v in os.environ.items() if not k.startswith('HERDR_')}, 'PYTHON': sys.executable, **extra}
 
 
@@ -121,30 +121,30 @@ class GuardCallsTest(unittest.TestCase):
         return [verb for verb, _ in guard.guard_calls(command)]
 
     def test_a_command_in_command_position_is_found_with_its_arguments(self):
-        self.assertEqual(guard.guard_calls('ai-dotfiles worktree new fix/x'), [('new', ['fix/x'])])
-        self.assertEqual(guard.guard_calls('cd /x && FOO=1 ai-dotfiles worktree new --repo . fix/x; ls'),
+        self.assertEqual(guard.guard_calls('agent-flow worktree new fix/x'), [('new', ['fix/x'])])
+        self.assertEqual(guard.guard_calls('cd /x && FOO=1 agent-flow worktree new --repo . fix/x; ls'),
                          [('new', ['--repo', '.', 'fix/x', ';', 'ls'])])
-        self.assertEqual(self.verbs('sh -c "ai-dotfiles worktree list"'), ['list'])
+        self.assertEqual(self.verbs('sh -c "agent-flow worktree list"'), ['list'])
         self.assertEqual(self.verbs('python3 features/worktree-guard/scripts/worktree_guard.py rm a'), ['rm'])
 
     def test_text_that_only_mentions_a_command_is_not_one(self):
-        for command in ('echo "ai-dotfiles worktree new fix/x"', 'cat <<EOF\nai-dotfiles worktree new x\nEOF',
-                        'echo ai-dotfiles worktree new x # ai-dotfiles worktree new y', 'ai-dotfiles worktree'):
+        for command in ('echo "agent-flow worktree new fix/x"', 'cat <<EOF\nagent-flow worktree new x\nEOF',
+                        'echo agent-flow worktree new x # agent-flow worktree new y', 'agent-flow worktree'):
             self.assertEqual(guard.guard_calls(command), [], command)
 
     def test_the_name_is_the_first_argument_that_is_not_an_option(self):
-        self.assertEqual(guard.new_names('ai-dotfiles worktree new fix/x'), ['fix/x'])
-        self.assertEqual(guard.new_names('ai-dotfiles worktree new --repo /a b/c && ls x/y'), ['b/c'])
-        self.assertEqual(guard.new_names('ai-dotfiles worktree list; ai-dotfiles worktree new a/b'), ['a/b'])
-        self.assertEqual(guard.new_names('ai-dotfiles worktree new'), [])
-        for command in ('ai-dotfiles worktree new fix/x --on fix/a', 'ai-dotfiles worktree new --on fix/a fix/x',
-                        'ai-dotfiles worktree new --on=fix/a fix/x'):
+        self.assertEqual(guard.new_names('agent-flow worktree new fix/x'), ['fix/x'])
+        self.assertEqual(guard.new_names('agent-flow worktree new --repo /a b/c && ls x/y'), ['b/c'])
+        self.assertEqual(guard.new_names('agent-flow worktree list; agent-flow worktree new a/b'), ['a/b'])
+        self.assertEqual(guard.new_names('agent-flow worktree new'), [])
+        for command in ('agent-flow worktree new fix/x --on fix/a', 'agent-flow worktree new --on fix/a fix/x',
+                        'agent-flow worktree new --on=fix/a fix/x'):
             self.assertEqual(guard.new_names(command), ['fix/x'], command)
 
     def test_a_pr_fix_is_named_by_its_number_apart_from_any_work_name(self):
-        self.assertEqual(guard.new_names('ai-dotfiles worktree pr 7'), ['#7'])
-        self.assertEqual(guard.new_names('cd x && ai-dotfiles worktree pr --repo . 12 && ls'), ['#12'])
-        self.assertEqual(guard.new_names('ai-dotfiles worktree pr'), [])
+        self.assertEqual(guard.new_names('agent-flow worktree pr 7'), ['#7'])
+        self.assertEqual(guard.new_names('cd x && agent-flow worktree pr --repo . 12 && ls'), ['#12'])
+        self.assertEqual(guard.new_names('agent-flow worktree pr'), [])
 
 
 class AliveTest(unittest.TestCase):
@@ -278,7 +278,7 @@ class GuardTest(Repo):
         self.assertIsNone(self.edit('pi', 'ffff6666', ME, path=inside))
 
     def test_overrides_are_for_people_and_outside_git_nothing_happens(self):
-        reply = self.shell('codex', 'bbbb2222', ME, 'ai-dotfiles worktree release')
+        reply = self.shell('codex', 'bbbb2222', ME, 'agent-flow worktree release')
         self.assertEqual(reply['hookSpecificOutput']['permissionDecision'], 'deny')
         outside = Path(tempfile.mkdtemp())
         self.addCleanup(outside.rmdir)
@@ -628,7 +628,7 @@ class SweepTest(OriginRepo):
         """It ran `worktree new` (its worktree shipped and went, so no claim is left to release), or
         was stopped at the main checkout: either way the repo it touched is swept at its end."""
         git(self.repo, 'config', '--local', guard.FLOW_KEY, 'true')
-        for session, command in (('s1', 'ai-dotfiles worktree new fix/z'), ('s2', 'ai-dotfiles worktree pr 7')):
+        for session, command in (('s1', 'agent-flow worktree new fix/z'), ('s2', 'agent-flow worktree pr 7')):
             wt = self.leftover()
             self.shell('claude', session, ME, command)
             self.assertTrue(wt.is_dir())  # a hook call does not sweep
@@ -641,7 +641,7 @@ class SweepTest(OriginRepo):
 
     def test_a_repo_that_is_off_is_not_swept_for_a_session_that_only_ran_a_command_there(self):
         wt = self.leftover()
-        self.shell('claude', 's1', ME, 'ai-dotfiles worktree new fix/z')
+        self.shell('claude', 's1', ME, 'agent-flow worktree new fix/z')
         self.run_hook('claude', {'session_id': 's1'}, kind='end')
         self.assertTrue(wt.is_dir())
 
@@ -873,7 +873,7 @@ class CapTest(OriginRepo):
         for name, why in (('a', 'nothing pushed yet'), ('b', '1 commit not pushed'), ('c', '1 file uncommitted')):
             self.assertRegex(out, rf'fix-{name}  fix/{name} \(no branch\)  from origin/main .*owner: none.*\n +counts: .*{why}')
         self.assertEqual(self.advice(out, 'fix-a'), 'no session owns it: take it over (enter it and finish it) '
-                         'or remove it (ai-dotfiles worktree rm fix-a)')
+                         'or remove it (agent-flow worktree rm fix-a)')
         self.assert_holds_work(self.advice(out, 'fix-b'), '1 commit not pushed')
         self.assert_holds_work(self.advice(out, 'fix-c'), '1 file uncommitted')
         self.assertIn('Only the person can pass the limit, once: --over-cap.', out)
@@ -926,7 +926,7 @@ class CapTest(OriginRepo):
         self.claim('fix-b', 's9', ME)
         status, out = self.new('fix/d')  # no hook saw it: a person at a terminal
         self.assert_leaves_alone(self.advice(out, 'fix-a'))
-        self.shell('claude', 'aaaa1111', ME, 'ai-dotfiles worktree new fix/d')
+        self.shell('claude', 'aaaa1111', ME, 'agent-flow worktree new fix/d')
         status, out = self.new('fix/d')
         self.assertEqual(status, 1, out)
         self.assertEqual(self.advice(out, 'fix-a'), 'yours: ship it (ship-pr)')
@@ -983,11 +983,11 @@ class CapTest(OriginRepo):
         self.assertEqual(self.new('fix/d', '--over')[0], 2)
 
     def test_an_agent_cannot_pass_the_cap_in_any_cli(self):
-        refused = ('ai-dotfiles worktree new fix/d --over-cap', 'ai-dotfiles worktree new --over-cap fix/d',
-                   'cd /x && ai-dotfiles worktree pr 7 --over-cap', "bash -c 'ai-dotfiles worktree new a/b --over-cap'",
+        refused = ('agent-flow worktree new fix/d --over-cap', 'agent-flow worktree new --over-cap fix/d',
+                   'cd /x && agent-flow worktree pr 7 --over-cap', "bash -c 'agent-flow worktree new a/b --over-cap'",
                    'python3 features/worktree-guard/scripts/worktree_guard.py new a/b --over-cap')
-        allowed = ('ai-dotfiles worktree new fix/d', 'ai-dotfiles worktree new fix/d && echo --over-cap',
-                   'echo ai-dotfiles worktree new fix/d --over-cap')
+        allowed = ('agent-flow worktree new fix/d', 'agent-flow worktree new fix/d && echo --over-cap',
+                   'echo agent-flow worktree new fix/d --over-cap')
         for command in refused:
             self.assertTrue(guard.person_only(command), command)
         for command in allowed:
@@ -1011,7 +1011,7 @@ class CapTest(OriginRepo):
         self.assertIn('3 worktrees here are not shipped', err)
         self.assertIn('fix-a  fix/a', err)
         self.assertIn('Only the person can pass the limit, once, from a terminal: '
-                      'ai-dotfiles worktree new <type>/<slug> --over-cap', err)
+                      'agent-flow worktree new <type>/<slug> --over-cap', err)
         self.assertFalse(self.linked('agent-y').exists())
         self.assertEqual(self.create()[:2], first[:2])
 
@@ -1115,7 +1115,7 @@ class LiveWorktrees(OriginRepo):
                    guard.process_table())
 
     def rm(self, cli, name, session='mine', *options):
-        return self.shell(cli, session, PARENT, f'ai-dotfiles worktree rm {name} --force --repo {self.repo_q} {" ".join(options)}')
+        return self.shell(cli, session, PARENT, f'agent-flow worktree rm {name} --force --repo {self.repo_q} {" ".join(options)}')
 
     def say(self, cli, command, session='mine', cwd=None):
         """`cli`'s pre-hook reply to a shell command run in `cwd` (default: the repo)."""
@@ -1137,7 +1137,7 @@ class ForcedRemovalTest(LiveWorktrees):
             reply = self.rm(cli, 'fix-live') if cli != 'agy' else self.run_hook('agy', {
                 'conversationId': 'mine', 'workspacePaths': [str(self.repo)], 'pid': PARENT,
                 'toolCall': {'name': 'run_command', 'args': {
-                    'CommandLine': f'ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}', 'Cwd': str(self.repo)}}})
+                    'CommandLine': f'agent-flow worktree rm fix-live --force --repo {self.repo_q}', 'Cwd': str(self.repo)}}})
             self.assertIn('fix-live belongs to claude session other', json.dumps(reply), cli)
             self.assertIn('for a person', json.dumps(reply), cli)
         self.assertTrue(self.linked('fix-live').is_dir())
@@ -1147,16 +1147,16 @@ class ForcedRemovalTest(LiveWorktrees):
         self.assertIn('for a person', json.dumps(self.rm('claude', 'fix-free')))
 
     def test_every_spelling_of_the_command_is_read(self):
-        for command in (f'ai-dotfiles worktree rm --force fix-live --repo {self.repo_q}',
-                        f'ai-dotfiles worktree rm fix-live --repo={self.repo_q} --force',
-                        f'cd {self.repo_q} && ai-dotfiles worktree rm fix-live --force'):
+        for command in (f'agent-flow worktree rm --force fix-live --repo {self.repo_q}',
+                        f'agent-flow worktree rm fix-live --repo={self.repo_q} --force',
+                        f'cd {self.repo_q} && agent-flow worktree rm fix-live --force'):
             reply = self.shell('claude', 'mine', PARENT, command)
             self.assertIn('for a person', json.dumps(reply), command)
 
     def test_a_cd_before_it_moves_the_repo_it_acts_in(self):
         outside = self.repo.parent  # a folder in no repo, where Codex and Pi sessions often start
-        for command in (f'cd {self.repo_q} && ai-dotfiles worktree rm fix-live --force',
-                        f'cd {shlex.quote(str(self.repo / ".claude"))} && ai-dotfiles worktree rm fix-live --force --repo ..'):
+        for command in (f'cd {self.repo_q} && agent-flow worktree rm fix-live --force',
+                        f'cd {shlex.quote(str(self.repo / ".claude"))} && agent-flow worktree rm fix-live --force --repo ..'):
             reply = self.run_hook('claude', {'session_id': 'mine', 'cwd': str(outside), 'pid': PARENT,
                                              'tool_name': 'Bash', 'tool_input': {'command': command}})
             self.assertIn('for a person', json.dumps(reply), command)
@@ -1169,14 +1169,14 @@ class ForcedRemovalTest(LiveWorktrees):
 
     def test_a_quoted_repo_spelling_that_is_no_home_is_read_as_written(self):
         for spelled in ("'~'", '"~"', "'$HOME'", '\\~'):  # the command gets the literal word: a folder of the cwd
-            reply = self.shell('claude', 'mine', PARENT, f'ai-dotfiles worktree rm fix-live --force --repo {spelled}')
+            reply = self.shell('claude', 'mine', PARENT, f'agent-flow worktree rm fix-live --force --repo {spelled}')
             self.assertIn('for a person', json.dumps(reply), spelled)
 
     def test_an_unquoted_home_repo_is_the_home_folder(self):
         with patch.dict(os.environ, {'HOME': str(self.repo)}):
-            for command in ('cd ~ && ai-dotfiles worktree rm fix-live --force',
-                            'ai-dotfiles worktree rm fix-live --force --repo ~',
-                            'ai-dotfiles worktree rm fix-live --force --repo "$HOME"'):
+            for command in ('cd ~ && agent-flow worktree rm fix-live --force',
+                            'agent-flow worktree rm fix-live --force --repo ~',
+                            'agent-flow worktree rm fix-live --force --repo "$HOME"'):
                 reply = self.run_hook('claude', {'session_id': 'mine', 'cwd': str(self.repo.parent), 'pid': PARENT,
                                                  'tool_name': 'Bash', 'tool_input': {'command': command}})
                 self.assertIn('for a person', json.dumps(reply), command)
@@ -1187,7 +1187,7 @@ class ForcedRemovalTest(LiveWorktrees):
         (self.linked('fix-dirty') / 'a.txt').write_text('c\n')
         git(self.linked('fix-dirty'), 'commit', '-q', '-am', 'work')  # unowned, committed: the tag keeps it
         self.assertTrue(self.plain(self.rm('claude', 'fix-dirty')))
-        self.assertTrue(self.plain(self.shell('claude', 'mine', PARENT, 'ai-dotfiles worktree rm fix-live')))  # no --force
+        self.assertTrue(self.plain(self.shell('claude', 'mine', PARENT, 'agent-flow worktree rm fix-live')))  # no --force
 
     def test_a_worktree_of_the_session_the_agent_runs_inside_is_its_own(self):
         guard.claim_file(self.linked('fix-live')).unlink()
@@ -1233,9 +1233,9 @@ class UnreadWrappersTest(LiveWorktrees):
 
     def test_env_dash_c_moves_the_folder_like_cd(self):
         outside = self.repo.parent
-        for command in (f'env -C {self.repo_q} ai-dotfiles worktree rm fix-live --force',
-                        f'env --chdir={self.repo_q} ai-dotfiles worktree rm fix-live --force',
-                        f'env -i -C {self.repo_q} FOO=1 ai-dotfiles worktree rm fix-live --force'):
+        for command in (f'env -C {self.repo_q} agent-flow worktree rm fix-live --force',
+                        f'env --chdir={self.repo_q} agent-flow worktree rm fix-live --force',
+                        f'env -i -C {self.repo_q} FOO=1 agent-flow worktree rm fix-live --force'):
             self.refused(self.say('claude', command, cwd=outside), 'for a person')
         self.assertTrue(self.linked('fix-live').is_dir())
 
@@ -1245,8 +1245,8 @@ class UnreadWrappersTest(LiveWorktrees):
 
     def test_eval_is_read_like_a_shell_c(self):
         for cli in CLIS:
-            for command in (f'eval "ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}"',
-                            'eval "ai-dotfiles worktree release fix-live"'):
+            for command in (f'eval "agent-flow worktree rm fix-live --force --repo {self.repo_q}"',
+                            'eval "agent-flow worktree release fix-live"'):
                 self.refused(self.say(cli, command), 'for a person')
         self.refused(self.say('claude', 'eval "git add ."'), 'worktree')  # a git write in the main checkout
         self.assertTrue(self.plain(self.say('claude', 'eval "echo hi"')))
@@ -1254,15 +1254,15 @@ class UnreadWrappersTest(LiveWorktrees):
 
     def test_xargs_hands_a_forced_rm_names_the_guard_cannot_read(self):
         for cli in CLIS:
-            self.refused(self.say(cli, f'echo fix-live | xargs ai-dotfiles worktree rm --force --repo {self.repo_q}'),
+            self.refused(self.say(cli, f'echo fix-live | xargs agent-flow worktree rm --force --repo {self.repo_q}'),
                          'xargs', 'directly')
-        self.refused(self.say('claude', f'echo fix-live | xargs -n1 ai-dotfiles worktree rm --force --repo {self.repo_q}'), 'xargs')
-        self.assertTrue(self.plain(self.say('claude', 'echo fix-free | xargs ai-dotfiles worktree rm')))  # no --force
-        self.refused(self.say('claude', 'echo x | xargs ai-dotfiles worktree release'), 'for a person')
+        self.refused(self.say('claude', f'echo fix-live | xargs -n1 agent-flow worktree rm --force --repo {self.repo_q}'), 'xargs')
+        self.assertTrue(self.plain(self.say('claude', 'echo fix-free | xargs agent-flow worktree rm')))  # no --force
+        self.refused(self.say('claude', 'echo x | xargs agent-flow worktree release'), 'for a person')
 
     def test_a_command_in_backticks_is_read(self):
         for cli in CLIS:
-            self.refused(self.say(cli, f'echo `ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}`'), 'for a person')
+            self.refused(self.say(cli, f'echo `agent-flow worktree rm fix-live --force --repo {self.repo_q}`'), 'for a person')
         self.refused(self.say('claude', 'echo `git add .`'), 'worktree')
 
 
@@ -1273,7 +1273,7 @@ class RawRemovalTest(LiveWorktrees):
     def refused(self, command, cli='claude', cwd=None):
         reply = self.say(cli, command, cwd=cwd)
         text = json.dumps(reply)
-        self.assertIn('ai-dotfiles worktree rm', text, command)
+        self.assertIn('agent-flow worktree rm', text, command)
         self.assertIn('skips', text, command)
 
     def test_git_worktree_remove_and_prune_are_refused_in_every_cli(self):
@@ -1307,7 +1307,7 @@ class RawRemovalTest(LiveWorktrees):
         for command in (f'rm -rf {shlex.quote(str(scratch))}', 'rm -rf build dist', 'rm -rf sub/dir', 'rm -rf .claude/worktrees/fix-free/sub', 'rm a.txt', 'rm .claude/worktrees/fix-free/a.txt',
                         'rm -f .claude/worktrees/fix-free/a.txt', 'rm -rf .claude/worktrees-old', 'rm -rf .claudex',
                         'git worktree list', 'git worktree prune', 'git worktree prune --dry-run', 'git worktree add ../x', f'git worktree remove {shlex.quote(str(scratch))}/wt', 'git worktree lock x',
-                        'ai-dotfiles worktree rm fix-free', 'ai-dotfiles worktree shipped fix-free', 'ai-dotfiles ship-pr --dry-run',
+                        'agent-flow worktree rm fix-free', 'agent-flow worktree shipped fix-free', 'agent-flow ship-pr --dry-run',
                         'git status', 'echo rm -rf .claude/worktrees/fix-live', 'git commit -m "rm -rf .claude/worktrees/x"'):
             self.assertTrue(self.plain(self.say('claude', command, cwd=self.linked('fix-free'))), command)
 
@@ -1319,8 +1319,8 @@ class ZshTildeTest(LiveWorktrees):
     def test_a_tilde_zsh_expands_is_refused_beside_a_command_the_guard_judges(self):
         outside = self.repo.parent
         for spelled in ('~\\/repo', '~"/repo"', "~'/repo'", '~$USER/repo'):
-            for command in (f'cd {spelled} && ai-dotfiles worktree rm fix-live --force',
-                            f'ai-dotfiles worktree rm fix-live --force --repo {spelled}',
+            for command in (f'cd {spelled} && agent-flow worktree rm fix-live --force',
+                            f'agent-flow worktree rm fix-live --force --repo {spelled}',
                             f'cd {spelled} && git add .', f'cd {spelled} && rm -rf .claude/worktrees/fix-live'):
                 for cli in CLIS:
                     reply = self.say(cli, command, cwd=outside)
@@ -1335,15 +1335,15 @@ class ZshTildeTest(LiveWorktrees):
         self.assertIn('zsh', json.dumps(self.say('claude', 'git commit -m x ~$USER/y', cwd=self.linked('fix-free'))))
 
     def test_the_mark_survives_a_substitution_and_an_eval(self):
-        for command in ('cd ~\\/repo$(true) && ai-dotfiles worktree rm fix-live --force',
-                        'cd ~"$(echo /repo)" && ai-dotfiles worktree rm fix-live --force',
-                        "eval 'cd ~\\/repo && ai-dotfiles worktree rm fix-live --force'",
+        for command in ('cd ~\\/repo$(true) && agent-flow worktree rm fix-live --force',
+                        'cd ~"$(echo /repo)" && agent-flow worktree rm fix-live --force',
+                        "eval 'cd ~\\/repo && agent-flow worktree rm fix-live --force'",
                         "eval 'rm -rf ~\\/repo/.claude/worktrees/fix-live'"):
             self.assertIn('zsh', json.dumps(self.say('claude', command, cwd=self.repo.parent)), command)
 
     def test_the_same_words_elsewhere_and_the_plain_forms_are_left_alone(self):
         for command in ('echo ~"/x"', 'ls ~\\/x', 'echo "~/x" ~/y', 'echo a~"b"', 'cd ~/repo && echo hi',
-                        'ai-dotfiles worktree list --repo=~\\/x'):
+                        'agent-flow worktree list --repo=~\\/x'):
             self.assertTrue(self.plain(self.say('claude', command, cwd=self.repo.parent)), command)
 
 
@@ -1367,15 +1367,15 @@ class ScopedRemovalTest(LiveWorktrees):
             text = json.dumps(self.say('claude', command))
             self.assertIn('another session works in', text, command)
             self.assertIn('no record', text, command)
-            self.assertNotIn('Run `ai-dotfiles worktree rm', text, command)
+            self.assertNotIn('Run `agent-flow worktree rm', text, command)
 
     def test_gits_bare_name_spelling_and_a_move_are_read_like_the_path(self):
         for cli in CLIS:
-            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say(cli, 'git worktree remove --force fix-live')), cli)
+            self.assertIn('agent-flow worktree rm', json.dumps(self.say(cli, 'git worktree remove --force fix-live')), cli)
         for command in ('git worktree move .claude/worktrees/fix-live /tmp/z', 'git worktree move fix-live /tmp/z',
                         f'cd {self.repo_q}/.claude/worktrees && git worktree remove fix-free',
                         'echo fix-live | xargs git worktree remove --force'):
-            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+            self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', command)), command)
         for command in ('git worktree remove nothing-by-that-name', 'git worktree move /tmp/a /tmp/b'):
             self.assertTrue(self.plain(self.say('claude', command)), command)
 
@@ -1384,14 +1384,14 @@ class ScopedRemovalTest(LiveWorktrees):
                         'rm -rf "$(git rev-parse --show-toplevel)/.claude/worktrees/fix-live"',
                         'git worktree remove --force "$PWD/.claude/worktrees/fix-live"',
                         'rm -rf ~+/.claude/worktrees/fix-live', 'cd "$REPO" && rm -rf .claude/worktrees/fix-live'):
-            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+            self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', command)), command)
         self.make('agent-abc')
         self.assertTrue(self.plain(self.say('claude', 'rm -rf "$PWD/.claude/worktrees/agent-abc"')))
 
     def test_a_prunable_folder_is_guarded_while_its_record_is_there(self):
         self.linked('fix-free').joinpath('.git').unlink()  # git lists it as prunable, its record is kept
         for command in ('rm -rf .claude/worktrees/fix-free', 'git worktree remove --force fix-free'):
-            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+            self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', command)), command)
 
     def test_a_prunable_folder_with_no_record_and_no_claim_is_not_guarded(self):
         self.linked('fix-free').joinpath('.git').unlink()
@@ -1400,7 +1400,7 @@ class ScopedRemovalTest(LiveWorktrees):
 
     def test_mv_of_a_guarded_worktree_is_a_removal_in_two_steps(self):
         for command in ('mv .claude/worktrees/fix-live /tmp/y', 'mv -f .claude/worktrees/fix-free /tmp/y', 'mv .claude/worktrees /tmp/y'):
-            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+            self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', command)), command)
         self.make('agent-abc')
         for command in ('mv .claude/worktrees/agent-abc /tmp/y', 'mv build /tmp/y', 'mv /tmp/y .claude/worktrees/fix-live-new',
                         'mv a.txt .claude/worktrees/fix-free/b.txt'):
@@ -1417,7 +1417,7 @@ class ScopedRemovalTest(LiveWorktrees):
         for cwd in (self.repo, self.linked('fix-live')):
             for command in ('rm -rf fix-free', 'git log --format=%h fix-free | xargs rm -rf'):
                 self.assertTrue(self.plain(self.say('claude', command, cwd=cwd)), (cwd, command))
-        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'git worktree remove fix-free')))
+        self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', 'git worktree remove fix-free')))
 
     def test_a_folder_named_dot_claude_is_guarded_only_where_it_holds_guarded_worktrees(self):
         scratch = self.repo.parent / 'fixture'
@@ -1426,7 +1426,7 @@ class ScopedRemovalTest(LiveWorktrees):
                         f'rm -rf {shlex.quote(str(scratch))}/.cl*'):
             self.assertTrue(self.plain(self.say('claude', command)), command)
         for command in ('rm -rf .claude', 'rm -rf .claude/worktrees', 'rm -rf .claude/work*'):
-            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command)), command)
+            self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', command)), command)
 
 
 class XargsRmTest(LiveWorktrees):
@@ -1447,7 +1447,7 @@ class XargsRmTest(LiveWorktrees):
                              (f'find {self.repo_q}/.claude/worktrees -maxdepth 1 -print0 | xargs -0 rm -rf', self.repo.parent),
                              ('ls | xargs rm -rf', worktrees), ('ls | xargs rm -rf', self.repo / '.claude'),
                              ('cd .claude/worktrees && ls | xargs rm -rf', self.repo)):
-            self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', command, cwd=cwd)), (command, cwd))
+            self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', command, cwd=cwd)), (command, cwd))
 
 
 class WrapperOptionsTest(LiveWorktrees):
@@ -1458,12 +1458,12 @@ class WrapperOptionsTest(LiveWorktrees):
                         'nice -5', 'nice --adjustment=5', 'nohup', 'stdbuf -oL', 'stdbuf -o L -e0', 'ionice -c 3', 'ionice -c2 -n 7',
                         'sudo -u root', 'time -p', 'env --', 'sudo --', 'nice --', 'timeout -- 5', 'env -i --'):
             for command in (f'{wrapper} rm -rf .claude/worktrees/fix-live',
-                            f'{wrapper} ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}'):
+                            f'{wrapper} agent-flow worktree rm fix-live --force --repo {self.repo_q}'):
                 self.assertNotEqual(self.say('claude', command), None, command)
 
     def test_zsh_equals_expansion_of_the_program_is_read(self):
         for command in ('=rm -rf .claude/worktrees/fix-live', '=git worktree remove --force .claude/worktrees/fix-live',
-                        f'=ai-dotfiles worktree rm fix-live --force --repo {self.repo_q}', 'env =rm -rf .claude/worktrees/fix-live'):
+                        f'=agent-flow worktree rm fix-live --force --repo {self.repo_q}', 'env =rm -rf .claude/worktrees/fix-live'):
             self.assertNotEqual(self.say('claude', command), None, command)
         self.assertTrue(self.plain(self.say('claude', 'echo =x', cwd=self.linked('fix-free'))))
 
@@ -1487,7 +1487,7 @@ class BrokenWorktreeTest(LiveWorktrees):
         return linked
 
     def refusal(self, name='fix-free'):
-        return f"git can't read {name} (its .git is gone): only a person can remove it, with `ai-dotfiles worktree rm {name} --force`"
+        return f"git can't read {name} (its .git is gone): only a person can remove it, with `agent-flow worktree rm {name} --force`"
 
     def test_rm_prune_and_the_sweep_keep_it_and_name_it(self):
         linked = self.broken()
@@ -1515,7 +1515,7 @@ class BrokenWorktreeTest(LiveWorktrees):
     def test_an_agents_rm_force_is_refused_in_every_cli(self):
         self.broken()
         for cli in CLIS:
-            reply = self.say(cli, f'ai-dotfiles worktree rm fix-free --force --repo {self.repo_q}')
+            reply = self.say(cli, f'agent-flow worktree rm fix-free --force --repo {self.repo_q}')
             self.assertIn("git cannot read fix-free", json.dumps(reply), cli)
         self.assertTrue(self.linked('fix-free').is_dir())
 
@@ -1555,7 +1555,7 @@ class BrokenWorktreeTest(LiveWorktrees):
 
     def test_a_prunable_worktree_another_session_works_in_is_still_guarded(self):
         self.broken('fix-live')
-        self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))
+        self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', 'rm -rf .claude/worktrees/fix-live')))
 
 
 class MoreSpellingsTest(LiveWorktrees):
@@ -1565,7 +1565,7 @@ class MoreSpellingsTest(LiveWorktrees):
         for command in commands:
             for name in ('fix-live', 'fix-dirty'):
                 line = command.replace('NAME', name)
-                self.assertIn('ai-dotfiles worktree rm', json.dumps(self.say('claude', line)), line)
+                self.assertIn('agent-flow worktree rm', json.dumps(self.say('claude', line)), line)
 
     def passes(self, *commands, cwd=None):
         for command in commands:
@@ -1639,7 +1639,7 @@ class BoundTest(OriginRepo):
 
     def new(self, cli, session, pid, name):
         """What an agent does: the hook sees `worktree new`, then the command runs."""
-        reply = self.say(cli, session, pid, f'ai-dotfiles worktree new {name}')
+        reply = self.say(cli, session, pid, f'agent-flow worktree new {name}')
         status, out = self.cli('new', name, '--repo', str(self.repo))
         self.assertEqual(status, 0, out)
         return reply, out
@@ -1743,38 +1743,38 @@ class BoundTest(OriginRepo):
         self.assertEqual(git(self.repo, 'branch', '--list'), '* main')
 
     def test_a_command_run_by_nobody_the_hook_saw_is_unbound(self):
-        self.say('claude', 'sess', dead_pid(), 'ai-dotfiles worktree new fix/x')  # not this process's CLI
+        self.say('claude', 'sess', dead_pid(), 'agent-flow worktree new fix/x')  # not this process's CLI
         self.assertEqual(self.cli('new', 'fix/x', '--repo', str(self.repo))[0], 0)
         self.assertFalse(guard.claim_file(self.linked('fix-x')).exists())
         self.assertNotIn('moved', guard.SESSIONS.load('sess'))
-        self.say('claude', 'sess', ME, 'ai-dotfiles worktree new fix/other')  # another name
+        self.say('claude', 'sess', ME, 'agent-flow worktree new fix/other')  # another name
         self.assertEqual(self.cli('new', 'fix/y', '--repo', str(self.repo))[0], 0)
         self.assertFalse(guard.claim_file(self.linked('fix-y')).exists())
 
     def test_text_that_only_mentions_the_command_records_nothing(self):
-        self.say('claude', 'sess', ME, 'echo "ai-dotfiles worktree new fix/x"')
-        self.say('claude', 'sess', ME, 'ai-dotfiles worktree list')
+        self.say('claude', 'sess', ME, 'echo "agent-flow worktree new fix/x"')
+        self.say('claude', 'sess', ME, 'agent-flow worktree list')
         self.assertEqual(self.cli('new', 'fix/x', '--repo', str(self.repo))[0], 0)
         self.assertFalse(guard.claim_file(self.linked('fix-x')).exists())
 
     def test_a_record_goes_stale_and_is_used_once(self):
-        self.say('claude', 'sess', ME, 'ai-dotfiles worktree new fix/x')
+        self.say('claude', 'sess', ME, 'agent-flow worktree new fix/x')
         with patch.object(guard.time, 'time', return_value=time.time() + 3600):
             self.assertEqual(self.cli('new', 'fix/x', '--repo', str(self.repo))[0], 0)
         self.assertFalse(guard.claim_file(self.linked('fix-x')).exists())
-        self.say('claude', 'sess', ME, 'ai-dotfiles worktree new fix/y')
+        self.say('claude', 'sess', ME, 'agent-flow worktree new fix/y')
         self.assertEqual(self.cli('new', 'fix/y', '--repo', str(self.repo))[0], 0)
         self.assertTrue(guard.claim_file(self.linked('fix-y')).exists())
         self.assertEqual(self.cli('new', 'fix/y', '--repo', str(self.repo))[0], 1)  # taken; the record is gone
         self.assertEqual(list((guard.state_root() / 'naming').glob('*.json')), [])
 
     def test_the_session_in_the_cli_process_above_the_command_is_the_one_bound(self):
-        self.say('claude', 'sess', PARENT, 'ai-dotfiles worktree new fix/x')  # the CLI is this process's parent
+        self.say('claude', 'sess', PARENT, 'agent-flow worktree new fix/x')  # the CLI is this process's parent
         self.assertEqual(self.cli('new', 'fix/x', '--repo', str(self.repo))[0], 0)
         self.assertEqual(guard.read_claim(guard.claim_file(self.linked('fix-x')))['pid'], PARENT)
 
 
-STOP = 'ai-dotfiles worktree new <type>/<slug>'
+STOP = 'agent-flow worktree new <type>/<slug>'
 
 
 class FlowTest(Repo):
@@ -1893,20 +1893,20 @@ class FlowTest(Repo):
     def test_an_agent_cannot_release_or_share_in_any_cli(self):
         for cli in CLIS:
             for word in ('release', 'share'):
-                reply = self.shell_in(cli, f'ai-dotfiles worktree {word}')
+                reply = self.shell_in(cli, f'agent-flow worktree {word}')
                 self.assertTrue(self.denied(cli, reply), (cli, word, reply))
-        for allowed in ('ai-dotfiles worktree list', 'ai-dotfiles worktree new fix/x', 'echo worktree release'):
+        for allowed in ('agent-flow worktree list', 'agent-flow worktree new fix/x', 'echo worktree release'):
             self.assertFalse(self.denied('claude', self.shell_in('claude', allowed)), allowed)
 
     def test_only_a_real_invocation_is_refused_not_text_that_mentions_one(self):
-        wt = 'ai-dotfiles worktree'
+        wt = 'agent-flow worktree'
         refused = (f'{wt} release', f'{wt} share /x', f'cd /x && {wt} share', f'ls; {wt} release', f'true | {wt} share',
                    f'cd /tmp\n{wt} share', f'FOO=1 {wt} share', f'sudo {wt} release', f'({wt} share)', f'ls || {wt} release',
                    f'bash -c "{wt} share"', f"sh -lc '{wt} release'", 'python3 features/worktree-guard/scripts/worktree_guard.py share',
                    'worktree-guard release', f'cat <<EOF > f\ntext\nEOF\n{wt} share', f'echo "x" && cd y; {wt} release')
         mentioned = (f'echo "{wt} on"', f"grep -n 'worktree release' notes.txt", f'git commit -m "docs: {wt} off"',
                      f"cat <<'EOF'\n{wt} on\nEOF", f'cat <<EOF > f\nrun {wt} release\nEOF', f'cat docs/{wt} on',
-                     f'echo {wt}-on', f'{wt} list', f'{wt} new fix/x', f'echo hi # {wt} on', "echo 'a\nai-dotfiles worktree on'")
+                     f'echo {wt}-on', f'{wt} list', f'{wt} new fix/x', f'echo hi # {wt} on', "echo 'a\nagent-flow worktree on'")
         for cli in CLIS:
             for command in refused:
                 self.assertTrue(self.denied(cli, self.shell_in(cli, command)), (cli, command))
@@ -2002,7 +2002,7 @@ class NativeTest(OriginRepo):
     is off gets what Claude would have made itself."""
 
     def hook(self, kind, data, cwd=None):
-        """(status, stdout, stderr) of `ai-dotfiles hook <kind> --cli claude` fed `data` on stdin."""
+        """(status, stdout, stderr) of `agent-flow hook <kind> --cli claude` fed `data` on stdin."""
         out, err = io.StringIO(), io.StringIO()
         data = {'session_id': 's1', 'cwd': str(cwd or self.repo), 'hook_event_name': 'x', **data}
         with patch('sys.stdin', io.StringIO(json.dumps(data))), redirect_stdout(out), redirect_stderr(err):
@@ -2217,7 +2217,7 @@ class PrTest(OriginRepo):
 
     def announce(self, cli, session):
         """The pre-hook call for the shell command `worktree pr 7`, which notes who runs it."""
-        command = 'ai-dotfiles worktree pr 7'
+        command = 'agent-flow worktree pr 7'
         if cli == 'agy':
             return self.run_hook('agy', {'conversationId': session, 'workspacePaths': [str(self.repo)], 'pid': ME,
                                          'toolCall': {'name': 'run_command',
@@ -2312,7 +2312,7 @@ class ShippedTest(OriginRepo):
     def setUp(self):
         super().setUp()
         switch_on(self.repo)
-        self.shell('claude', 'sess-ship', ME, 'ai-dotfiles worktree new fix/x')  # the hook notes who runs it
+        self.shell('claude', 'sess-ship', ME, 'agent-flow worktree new fix/x')  # the hook notes who runs it
         self.assertEqual(self.cli('new', 'fix/x', '--repo', str(self.repo))[0], 0)
         self.wt = self.linked('fix-x')
 
@@ -2384,7 +2384,7 @@ class LandedTest(OriginRepo):
     def setUp(self):
         super().setUp()
         switch_on(self.repo)
-        self.shell('claude', 'sess-land', ME, 'ai-dotfiles worktree new fix/x')  # this process is the owner
+        self.shell('claude', 'sess-land', ME, 'agent-flow worktree new fix/x')  # this process is the owner
         self.assertEqual(self.cli('new', 'fix/x', '--repo', str(self.repo))[0], 0)
         self.wt = self.linked('fix-x')
         (self.wt / 'a.txt').write_text('two\n')
@@ -2449,7 +2449,7 @@ class SeenTest(OriginRepo):
         switch_on(self.repo)
 
     def start(self, cli, session='sess-seen'):
-        self.shell(cli, session, ME, 'ai-dotfiles worktree new fix/x')  # the hook notes who runs it
+        self.shell(cli, session, ME, 'agent-flow worktree new fix/x')  # the hook notes who runs it
         self.assertEqual(self.cli('new', 'fix/x', '--repo', str(self.repo))[0], 0)
         return self.linked('fix-x')
 

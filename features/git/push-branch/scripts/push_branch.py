@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """push-branch: push the branch being landed to origin.
 
-  ai-dotfiles git push [--dry-run]
+  agent-flow git push [--dry-run]
 
 Skipped when origin already has this commit or the branch has nothing ahead of the base; a
 remote branch at a commit HEAD does not contain stops the run (reconcile it by hand).

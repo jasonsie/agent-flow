@@ -1,12 +1,12 @@
 ---
 name: approve
-description: "Land a PR the user has reviewed and said 'approve 57' to, from any session; run in the work's own linked worktree, it deletes that worktree last. Use when the user says 'approve', 'approve 57', 'land it' or 'ship it', or when an `ai-dotfiles approve` run stopped and has to be resumed."
+description: "Land a PR the user has reviewed and said 'approve 57' to, from any session; run in the work's own linked worktree, it deletes that worktree last. Use when the user says 'approve', 'approve 57', 'land it' or 'ship it', or when an `agent-flow approve` run stopped and has to be resumed."
 ---
 
 # Approve
 
 The user reviewed PR #n and said "approve <n>". [scripts/approve.py](../../features/git/approve/scripts/approve.py) lands it
-as `ai-dotfiles approve <n>`, running the git step skills in order. The reviewer account approves,
+as `agent-flow approve <n>`, running the git step skills in order. The reviewer account approves,
 the archive tag is made at the PR's head, the PR is merged by merge commit, the remote branch is
 deleted, and the main checkout is fast-forwarded only when git can do it without touching
 uncommitted files (never a stash or reset; otherwise the `main` line says `skipped:` and why).
@@ -17,7 +17,7 @@ in PR n's own worktree (below). Each step is skipped when done.
 
 A bare "approve" names no PR: take the one this conversation shipped, else ask which. In a repo
 whose flow is off, "approve" of uncommitted work on a branch is the review: commit it
-(`small-commits`), write the PR body (the `matt-pr` skill; `pr` in an install without agent-setup), run `ai-dotfiles git push`, then `ai-dotfiles git pr
+(`small-commits`), write the PR body (the `matt-pr` skill; `pr` in an install without agent-setup), run `agent-flow git push`, then `agent-flow git pr
 --title "<title>" --body-file <file>`, and land the PR it prints with `approve <n>`.
 
 Run in the linked worktree that holds the work, it leaves only the archive tag: the branch deleted
@@ -29,7 +29,7 @@ holds uncommitted files or commits the PR lacks: its branch and folder stay.
 
 ## On "approve <n>"
 
-Run `ai-dotfiles approve <n> --dry-run`, read the plan, then the same without `--dry-run`.
+Run `agent-flow approve <n> --dry-run`, read the plan, then the same without `--dry-run`.
 Report its `landed` line (the PR URL) and any `skipped:` line. A last line `Back in ...` means
 the session's worktree is gone: Claude Code, call `ExitWorktree` with action `keep` (or `cd`
 to the main checkout it names). A stop is resumed as below.
@@ -49,7 +49,7 @@ done are skipped. Nothing is undone. The run needs `git` and an authenticated `g
 
 The steps are reviewer, review, tag, merge, branch (remote branch deleted) and main
 (fast-forward), with prune before main and worktree after it in PR n's own worktree; rerun
-`ai-dotfiles approve <n>`.
+`agent-flow approve <n>`.
 
 A stop at `base` means the PR's base is not the default branch, usually another work's branch it
 is stacked on: land that one first. If it has landed, was closed or has no PR, the message gives
@@ -59,4 +59,4 @@ never landed, since its commits then join this PR. The default branch is read fr
 stacked on it.
 
 A `worktree` line with `skipped:` is not a stop: the PR has landed. Say why the folder stays;
-once it is clean, `ai-dotfiles worktree shipped <folder>` deletes it, with no second tag.
+once it is clean, `agent-flow worktree shipped <folder>` deletes it, with no second tag.

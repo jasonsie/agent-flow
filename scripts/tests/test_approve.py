@@ -153,7 +153,7 @@ class ByNumberTest(unittest.TestCase):
             with redirect_stderr(stderr), self.assertRaises(SystemExit) as stop:
                 ap.main(argv)
             self.assertEqual(stop.exception.code, 2, argv)
-            self.assertIn('usage: ai-dotfiles approve', stderr.getvalue())
+            self.assertIn('usage: agent-flow approve', stderr.getvalue())
 
 
 ON_A = {'gh pr view 7 --json number': json.dumps(dict(PR, headRefName='feat/x', baseRefName='feat/a', headRefOid=TIP,

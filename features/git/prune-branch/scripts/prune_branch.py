@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """prune-branch: after the merge, the base checked out and pulled, the branch gone, and the worktree.
 
-  ai-dotfiles git prune [--dry-run]
+  agent-flow git prune [--dry-run]
 
 Run on the merged branch: checks out the base, pulls it fast-forward, deletes the branch
 locally and on origin. In a linked worktree whose base is checked out in another worktree,
@@ -82,7 +82,7 @@ def refuse_a_loss(repo, tips):
         if sha and not kept(sha, repo.base):
             raise Stop(f'prune: {what} is at {sha[:7]}, which is neither in origin/{repo.base} nor under an archive '
                        f'tag; deleting it would lose its commits. Nothing was deleted. {first}Tag the branch '
-                       '(`ai-dotfiles git tag`, with --unmerged when it never merged), then rerun')
+                       '(`agent-flow git tag`, with --unmerged when it never merged), then rerun')
 
 
 def main_checkout():

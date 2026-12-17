@@ -5,7 +5,7 @@ description: "Merge the branch's approved PR by merge commit. Use when an approv
 
 # Merge PR
 
-Run `ai-dotfiles git merge` on the branch after it is approved and tagged (`archive-tag`). A
+Run `agent-flow git merge` on the branch after it is approved and tagged (`archive-tag`). A
 merge commit keeps each small commit in the base's history.
 
 - **"PR #n is dirty"**: conflicts. Merge the base into the branch, resolve with the user, push

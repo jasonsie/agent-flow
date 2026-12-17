@@ -5,7 +5,7 @@ description: "Keep a branch's record as an annotated tag, archive/ plus the bran
 
 # Archive tag
 
-Run `ai-dotfiles git tag` on the branch; `--unmerged` when it goes without being merged,
+Run `agent-flow git tag` on the branch; `--unmerged` when it goes without being merged,
 `--description` to say what it was (default: the last commit's subject). A tag already at the
 branch tip is reused, and a name taken by another commit gets the date.
 

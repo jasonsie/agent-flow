@@ -3,7 +3,7 @@
 
   herdr-title classify                            a model's turn for one prompt or stop; the hook starts it
 
-The CLIs' hooks reach it through the door (`ai-dotfiles hook`, lib/door.py), which calls hook(event)
+The CLIs' hooks reach it through the door (`agent-flow hook`, lib/door.py), which calls hook(event)
 at each prompt, stop, error, interrupt, permission dialog, question or plan tool (pre), MCP form,
 resume (start) and session end, per CLI as ../feature.json says. Its reply is always none (the
 door gives each CLI its quiet reply: Codex's stop wants {}). A cloud session runs none of it:
@@ -14,7 +14,7 @@ The label has three layers, type › status › result: `grill › run` while th
 it finished and nobody has looked, and plain `idle` after a look. The hook keeps a mode per
 session and reports one label per state Herdr detects (working, blocked, done, idle, unknown);
 Herdr shows the one for the state it sees and draws it in the sidebar. The report is
-`herdr pane report-metadata <pane> --source user:ai-dotfiles-title --agent claude
+`herdr pane report-metadata <pane> --source user:agent-flow-title --agent claude
 --state-label 'working=execute › run' --state-label 'done=execute › wait › done' ...`, so a label
 changes with no further hook. A label names the agent, so Herdr drops it when the agent exits.
 Claude Code, Codex and Pi give the hook each prompt, turn end and session end; only some hand
@@ -83,7 +83,7 @@ a Codex pane waits for its next typed prompt.
 Outside a Herdr pane (HERDR_ENV is not 1) nothing runs. A failure never blocks a prompt and
 prints nothing: a prompt hook's stdout would reach the model.
 
-State: $HERDR_TITLE_STATE, else ~/.local/state/ai-dotfiles/herdr-title/ (each session's type and
+State: $HERDR_TITLE_STATE, else ~/.local/state/agent-flow/herdr-title/ (each session's type and
 mode; panes/ holds the session each pane belongs to). Only the session the user last typed into
 labels its pane: a teammate in Claude Code's agent-team tmux server and a headless `claude -p`
 started from the pane change nothing, as they share its environment.
@@ -113,20 +113,20 @@ import agent_hooks  # noqa: E402  (the CLIs' hook formats, in the repo's scripts
 CONFIG = SKILL / 'labels.json'
 # From the home folder: the plugin checkout the old installer keeps. Written out here, since the hooks run
 # from a copy of the code that holds no installer.
-SESSION_READER = '.local/share/ai-dotfiles/plugins/daily-log/skills/daily-log/scripts/agent_sessions.py'
+SESSION_READER = '.local/share/agent-flow/plugins/daily-log/skills/daily-log/scripts/agent_sessions.py'
 ENV = 'HERDR_TITLE_STATE'
-DEFAULT_STATE = '~/.local/state/ai-dotfiles/herdr-title'
+DEFAULT_STATE = '~/.local/state/agent-flow/herdr-title'
 KEEP_SECONDS = 7 * 24 * 3600
 SESSIONS = agent_hooks.Store(ENV, DEFAULT_STATE, KEEP_SECONDS)
 PANES = agent_hooks.Store(ENV, DEFAULT_STATE, KEEP_SECONDS, sub='panes')  # the session each pane belongs to
-CHILD_PIDS_ENV = 'AI_DOTFILES_TEST_CHILD_PIDS'  # tests only: a file that lists each detached child's pid
+CHILD_PIDS_ENV = 'AGENT_FLOW_TEST_CHILD_PIDS'  # tests only: a file that lists each detached child's pid
 SWARM = 'claude-swarm-'  # the tmux server Claude Code starts for an agent team's teammates
 # What a session's labels say under Herdr's done and idle states, by the session's mode: normal
 # (a typed prompt; a stop judged done), open (a Codex prompt, until its stop hook answers), pending
 # (a stop being judged), ask, wait (its own background work runs on), fail, unknown (no verdict).
 AFTER = {'normal': ('done', 'idle'), 'open': ('wait', 'wait'), 'pending': ('run', 'run'), 'ask': ('ask', 'ask'),
          'wait': ('run', 'run'), 'fail': ('fail', 'fail'), 'unknown': ('wait', 'wait')}
-SOURCE = 'user:ai-dotfiles-title'  # who reports, to Herdr; beside Herdr's own integration
+SOURCE = 'user:agent-flow-title'  # who reports, to Herdr; beside Herdr's own integration
 HERDR_TIMEOUT = 5.0
 QUICK = 1.5  # Codex stops an Interrupt or SessionEnd hook at 3 s: those reports give up sooner
 NEED = 'need'  # the pane token on rows that wait for the user: ask, fail, or a verdict that never came

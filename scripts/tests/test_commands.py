@@ -1,4 +1,4 @@
-"""lib/commands.py: `ai-dotfiles <command>` runs what a feature's declaration adds, and --help prints from them.
+"""lib/commands.py: `agent-flow <command>` runs what a feature's declaration adds, and --help prints from them.
 
 Run: python3 -m unittest discover -s scripts/tests -p 'test_commands.py' -v
 """
@@ -70,13 +70,13 @@ class RunTest(Fixture):
         status, out, err, launched = self.main('bogus')
         self.assertEqual((status, out, launched), (1, '', []))
         self.assertIn('[ERR] Unknown command: bogus', err)
-        self.assertIn('ai-dotfiles hello [name]', err)  # and the usage
+        self.assertIn('agent-flow hello [name]', err)  # and the usage
 
     def test_a_step_that_does_not_exist_names_the_steps(self):
         for argv, got in ((('tool', 'zap'), 'zap'), (('tool',), '')):
             status, _, err, launched = self.main(*argv)
             self.assertEqual((status, launched), (1, []))
-            self.assertIn(f'[ERR] ai-dotfiles tool <step>: push, reviewer; got: {got}', err)
+            self.assertIn(f'[ERR] agent-flow tool <step>: push, reviewer; got: {got}', err)
 
     def test_a_declaration_that_does_not_check_stops_it_and_names_the_file(self):
         (self.root / 'features/tools/feature.json').write_text('{"version": 1, "cloud": false, "oops": 1}')
@@ -91,19 +91,19 @@ class HelpTest(Fixture):
             status, out, err, launched = self.main(flag)
             self.assertEqual((status, err, launched), (0, '', []), flag)
         lines = out.splitlines()
-        names = [line.split()[1] for line in lines if line.startswith('  ai-dotfiles ')]
+        names = [line.split()[1] for line in lines if line.startswith('  agent-flow ')]
         self.assertEqual(names, ['statusline', 'hook',
                                  'hello', 'tool', 'tool'])  # the door's own, then the declared by name
-        self.assertRegex(out, r'ai-dotfiles hello \[name\] +says hello')
-        self.assertRegex(out, r'ai-dotfiles tool push +pushes')
-        self.assertRegex(out, r'ai-dotfiles tool reviewer +the reviewer')
+        self.assertRegex(out, r'agent-flow hello \[name\] +says hello')
+        self.assertRegex(out, r'agent-flow tool push +pushes')
+        self.assertRegex(out, r'agent-flow tool reviewer +the reviewer')
 
     def test_this_repos_help_lists_every_command_its_declarations_make(self):
         _, out, _, _ = self.run_repo('--help')
         declared = [name for feature in features.find() for name in feature.commands]
         self.assertTrue(declared)
         for name in declared:
-            self.assertRegex(out, rf'(?m)^  ai-dotfiles {name}\b', name)
+            self.assertRegex(out, rf'(?m)^  agent-flow {name}\b', name)
 
     def run_repo(self, *argv):
         out, err = io.StringIO(), io.StringIO()

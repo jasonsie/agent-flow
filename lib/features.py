@@ -17,12 +17,12 @@ CLI does not hand over stops the install and the door, and the error names the f
      "wants": {                               per CLI (scripts/agent_hooks.py CLIS), the events (KINDS):
        "claude": {"pre": ["edit", "shell"],   a tool event (TOOL_KINDS) for the tools that do these
                   "end": true}}},            actions (edit, shell, read, ask, other), or true for every call
-   "commands": {                            (optional) what `ai-dotfiles <name>` runs, and --help prints:
+   "commands": {                            (optional) what `agent-flow <name>` runs, and --help prints:
      "worktree": {"run": "scripts/worktree_guard.py",   the Python script, in the folder, that runs
                   "help": "agents' worktrees",          its line in --help
                   "usage": "<command>",                 (optional) what follows the name there
                   "args": ["reviewer"]},                (optional) words put before the rest of the line
-     "git push": {...}}}                    a name of two words is a step of a group: `ai-dotfiles git push`
+     "git push": {...}}}                    a name of two words is a step of a group: `agent-flow git push`
 
 A command's name may not be one of the door's own (OWN_COMMANDS), nor another feature's; one feature's
 command may not be the first word of another's. A feature may declare commands alone, with no hooks.
@@ -57,7 +57,7 @@ COMMAND_NAME = re.compile(r'[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)?')  # a word, or a
 
 @dataclass(frozen=True)
 class Command:
-    """An `ai-dotfiles <name>` a feature adds: the script it runs, with `args` before the rest of the line."""
+    """An `agent-flow <name>` a feature adds: the script it runs, with `args` before the rest of the line."""
     name: str                 # one word, or a group and its step: "git push"
     run: Path
     help: str

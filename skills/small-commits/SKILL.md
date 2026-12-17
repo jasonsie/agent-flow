@@ -8,12 +8,12 @@ description: "Make the commits a reviewer can read, the way this setup's hook ac
 A reviewer, human or agent, reads one commit at a time. Each commit is one concern, under
 300 changed lines, green on its own, and says why. The hook in
 [scripts/small_commits.py](../../features/small-commits/scripts/small_commits.py) measures every `git commit` a session
-runs and blocks what breaks this; `ai-dotfiles commit check [git commit args]` says
+runs and blocks what breaks this; `agent-flow commit check [git commit args]` says
 beforehand what it would say.
 
 ## When the changes are ready
 
-1. **Measure.** `ai-dotfiles commit check -a` (or with the paths you mean to stage): the
+1. **Measure.** `agent-flow commit check -a` (or with the paths you mean to stage): the
    lines by file, lockfiles and generated files already left out.
 2. **Plan.** One line per commit: `type(scope): outcome`, its files, its line count, its
    trailers. Over 300 lines, or two concerns in one diff: split (below). Show the plan and

@@ -127,14 +127,14 @@
       "only": "pi", "width": 140,
       "now": 1794195900, "tz_minutes": 480,
       "facts": {
-        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
+        "folder": "~/Developer/mine/ai/sample_repo/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
         "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97,
         "windows": [{"label": "", "used": 23, "resets": 1794205200}, {"label": "", "used": 36, "resets": 1794441600},
                     {"label": "7 days · Fable", "used": 21, "resets": 1794441540}],
         "cost": 0.14
       },
       "lines": [
-        "📁 ~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline  🌿 4d0a946  🤖 Claude Opus 5.5 · claude · high  📟 v1.7.0",
+        "📁 ~/Developer/mine/ai/sample_repo/.claude/worktrees/feat-pi-statusline  🌿 4d0a946  🤖 Claude Opus 5.5 · claude · high  📟 v1.7.0",
         "🧠 Context: 97% [=========-]",
         "⏳ 23% → 14:20  36% → Thu 08:00  7 days · Fable 21% → Thu 07:59  💰 $0.14"
       ]
@@ -144,14 +144,14 @@
       "only": "pi", "width": 100,
       "now": 1794195900, "tz_minutes": 480,
       "facts": {
-        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
+        "folder": "~/Developer/mine/ai/sample_repo/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
         "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97,
         "windows": [{"label": "", "used": 23, "resets": 1794205200}, {"label": "", "used": 36, "resets": 1794441600},
                     {"label": "7 days · Fable", "used": 21, "resets": 1794441540}],
         "cost": 0.14
       },
       "lines": [
-        "📁 …/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline  🌿 4d0a946  🤖 Claude Opus 5.5 · high",
+        "📁 …/mine/ai/sample_repo/.claude/worktrees/feat-pi-statusline  🌿 4d0a946  🤖 Claude Opus 5.5 · high",
         "🧠 Context: 97% [=========-]",
         "⏳ 23% → 14:20  36% → Thu 08:00  7 days · Fable 21% → Thu 07:59  💰 $0.14"
       ]
@@ -161,7 +161,7 @@
       "only": "pi", "width": 72,
       "now": 1794195900, "tz_minutes": 480,
       "facts": {
-        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
+        "folder": "~/Developer/mine/ai/sample_repo/.claude/worktrees/feat-pi-statusline", "branch": "4d0a946", "worktree": "feat-pi-statusline",
         "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97,
         "windows": [{"label": "", "used": 23, "resets": 1794205200}, {"label": "", "used": 36, "resets": 1794441600},
                     {"label": "7 days · Fable", "used": 21, "resets": 1794441540}],
@@ -178,7 +178,7 @@
       "only": "pi", "width": 72,
       "now": 1794195900, "tz_minutes": 480,
       "facts": {
-        "folder": "~/Developer/mine/ai/ai_dotfiles/.claude/worktrees/feat-pi-statusline", "branch": "feat/pi-statusline", "worktree": "",
+        "folder": "~/Developer/mine/ai/sample_repo/.claude/worktrees/feat-pi-statusline", "branch": "feat/pi-statusline", "worktree": "",
         "model": "Claude Opus 5.5", "route": "claude", "details": ["high"], "version": "1.7.0", "context_left": 97
       },
       "lines": [

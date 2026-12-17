@@ -5,7 +5,7 @@ description: "Push the branch being landed to origin, refusing a remote branch t
 
 # Push branch
 
-Run `ai-dotfiles git push` (`--dry-run` first when unsure) on the branch, with every change
+Run `agent-flow git push` (`--dry-run` first when unsure) on the branch, with every change
 committed. It is skipped when origin already has this commit or the branch has nothing ahead of
 the base.
 

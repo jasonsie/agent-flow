@@ -14,7 +14,7 @@ cap, leftover); this skill is what a session does.
 
 ## Commands
 
-`ai-dotfiles worktree new | pr | shipped | list | done | rm | prune | release | share`; `--help`
+`agent-flow worktree new | pr | shipped | list | done | rm | prune | release | share`; `--help`
 describes each. `shipped` is what `ship-pr` runs; `approve`, run inside a worktree, deletes it the
 same way once its PR is merged. `release` (clear a stale owner) and `share` (let every session
 edit a worktree) are the person's, run in a terminal, as is `--over-cap` on `new` and `pr`. So is
@@ -26,7 +26,7 @@ keeps them).
 The guard also refuses, from an agent, the other ways to delete a worktree it looks after (one git
 lists as live that the guard made, which has its record, or that another live session works in):
 `git worktree remove`, `move` or `mv` of one, and a recursive `rm` of one, of `.claude/worktrees`
-or of `.claude` holding such worktrees (a folder inside a worktree is fine). Use `ai-dotfiles
+or of `.claude` holding such worktrees (a folder inside a worktree is fine). Use `agent-flow
 worktree rm <name>`. A worktree no one works in that the guard did not make (Claude's own `agent-x`),
 a folder git lists as prunable that has no record under `.git/worktrees` and no live claim, `git worktree prune`, and a `.claude` without such worktrees
 pass. A recursive `rm` fed by `xargs` is refused only where it can reach one. It reads `env -C`,
@@ -65,7 +65,7 @@ work commits from its own script. An agent never sets the paths.
 
 ## Name the work (first edit, repo on)
 
-1. **Name it.** Run `ai-dotfiles worktree new <type>/<slug>` (for example
+1. **Name it.** Run `agent-flow worktree new <type>/<slug>` (for example
    `fix/prune-worktrees`; lowercase letters, digits, hyphens). It fetches origin and makes
    `.claude/worktrees/<type>-<slug>` detached at origin's default branch (or, with `--on`,
    another work's branch: see Parallel work), with no local
@@ -76,7 +76,7 @@ work commits from its own script. An agent never sets the paths.
    are moved into the worktree for you; name files by their paths there.
 3. **Work there only.** Edit, test and commit in the worktree, on its detached HEAD. The
    main checkout is never edited by an agent, and another session's worktree is refused.
-4. **Finish.** Done and committed: run the `ship-pr` skill (`ai-dotfiles ship-pr`). It runs the
+4. **Finish.** Done and committed: run the `ship-pr` skill (`agent-flow ship-pr`). It runs the
    repo's checks, pushes the work as the branch `<type>/<slug>`, opens the PR and deletes
    the worktree; your session is then back in the main checkout, and your next first edit
    starts a new task. The person reviews the PR and lands it with `approve <n>`.
@@ -100,7 +100,7 @@ no PR: once its session ends, only `list` knows it. So:
   is the person's.
 - **Build on main, stack when you must.** Stack a task only when it needs another's unlanded
   work, or edits the same lines or files. Ship the lower one first (`ship-pr`), then
-  `ai-dotfiles worktree new <type>/<slug> --on <the lower one's type>/<slug>`: it starts from
+  `agent-flow worktree new <type>/<slug> --on <the lower one's type>/<slug>`: it starts from
   that branch on origin, so a base never pushed is refused. `ship-pr` opens the PR against it,
   and `approve` refuses it until the base PR has landed. Never start a worktree on one not
   shipped. A base that gets new commits is merged or rebased in by hand.
@@ -112,7 +112,7 @@ no PR: once its session ends, only `list` knows it. So:
 
 ## Fix an open PR
 
-A first edit with no PR named is a new task. To change a PR that is open, run `ai-dotfiles
+A first edit with no PR named is a new task. To change a PR that is open, run `agent-flow
 worktree pr <n>` instead of `new`: it fetches origin and makes `.claude/worktrees/<branch>`
 (slashes become hyphens) detached at the PR's remote branch, with no local branch, bound to your
 session as `new` does (enter it the same way). A PR that is not open or comes from a fork is
@@ -137,7 +137,7 @@ uncommitted`.
 - **Take it over.** Enter it (Claude Code: `EnterWorktree` with its path) and make your first
   edit there: you own it, and the guard names the uncommitted files and unpushed commits you
   now hold. Finish or discard them, then push.
-- **Or drop it.** `ai-dotfiles worktree rm <name>` archive-tags its tip as `archive/<name>`,
+- **Or drop it.** `agent-flow worktree rm <name>` archive-tags its tip as `archive/<name>`,
   then deletes it; it refuses unpushed or uncommitted work without `--force`; the guard refuses `--force`
   from an agent where another live session owns it or it holds uncommitted files.
 
@@ -179,9 +179,9 @@ The guard used to move a second session's first edit into `.claude/worktrees/<cl
 on branch `agent/<cli>-<session>`. It no longer makes them; ones already there stay and are
 the person's to clear:
 
-- `ai-dotfiles worktree list` shows them; from inside one, `ai-dotfiles worktree done
+- `agent-flow worktree list` shows them; from inside one, `agent-flow worktree done
   "<one-line description>"` records its summary.
-- `ai-dotfiles worktree rm <name>` archives the branch as `archive/<name>` (the description
+- `agent-flow worktree rm <name>` archives the branch as `archive/<name>` (the description
   becomes the tag's), then deletes worktree and branch; merge the branch first
   (`git merge <branch>` in the main checkout), or it refuses an unmerged one without `--force`.
   `prune` removes every merged, clean, unowned one.

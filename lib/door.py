@@ -1,4 +1,4 @@
-"""door: `ai-dotfiles hook <kind> --cli <cli>`, the one hook call that serves every feature.
+"""door: `agent-flow hook <kind> --cli <cli>`, the one hook call that serves every feature.
 
 Every CLI reaches the features through this door. The hook files of Claude Code, Codex and
 Antigravity hold one entry per event that runs it (lib/hook_entries.py says how they look), Pi's
@@ -31,7 +31,7 @@ reply is the new worktree's path on stdout, no JSON. A feature that fails one sa
 after its name, and the door exits 1: there is no worktree to enter. Any other bad call stays silent
 and exits 0, since status 2 and stderr would steer the CLI.
 
-The `ai-dotfiles` command starts this file with the Python the hooks step linked (see there).
+The `agent-flow` command starts this file with the Python the hooks step linked (see there).
 Python 3.11+, stdlib only.
 """
 from __future__ import annotations
@@ -182,7 +182,7 @@ def call(cli, kind, data, chosen, stderr=None, clock=time.monotonic):
 
 
 def parser():
-    top = argparse.ArgumentParser(prog='ai-dotfiles', description=__doc__,
+    top = argparse.ArgumentParser(prog='agent-flow', description=__doc__,
                                   formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = top.add_subparsers(dest='command', required=True)
     hook = sub.add_parser('hook', help="one CLI hook call: the CLI's JSON on stdin, its reply on stdout")
@@ -208,7 +208,7 @@ def main(argv=None, root=declared.ROOT, stdin=None, stdout=None, stderr=None):
         chosen = [feature for feature in declared.find(root) if feature.cloud or not cloud]
         out, status = call(args.cli, args.kind, data, chosen, stderr)
     except Exception as error:  # the door's own failure never blocks the CLI: its quiet reply
-        print(f'ai-dotfiles hook: {error}', file=stderr)
+        print(f'agent-flow hook: {error}', file=stderr)
         out, status = agent_hooks.render(args.cli, args.kind, None), 0
     if out is not None:
         stdout.write((out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)) + '\n')

@@ -1,4 +1,4 @@
-"""The ai-dotfiles wrapper, run through a link as the installer places it."""
+"""The agent-flow wrapper, run through a link as the installer places it."""
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +13,7 @@ class WrapperTest(unittest.TestCase):
     def test_wrapper_dispatches_through_its_link(self):
         with tempfile.TemporaryDirectory(prefix='entrypoints 空間 ') as folder:
             home = Path(folder).resolve()
-            command = home / '.local/bin/ai-dotfiles'
+            command = home / '.local/bin/agent-flow'
             command.parent.mkdir(parents=True)
             command.symlink_to(ROOT / 'bin/agent-flow')
             env = {**os.environ, 'HOME': str(home), 'PATH': '/usr/bin:/bin', 'PYTHON': sys.executable}
@@ -22,7 +22,7 @@ class WrapperTest(unittest.TestCase):
                 return subprocess.run([str(command), *words], env=env, capture_output=True, text=True)
 
             for words in ((), ('--help',)):
-                self.assertIn('ai-dotfiles statusline', run(*words).stdout, words)
+                self.assertIn('agent-flow statusline', run(*words).stdout, words)
             shown = subprocess.run([str(command), 'statusline'], env=env, capture_output=True, text=True,
                                    input='{"model": {"display_name": "Opus"}, "version": "1", "cwd": "/"}')
             self.assertEqual(shown.returncode, 0, shown.stderr)

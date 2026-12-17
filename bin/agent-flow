@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# ai-dotfiles — run the features' commands from any folder (the installer links this into ~/.local/bin).
+# agent-flow — run the features' commands from any folder (the installer links this into ~/.local/bin).
 #
 # This script runs the door's own commands: statusline and hook.
 # Any other word goes to lib/commands.py, which runs the command a feature's feature.json declares
-# and prints `ai-dotfiles --help` from the declarations.
+# and prints `agent-flow --help` from the declarations.
 
 set -euo pipefail
 
@@ -22,11 +22,11 @@ COMMAND="${1:---help}"
 case "$COMMAND" in
   statusline) exec "${PYTHON:-python3}" "$ROOT/features/statusline/statusline.py" "$@" ;;
   hook)
-    # A Python linked at ~/.local/state/ai-dotfiles/python3 is used when present: the pyenv shim that
+    # A Python linked at ~/.local/state/agent-flow/python3 is used when present: the pyenv shim that
     # python3 resolves to in the session's folder costs about 150 ms per call and may pick a project's
     # own older Python. The installer links it while a feature with hooks is named. $PYTHON overrides it;
     # python3 otherwise.
-    PY="${PYTHON:-${HOME:-}/.local/state/ai-dotfiles/python3}"
+    PY="${PYTHON:-${HOME:-}/.local/state/agent-flow/python3}"
     [ -n "${PYTHON:-}" ] || [ -x "$PY" ] || PY=python3
     exec "$PY" "$ROOT/lib/door.py" hook "$@" ;;
   -h|--help|help) exec "${PYTHON:-python3}" "$ROOT/lib/commands.py" --help ;;

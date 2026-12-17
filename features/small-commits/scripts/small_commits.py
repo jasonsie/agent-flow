@@ -3,7 +3,7 @@
 
   small-commits check [GIT COMMIT ARGS...]             what the hook would say to `git commit ARGS` here
 
-The CLIs' hooks reach it through the door (`ai-dotfiles hook`, lib/door.py), which calls
+The CLIs' hooks reach it through the door (`agent-flow hook`, lib/door.py), which calls
 hook(event) before each shell command, after worktree-guard (../feature.json); a cloud session on
 this repo runs it too, from .claude/settings.json. No rule text in the person's rules file: this
 hook is the rule, and its block message points at the small-commits skill (../SKILL.md), which
@@ -21,7 +21,7 @@ message carries the reason as a `Large-commit:` trailer. The message needs a sub
 alone, as is the message of --fixup and --squash. A failure never blocks: it says the commit
 was not checked.
 
-State: $SMALL_COMMITS_STATE, else ~/.local/state/ai-dotfiles/small-commits/ (the commits a
+State: $SMALL_COMMITS_STATE, else ~/.local/state/agent-flow/small-commits/ (the commits a
 session was warned about). The CLIs' hook formats live in the repo's scripts/agent_hooks.py.
 Python 3.11+, stdlib only.
 """
@@ -45,7 +45,7 @@ sys.path.insert(0, str(SKILL.parents[1] / 'lib'))
 import shell_reader  # noqa: E402  (reads a command line: the one reader the guard uses too)
 
 ENV = 'SMALL_COMMITS_STATE'
-DEFAULT_STATE = '~/.local/state/ai-dotfiles/small-commits'
+DEFAULT_STATE = '~/.local/state/agent-flow/small-commits'
 KEEP_SECONDS = 7 * 24 * 3600
 SESSIONS = agent_hooks.Store(ENV, DEFAULT_STATE, KEEP_SECONDS)
 WARN, WALL = 300, 600

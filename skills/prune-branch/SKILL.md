@@ -6,12 +6,12 @@ description: "After a merge, check out the base, pull it, and delete the branch 
 # Prune branch
 
 Tag the branch first (`archive-tag`): a deleted branch is kept nowhere else. Then run
-`ai-dotfiles git prune` while on the merged branch. It checks out the base, pulls it
+`agent-flow git prune` while on the merged branch. It checks out the base, pulls it
 fast-forward, and deletes the branch locally and on origin, skipping what is gone already.
 
 **"neither in origin/main nor under an archive tag"**: the branch, here or on origin, holds a
 commit that the delete would lose, so the run stopped with nothing deleted. Do what the message
-says (pull origin's commits in when it names origin's branch), tag with `ai-dotfiles git tag`
+says (pull origin's commits in when it names origin's branch), tag with `agent-flow git tag`
 (`--unmerged` when the branch never merged), then rerun.
 
 `approve <n>` run outside PR n's worktree deletes a local branch of the PR's name the same way

@@ -1,7 +1,7 @@
 """small-commits: every `git commit` an agent runs stays small, one concern, and says why.
 
 Every hook call goes through the door (lib/door.py), as the CLIs' do: in this process with the
-commit gate alone, or as the CLI runs it, `ai-dotfiles hook`.
+commit gate alone, or as the CLI runs it, `agent-flow hook`.
 
 Run: python3 -m unittest discover -s features/small-commits/tests -v
 """
@@ -46,7 +46,7 @@ def git(cwd, *args):
 
 
 def door_env(state, **extra):
-    """The environment `ai-dotfiles hook` runs in here: this Python, no Herdr pane to label, and the
+    """The environment `agent-flow hook` runs in here: this Python, no Herdr pane to label, and the
     state of every feature a shell command reaches kept under `state`."""
     return {**{k: v for k, v in os.environ.items() if not k.startswith('HERDR_')}, 'PYTHON': sys.executable,
             'WORKTREE_GUARD_STATE': str(state / 'guard'), sc.ENV: str(state / 'commits'), **extra}

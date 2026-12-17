@@ -179,7 +179,7 @@ class ShipTest(unittest.TestCase):
         (self.main / '.claude/worktrees/fix-x.json').unlink()
         code, _, err, fake = self.ship()
         self.assertEqual(code, 1)
-        self.assertIn('ship-pr: fix-x was not made by `ai-dotfiles worktree new`', err)
+        self.assertIn('ship-pr: fix-x was not made by `agent-flow worktree new`', err)
         self.assertEqual(fake.ran('bash -c') + fake.ran('git push'), [])
 
     def name_it(self, work):

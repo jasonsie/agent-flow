@@ -1,6 +1,6 @@
 """herdr-title: an agent's row in Herdr says what its current prompt is for.
 
-Each hook call goes through the door as the CLIs make it (`ai-dotfiles hook`, lib/door.py), with a
+Each hook call goes through the door as the CLIs make it (`agent-flow hook`, lib/door.py), with a
 `herdr` and a `claude` on PATH that only write down how they were called.
 
 Run: python3 -m unittest discover -s features/herdr-title/tests -v
@@ -64,7 +64,7 @@ class Sandbox(unittest.TestCase):
             (self.bin / name).chmod(0o755)
         self.env = {'PATH': f'{self.bin}:/usr/bin:/bin', 'HOME': str(self.home), 'FAKE_LOG': str(self.log),
                     'HERDR_TITLE_STATE': str(self.home / 'state'), 'PYTHON': sys.executable,
-                    'AI_DOTFILES_TEST_CHILD_PIDS': str(self.child_pids),
+                    'AGENT_FLOW_TEST_CHILD_PIDS': str(self.child_pids),
                     'HERDR_ENV': '1', 'HERDR_PANE_ID': 'w1:p1', 'HERDR_SOCKET_PATH': '/tmp/herdr.sock'}
         self.reader = self.home / load('../features/herdr-title/scripts/herdr_title.py').SESSION_READER
         self.reader.parent.mkdir(parents=True)  # the daily-log plugin's checkout
@@ -139,7 +139,7 @@ class CertainTest(Sandbox):
         done = self.hook('prompt', prompt='Show the status in the title. /grilling to align ahead of execution')
         self.assertEqual((done.returncode, done.stdout), (0, ''))
         (call,) = self.calls('herdr')
-        self.assertEqual(call['argv'][:7], ['pane', 'report-metadata', 'w1:p1', '--source', 'user:ai-dotfiles-title',
+        self.assertEqual(call['argv'][:7], ['pane', 'report-metadata', 'w1:p1', '--source', 'user:agent-flow-title',
                                             '--agent', 'claude'])  # Herdr drops the labels when this agent exits
         self.assertEqual(self.labels(call), GRILL)
         self.assertEqual(self.calls('claude'), [])
@@ -208,7 +208,7 @@ class EndTest(Sandbox):
         done = self.hook('end')
         self.assertEqual((done.returncode, done.stdout), (0, ''))
         tagged, cleared = (call['argv'] for call in self.calls('herdr'))
-        self.assertEqual(cleared[:8], ['pane', 'report-metadata', 'w1:p1', '--source', 'user:ai-dotfiles-title',
+        self.assertEqual(cleared[:8], ['pane', 'report-metadata', 'w1:p1', '--source', 'user:agent-flow-title',
                                        '--agent', 'claude', '--clear-state-labels'])
         # Herdr drops a report whose --seq is not above the source's last one.
         self.assertGreater(int(cleared[cleared.index('--seq') + 1]), int(tagged[tagged.index('--seq') + 1]))
@@ -573,7 +573,7 @@ class ViewTest(Sandbox):
         self.hook('stop', last_assistant_message='Which one?')
         self.assertEqual(len(self.requests), 2)
         request = self.requests[0]
-        self.assertEqual((request['method'], request['params']['source']), ('agent.view.set', 'user:ai-dotfiles-title'))
+        self.assertEqual((request['method'], request['params']['source']), ('agent.view.set', 'user:agent-flow-title'))
         self.assertEqual(request['params']['sort'][0], {'field': {'token': 'need'}, 'order': 'desc'})
 
     def test_a_resume_sets_the_view_again(self):

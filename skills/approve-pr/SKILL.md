@@ -6,7 +6,7 @@ description: "Approve the branch's PR as this repo's reviewer account, a second 
 # Approve PR
 
 GitHub refuses self-approval, so each repo names its own reviewer login, cached in
-`git config --local approve.reviewer`. Run `ai-dotfiles git review`: it approves the branch's
+`git config --local approve.reviewer`. Run `agent-flow git review`: it approves the branch's
 PR with that login's token.
 
 ## The reviewer
@@ -17,4 +17,4 @@ PR with that login's token.
 - **"cannot read"**: that account is not a collaborator. Ask the user to invite it (triage is
   enough) and accept the invite, then rerun. Repository membership is the user's to change.
 - **"no gh token"**: the user logs that account in with `gh auth login`.
-- `ai-dotfiles git reviewer [LOGIN | --unset]` shows, sets or clears the cache.
+- `agent-flow git reviewer [LOGIN | --unset]` shows, sets or clears the cache.

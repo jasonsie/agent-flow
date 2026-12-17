@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """merge-pr: merge the branch's PR by merge commit.
 
-  ai-dotfiles git merge [--dry-run]
+  agent-flow git merge [--dry-run]
 
 Skipped when merged already; a PR GitHub reports dirty (conflicts), blocked (checks or
 required reviews) or behind stops the run with that state.

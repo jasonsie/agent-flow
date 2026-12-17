@@ -69,7 +69,7 @@ fire no hook and leave the label as it was: Esc in Claude Code, a question dialo
 without an answer (both end the turn, Herdr shows idle), and a dialog no hook announces later
 in the same turn, which keeps the earlier dialog's word. A Stop hook that keeps Claude Code going
 after a question (`/goal`) leaves `wait › ask` while it works. A session's state is
-`~/.local/state/ai-dotfiles/herdr-title/<session>.json` (type, mode, blocked); `panes/` holds
+`~/.local/state/agent-flow/herdr-title/<session>.json` (type, mode, blocked); `panes/` holds
 each pane's owner (`$HERDR_TITLE_STATE` moves the folder).
 
 Known limits, not bugs:
@@ -86,7 +86,7 @@ Known limits, not bugs:
 ## A label is missing
 
 Check in this order: the session runs outside a Herdr pane; the CLI is Antigravity, which has no hook for a submitted
-prompt; the hooks are not installed (`npx github:jasonsie/ai-dotfiles#v<installer version in config.json> check`, in
+prompt; the hooks are not installed (`npx github:jasonsie/agent-flow#v<installer version in config.json> check`, in
 your config folder, lists what is pending; `herdr-title` has to be in its `features`) or Codex's are not approved in
 `/hooks` (until then a Codex stop reads a bare `› wait`); Herdr's sidebar rows lack `state_text` (set up below); the
 session has had no typed prompt since it started; the session is a tmux teammate or a headless run, which never label
@@ -123,7 +123,7 @@ spaces and agents for more.
 
 ## Change the types, the words or what decides them
 
-Edit `labels.json` in the ai-dotfiles repo, in a worktree of its own;
+Edit `labels.json` in the agent-flow repo, in a worktree of its own;
 `tests/test_herdr_title.py` checks the file, every label within 22 columns included. The
 color rules in the user's Herdr config (above) repeat the label's words (`› done`, `wait`, `run`...): a
 renamed word changes both places. The hook reads the config on every call, so a change is live once the main checkout
