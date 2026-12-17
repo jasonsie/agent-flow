@@ -111,9 +111,8 @@ sys.path.insert(0, str(REPO / 'scripts'))
 import agent_hooks  # noqa: E402  (the CLIs' hook formats, in the repo's scripts folder)
 
 CONFIG = SKILL / 'labels.json'
-# From the home folder: the plugin checkout the old installer keeps. Written out here, since the hooks run
-# from a copy of the code that holds no installer.
-SESSION_READER = '.local/share/agent-flow/plugins/daily-log/skills/daily-log/scripts/agent_sessions.py'
+DAILY_LOG = '.local/bin/daily-log'  # from the home folder: the command's link leads to the plugin, wherever it is installed
+SESSION_READER = 'skills/daily-log/scripts/agent_sessions.py'  # in that plugin
 ENV = 'HERDR_TITLE_STATE'
 DEFAULT_STATE = '~/.local/state/agent-flow/herdr-title'
 KEEP_SECONDS = 7 * 24 * 3600
@@ -375,7 +374,7 @@ def pick(said, allowed):
 
 def agent_sessions():
     """The daily-log plugin's reader of the CLIs' transcripts, or None when the plugin is not installed."""
-    path = Path.home() / SESSION_READER
+    path = (Path.home() / DAILY_LOG).resolve().parents[1] / SESSION_READER
     if not path.is_file():
         return None
     spec = importlib.util.spec_from_file_location('agent_sessions', path)

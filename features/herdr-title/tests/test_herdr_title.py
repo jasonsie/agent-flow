@@ -66,9 +66,15 @@ class Sandbox(unittest.TestCase):
                     'HERDR_TITLE_STATE': str(self.home / 'state'), 'PYTHON': sys.executable,
                     'AGENT_FLOW_TEST_CHILD_PIDS': str(self.child_pids),
                     'HERDR_ENV': '1', 'HERDR_PANE_ID': 'w1:p1', 'HERDR_SOCKET_PATH': '/tmp/herdr.sock'}
-        self.reader = self.home / load('../features/herdr-title/scripts/herdr_title.py').SESSION_READER
-        self.reader.parent.mkdir(parents=True)  # the daily-log plugin's checkout
+        plugin = self.home / 'plugins/daily-log'
+        self.reader = plugin / load('../features/herdr-title/scripts/herdr_title.py').SESSION_READER
+        self.reader.parent.mkdir(parents=True)
         shutil.copy(FAKE_SESSIONS, self.reader)
+        (plugin / 'bin').mkdir()
+        (plugin / 'bin/daily-log').touch()
+        self.daily_log = self.home / '.local/bin/daily-log'
+        self.daily_log.parent.mkdir(parents=True)
+        self.daily_log.symlink_to(plugin / 'bin/daily-log')
 
     def wait_for_children(self):
         """Wait for each classify or judge turn a hook detached: it creates state/model and saves state
@@ -145,13 +151,12 @@ class CertainTest(Sandbox):
         self.assertEqual(self.calls('claude'), [])
 
     def test_a_matt_skill_gets_the_same_type_under_its_old_and_its_new_name(self):
-        # agent-setup names them matt-…; a cloud session still has them under the old names
+        # agent-setup names them matt-…; the upstream plugin does not
         for session, prompt in enumerate(('/grilling', '/matt-grilling')):
             self.hook('prompt', session=f's{session}', prompt=prompt)
         self.assertEqual([self.labels(call) for call in self.calls('herdr')], [GRILL, GRILL])
 
     def test_onboard_gets_the_same_type_under_its_agent_setup_name(self):
-        # agent-setup installs it as affaan-m-onboard; this repo's installer as onboard
         for session, prompt in enumerate(('/onboard', '/affaan-m-onboard')):
             self.hook('prompt', session=f's{session}', prompt=prompt)
         self.assertEqual([self.labels(call)['working'] for call in self.calls('herdr')], ['explain › run'] * 2)
@@ -800,7 +805,7 @@ class QuietTest(Sandbox):
 
 
 class InstalledCopyTest(Sandbox):
-    """The hooks run from the installer's copy of the code, outside the checkout."""
+    """The hooks run from an installed copy of the plugin, outside the checkout."""
 
     def find_reader(self):
         copy = self.home / 'copy'
@@ -813,11 +818,11 @@ class InstalledCopyTest(Sandbox):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         return ran.stdout.strip()
 
-    def test_the_installed_copy_finds_the_reader_in_the_plugin_checkout(self):
-        self.assertEqual(self.find_reader(), str(self.reader))
+    def test_the_installed_copy_finds_the_reader_through_the_daily_log_command(self):
+        self.assertEqual(self.find_reader(), str(self.reader.resolve()))
 
     def test_the_installed_copy_without_the_plugin_has_no_reader(self):
-        self.reader.unlink()
+        self.daily_log.unlink()
         self.assertEqual(self.find_reader(), 'None')
 
 
