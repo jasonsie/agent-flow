@@ -1,46 +1,20 @@
-CLAUDE.local.md
-
-# Claude Code local settings (may contain MCP tokens/credentials)
-.claude/settings.local.json
-
-# .claude/settings.json is tracked: the hooks a cloud session on this repo runs.
-# .claude/skills/ stays ignored: links an earlier cloud session made there are never committed.
-/.claude/skills/
-
-# Retired generator output (ADR-0005); keep ignored so stale local copies never get committed.
-/.claude/settings.json.bak
-/.claude/agents/
-/.claude/commands/
-/.claude/hooks/
-/.claude/rules/
-
-# Secrets & credentials
+# Secrets
 .env
-.env.local
-.env.*.local
+.env.*
 *.pem
 *.key
-*.p12
-*.pfx
 secrets/
 credentials/
 
-# Logs
-*.log
-logs/
+# Agents' own files
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
 
-# OS / editor
+# Logs, OS, editor, caches
+*.log
 .DS_Store
 Thumbs.db
-.vscode/settings.json
 .idea/
-
-# Runtime artifacts
 __pycache__/
 *.pyc
-*.pyo
-node_modules/
-.cache/
-
-# Cloned reference repos
-reference/*
