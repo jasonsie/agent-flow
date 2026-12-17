@@ -129,7 +129,7 @@ security check, then any script of the person's, then the adapter.
   `portable-plugin` skill has the rules for that.
 
 Matt Pocock's skills are a plugin: the adapted copies (`matt-grilling`, `matt-tdd`, `matt-to-spec` and the rest) live in
-the owner's fork, sieener/skill, released as `mattpocock-skills`. agent-setup names them `matt-…`; an install
+the owner's fork, sieener/mattpocock-skills, released as `mattpocock-skills`. agent-setup names them `matt-…`; an install
 without agent-setup, and a cloud session, keep the old names (`grilling`, `tdd`, `to-spec`): drop the prefix.
 
 ## Principles
