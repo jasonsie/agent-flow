@@ -33,27 +33,23 @@ class ToolsTest(unittest.TestCase):
         for cli, tool, action in (('claude', 'Write', 'edit'), ('claude', 'Bash', 'shell'), ('claude', 'Grep', 'read'),
                                   ('claude', 'ExitPlanMode', 'ask'), ('codex', 'apply_patch', 'edit'),
                                   ('codex', 'Bash', 'shell'), ('agy', 'run_command', 'shell'),
-                                  ('agy', 'view_file', 'read'), ('pi', 'bash', 'shell'), ('pi', 'write', 'edit'),
+                                  ('agy', 'read_file', 'read'), ('agy', 'write_file', 'edit'), ('pi', 'bash', 'shell'), ('pi', 'write', 'edit'),
                                   ('pi', 'Bash', 'other'), ('claude', 'bash', 'other')):
             self.assertEqual(adapters.get(cli).action_of(tool), action, (cli, tool))
 
 
 class CommandTest(unittest.TestCase):
-    def test_the_command_and_its_folder_sit_where_the_cli_puts_them(self):
+    def test_the_command_sits_where_the_cli_puts_it(self):
         self.assertEqual(adapters.get('claude').command({'command': 'git status'}), 'git status')
-        self.assertEqual(adapters.get('agy').command({'CommandLine': 'git status', 'Cwd': '/w'}), 'git status')
-        self.assertEqual(adapters.get('agy').folder({'CommandLine': 'ls', 'Cwd': '/w'}), '/w')
-        self.assertEqual(adapters.get('claude').folder({'command': 'ls', 'Cwd': '/w'}), '')
+        self.assertEqual(adapters.get('agy').command({'CommandLine': 'git status'}), 'git status')
         self.assertEqual(adapters.get('pi').command({'command': 7}), '')
 
-    def test_a_new_folder_goes_into_the_input_or_in_front_of_the_command(self):
+    def test_a_new_folder_goes_in_front_of_the_command(self):
         self.assertEqual(adapters.get('agy').with_command({'CommandLine': 'ls', 'Other': 1}, 'ls -a', '/n'),
-                         {'CommandLine': 'ls -a', 'Cwd': '/n', 'Other': 1})
+                         {'CommandLine': 'cd /n && ls -a', 'Other': 1})
         self.assertEqual(adapters.get('claude').with_command({'command': 'ls', 'description': 'd'}, 'ls -a', '/n x'),
                          {'command': "cd '/n x' && ls -a", 'description': 'd'})
         self.assertEqual(adapters.get('pi').with_command({'command': 'ls'}, 'ls -a'), {'command': 'ls -a'})
-        self.assertTrue(adapters.get('agy').takes_folder)
-        self.assertFalse(adapters.get('codex').takes_folder)
 
 
 class FilesTest(unittest.TestCase):
@@ -61,7 +57,7 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(adapters.get('claude').files({'file_path': '/a.py'}, 'edit'), ('/a.py',))
         self.assertEqual(adapters.get('claude').files({'notebook_path': '/a.ipynb'}, 'edit'), ('/a.ipynb',))
         self.assertEqual(adapters.get('pi').files({'path': 'a.py', 'content': 'x'}, 'edit'), ('a.py',))
-        self.assertEqual(adapters.get('agy').files({'TargetFile': '/t', 'SearchPath': '/s'}, 'read'), ('/t', '/s'))
+        self.assertEqual(adapters.get('agy').files({'Path': '/t', 'StartLine': 1}, 'read'), ('/t',))
         self.assertEqual(adapters.get('claude').files({'file_path': 7}, 'edit'), ())
 
     def test_codex_names_them_in_the_headers_of_its_patch(self):
@@ -94,8 +90,8 @@ def call(cli, tool, args, folder='/w'):
 
 class EventTest(unittest.TestCase):
     def test_a_shell_event_gives_the_command_and_the_folder_it_runs_in(self):
-        agy = call('agy', 'run_command', {'CommandLine': 'git status', 'Cwd': '/w/x'})
-        self.assertEqual((agy.command, agy.command_folder, agy.files), ('git status', '/w/x', ()))
+        agy = call('agy', 'run_command', {'CommandLine': 'git status'})
+        self.assertEqual((agy.command, agy.command_folder, agy.files), ('git status', '/w', ()))
         claude = call('claude', 'Bash', {'command': 'git status'})
         self.assertEqual((claude.command, claude.command_folder), ('git status', '/w'))
 
@@ -106,8 +102,8 @@ class EventTest(unittest.TestCase):
 
     def test_the_properties_follow_a_rewritten_input(self):
         from dataclasses import replace
-        event = replace(call('agy', 'run_command', {'CommandLine': 'ls'}), tool_input={'CommandLine': 'pwd', 'Cwd': '/n'})
-        self.assertEqual((event.command, event.command_folder), ('pwd', '/n'))
+        event = replace(call('agy', 'run_command', {'CommandLine': 'ls'}), tool_input={'CommandLine': 'pwd'})
+        self.assertEqual((event.command, event.command_folder), ('pwd', '/w'))
         self.assertIs(event.adapter, adapters.get('agy'))
 
 
@@ -119,8 +115,7 @@ class HookFileTest(unittest.TestCase):
             'claude': {'edit': 'Edit|Write|NotebookEdit', 'shell': 'Bash', 'read': 'Read|Glob|Grep',
                        'ask': 'AskUserQuestion|ExitPlanMode'},
             'codex': {'edit': 'Edit|Write', 'shell': 'Bash'},
-            'agy': {'edit': 'write_to_file|replace_file_content|multi_replace_file_content', 'shell': 'run_command',
-                    'read': 'view_file|list_dir|find_by_name|grep_search'}})
+            'agy': {'edit': 'write_file|edit_file', 'shell': 'run_command', 'read': 'read_file'}})
         self.assertEqual(agent_hooks.KINDS, {
             'claude': ('pre', 'tool', 'stop', 'end', 'prompt', 'error', 'permission', 'form', 'start', 'create',
                        'remove'),

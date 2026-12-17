@@ -19,7 +19,6 @@ class Adapter:
     cli = ''
     tools: dict[str, frozenset[str]] = {}  # what each tool does: edit, shell, read or ask; the rest is 'other'
     command_key = 'command'                # the tool-input field that holds a shell call's command
-    folder_key: str | None = None          # the field that holds the folder it runs in, if the CLI has one
     path_keys: tuple[str, ...] = ()        # the fields that name a file or folder
     patch_edits = False                    # an edit is a patch in the command field, not a file field
     hook_file = True                       # its hooks sit in a hook file (Pi loads an extension instead)
@@ -30,10 +29,6 @@ class Adapter:
     enters_worktree = False                # it has its own tool to enter a worktree, so a session needs no steering
     shows_worktree_move = True             # its own status line follows a session steered to another worktree
     prompt_starts_open = False             # a typed prompt opens a turn nothing has judged, until its Stop hook answers
-
-    @property
-    def takes_folder(self):
-        return self.folder_key is not None
 
     def action_of(self, tool):
         for action, names in self.tools.items():
@@ -53,11 +48,6 @@ class Adapter:
         value = tool_input.get(self.command_key)
         return value if isinstance(value, str) else ''
 
-    def folder(self, tool_input):
-        """The folder the call says it runs in, or ''."""
-        value = tool_input.get(self.folder_key) if self.folder_key else None
-        return value if isinstance(value, str) else ''
-
     def files(self, tool_input, action):
         """The names the call gives its files, as written (a relative one is relative to the session's folder)."""
         if self.patch_edits and action == 'edit':
@@ -65,11 +55,9 @@ class Adapter:
         return tuple(name for name in (tool_input.get(key) for key in self.path_keys) if isinstance(name, str) and name)
 
     def with_command(self, tool_input, command, folder=None):
-        """The input running `command` in `folder`: in its folder field when the CLI has one, else after a `cd`."""
+        """The input running `command`, after a `cd` when `folder` is given."""
         data = dict(tool_input)
-        if folder and self.folder_key:
-            data[self.folder_key] = folder
-        elif folder:
+        if folder:
             command = f'cd {shlex.quote(folder)} && {command}'
         data[self.command_key] = command
         return data

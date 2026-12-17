@@ -112,8 +112,8 @@ class Event:
 
     @property
     def command_folder(self):
-        """The folder a shell call runs in: the call's own, else the session's, else this process's."""
-        return self.adapter.folder(self.tool_input) or self.folder or os.getcwd()
+        """The folder a shell call runs in: the session's, else this process's."""
+        return self.folder or os.getcwd()
 
     @property
     def files(self):
@@ -172,7 +172,7 @@ def read(cli, kind, data):
         paths = data.get('workspacePaths') or []
         raw_call = data.get('toolCall')
         call = raw_call if isinstance(raw_call, dict) else {}
-        session, folder = data.get('conversationId'), (paths[0] if paths else None)
+        session, folder = data.get('conversationId'), data.get('cwd') or (paths[0] if paths else None)
         tool, tool_input = str(call.get('name') or ''), call.get('args')
         model_stopped = data.get('terminationReason', 'model_stop') == 'model_stop'
     else:

@@ -50,7 +50,7 @@ class HooksTest(unittest.TestCase):
         data = write_hooks.hooks('agy', self.features)
         self.assertEqual({name: list(events) for name, events in data.items()}, {'agent-flow': ['PreToolUse']})
         (pre,) = data['agent-flow']['PreToolUse']
-        for tool in ('write_to_file', 'run_command', 'view_file'):
+        for tool in ('write_file', 'edit_file', 'run_command', 'read_file'):
             self.assertIn(tool, pre['matcher'])
         self.assertEqual(pre['hooks'], [door('pre', 'agy', 60)])
 
