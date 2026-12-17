@@ -1,5 +1,5 @@
 """Pi."""
-from .base import Adapter, Extension
+from .base import Adapter
 
 
 class Pi(Adapter):
@@ -12,8 +12,6 @@ class Pi(Adapter):
     kinds = ('pre', 'stop', 'end', 'prompt', 'start')  # the events its extension (extensions/hooks.ts) sends
     timeouts = {'pre': 60, 'end': 60}
     continuation_unflagged = True
-    extensions = (Extension('ai-dotfiles-hooks.ts', 'extensions/hooks.ts'),
-                  Extension('ai-dotfiles-statusline.ts', 'extensions/statusline.ts', feature='statusline'))
 
     def session_survives_end(self, reason):
         return reason == 'reload'

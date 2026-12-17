@@ -1,8 +1,8 @@
-"""Adapter: what one CLI does differently, on the hook side and the install side. The CLI's own file holds the data.
+"""Adapter: what one CLI does differently. The CLI's own file holds the data.
 
 A feature never asks which CLI it runs in: it reads the command, its folder and the files a call
 names from the Event (scripts/agent_hooks.py), which asks the CLI's adapter here, and it asks the
-adapter what the CLI can do. The installer (lib/installer) asks it which extension files the CLI loads.
+adapter what the CLI can do.
 Python 3.11+, stdlib only.
 """
 from __future__ import annotations
@@ -10,17 +10,9 @@ from __future__ import annotations
 import os
 import re
 import shlex
-from typing import NamedTuple
 
 # The lines of an apply_patch patch that name a file; the second group is the name.
 PATCH_HEADER = re.compile(r'^(\*\*\* (?:Add|Update|Delete) File: |\*\*\* Move to: )(.+)$', re.M)
-
-
-class Extension(NamedTuple):
-    """A file the CLI loads from its extensions folder, in place of a hook file."""
-    name: str                   # the link's name in that folder
-    target: str                 # the file it links, in this repo
-    feature: str = ''           # the installer's core feature it belongs to; '': the door's, wanted by any feature with hooks
 
 
 class Adapter:
@@ -38,13 +30,6 @@ class Adapter:
     enters_worktree = False                # it has its own tool to enter a worktree, so a session needs no steering
     shows_worktree_move = True             # its own status line follows a session steered to another worktree
     prompt_starts_open = False             # a typed prompt opens a turn nothing has judged, until its Stop hook answers
-
-    # The install side (lib/installer, lib/hook_entries.py): where the CLI's files take the door.
-    extensions: tuple[Extension, ...] = ()  # the extension files it loads from a folder, where it has no hook file
-    hook_shape = 'events'                  # its hook file: 'events' (event -> matcher groups) or 'named' (named entries)
-    hook_entry_prefix = ''                 # 'named': an entry's name is this and the kind
-    retired_hook_entries: tuple[str, ...] = ()  # 'named': entries of ours from before the door, taken out when found
-    hooks_approval = None                  # what to tell the person after its hook file changed, when it asks to approve
 
     @property
     def takes_folder(self):

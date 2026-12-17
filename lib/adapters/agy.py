@@ -15,7 +15,3 @@ class Antigravity(Adapter):
     kinds = ('pre', 'tool', 'stop')  # no session end, and no prompt event (PreInvocation carries no prompt text)
     timeouts = {'pre': 60}
     continuation_unflagged = True
-    hook_shape = 'named'  # a named top-level entry per event, not an events map
-    hook_entry_prefix = 'ai-dotfiles-hook-'
-    retired_hook_entries = ('ai-dotfiles-daily-log-tool', 'ai-dotfiles-daily-log-stop',
-                            'ai-dotfiles-worktree-guard-pre', 'ai-dotfiles-small-commits-pre')
