@@ -30,7 +30,7 @@ GUARD = next(feature for feature in features.find() if feature.name == 'worktree
 guard = door.module_of(GUARD)  # the module the door runs, so a patch here reaches it
 COMMITS = next(feature for feature in features.find() if feature.name == 'small-commits')
 commits = door.module_of(COMMITS)
-DOOR = ROOT / 'scripts/ai-dotfiles'
+DOOR = ROOT / 'bin/agent-flow'
 
 ME, PARENT = os.getpid(), os.getppid()  # two live processes: two live sessions
 

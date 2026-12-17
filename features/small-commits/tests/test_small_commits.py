@@ -26,7 +26,7 @@ import features  # noqa: E402
 
 COMMITS = next(feature for feature in features.find() if feature.name == 'small-commits')
 sc = door.module_of(COMMITS)  # the module the door runs
-DOOR = ROOT / 'scripts/ai-dotfiles'
+DOOR = ROOT / 'bin/agent-flow'
 
 GOOD = 'feat(x): add the thing\n\nWhy: the user asked\nScope: x\nVerified: none'
 HEREDOC = '''git commit -m "$(cat <<'EOF'

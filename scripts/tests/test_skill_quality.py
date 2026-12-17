@@ -1,12 +1,11 @@
 """What every skill in this repo keeps to: names, frontmatter, size, links, references and distinct descriptions."""
-import json
 import math
 from pathlib import Path
 import re
 import tempfile
 import unittest
 
-from support import ROOT, SKILL_FOLDERS, repo_skills
+from support import ROOT, repo_skills
 
 MAX_SKILL_BYTES = 20_000
 COLLISION_THRESHOLD = 0.75
@@ -37,10 +36,6 @@ FIRST_SECOND_PERSON_RE = re.compile(r"\b(I|[Mm]e|[Mm]y|[Ww]e|[Oo]ur|[Yy]ou|[Yy]o
 CONTENTS_RE = re.compile(r'^#{1,6}\s+(?:table of )?contents\b', re.IGNORECASE)
 WINDOWS_PATH_RE = re.compile(r'\b[\w.-]+\\[\w.-]+\.(?:py|sh|md|json|ts|js)\b')
 NOTICE_FILES = ('CREDITS.md',)  # an author's notices beside LICENSE: not reference to point at
-# Reference files of skills pinned in skills.lock that miss a packaging rule. Fixing one is a local
-# edit to re-apply at every upstream refresh, so each waits here for that call; the test fails when
-# an entry stops being true.
-KNOWN_UPSTREAM_GAPS = {'unpointed': set(), 'no contents': set()}  # none waiting: the five were fixed here
 
 
 def parse_frontmatter(text):
@@ -118,11 +113,6 @@ def broken_relative_links(md_path):
 
 def _tokenize(text):
     return [tok for tok in re.split(r'[^a-z0-9]+', text.lower()) if len(tok) > 2 and tok not in STOPWORDS]
-
-
-def label(folder):
-    """A skill folder's path in the repo, without the skills/ every one but a feature's starts with."""
-    return folder.relative_to(ROOT).as_posix().removeprefix('skills/')
 
 
 def model_invoked_descriptions(workspace):
@@ -225,14 +215,9 @@ def missing_contents(folder):
 
 
 class SkillQualityTest(unittest.TestCase):
-    def test_every_skill_but_the_generated_router_belongs_to_a_core_feature(self):
-        features = json.loads((ROOT / 'lib/installer/core.json').read_text())['features'].values()
-        core = {Path(skill).name for feature in features for skill in feature.get('skills', [])}
-        self.assertEqual(set(repo_skills(ROOT)) - {'which-skill'}, core)
-
     def test_every_skill_is_named_by_its_folder_and_parses_as_strict_yaml(self):
         names = repo_skills(ROOT)
-        self.assertIn('which-skill', names)
+        self.assertIn('worktree-guard', names)
         for name, folder in names.items():
             text = (folder / 'SKILL.md').read_text()
             self.assertTrue(text.startswith(f'---\nname: {name}\n'), name)
@@ -249,9 +234,8 @@ class SkillQualityTest(unittest.TestCase):
         names = repo_skills(ROOT)
         disallowed = sorted(
             str(path.relative_to(ROOT))
-            for top in SKILL_FOLDERS
             for pattern in DISALLOWED_SKILL_FILES
-            for path in (ROOT / top).rglob(pattern)
+            for path in (ROOT / 'skills').rglob(pattern)
         )
         self.assertEqual(disallowed, [], f'disallowed scratch files in skills/: {disallowed}')
         for name, folder in sorted(names.items()):
@@ -271,18 +255,13 @@ class SkillQualityTest(unittest.TestCase):
             self.assertLess(body, MAX_BODY_LINES, f'{name}/SKILL.md body is {body} lines (limit {MAX_BODY_LINES})')
 
     def test_repo_reference_files_are_pointed_at_and_open_with_contents(self):
-        skills_root = ROOT / 'skills'
         found = {'unpointed': set(), 'no contents': set()}
         for name, folder in sorted(repo_skills(ROOT).items()):
-            prefix = label(folder)
-            found['unpointed'].update(f'{prefix}/{rel}' for rel in unpointed_references(folder))
-            found['no contents'].update(f'{prefix}/{rel}' for rel in missing_contents(folder))
+            found['unpointed'].update(f'{name}/{rel}' for rel in unpointed_references(folder))
+            found['no contents'].update(f'{name}/{rel}' for rel in missing_contents(folder))
             for md in sorted(folder.rglob('*.md')):
                 self.assertNotRegex(md.read_text(), WINDOWS_PATH_RE, f'{md.relative_to(ROOT)}: use forward slashes')
-        self.assertEqual(found, KNOWN_UPSTREAM_GAPS)  # a new gap, or a known one that was fixed
-        pinned = json.loads((skills_root / 'skills.lock').read_text())['skills']
-        for gap in sorted(set().union(*KNOWN_UPSTREAM_GAPS.values())):
-            self.assertIn(gap.split('/')[0], pinned, f'{gap}: only a pinned skill may wait in KNOWN_UPSTREAM_GAPS')
+        self.assertEqual(found, {'unpointed': set(), 'no contents': set()})
 
     def test_frontmatter_problems_name_each_broken_limit(self):
         good = {'name': 'pdf-processing', 'description': 'Extracts text from PDFs. Use when the user says "help me".'}
@@ -318,7 +297,7 @@ class SkillQualityTest(unittest.TestCase):
     def test_model_invoked_descriptions_do_not_collide(self):
         model_invoked = model_invoked_descriptions(ROOT)
         self.assertGreater(len(model_invoked), 0)
-        self.assertNotIn('learn', model_invoked)  # disable-model-invocation: true excluded
+        self.assertNotIn('worktree-flow', model_invoked)  # disable-model-invocation: true excluded
         collisions = description_collisions(model_invoked, threshold=COLLISION_THRESHOLD)
         self.assertEqual(
             collisions,

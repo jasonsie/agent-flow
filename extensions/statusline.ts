@@ -10,7 +10,7 @@
 // The extension gathers the facts: what is slow (git, the worktree record) once per session and per
 // branch change, the rest from Pi's context per frame. Pi sends no rate-limit windows, so line 3
 // shows the cost alone. Linked into ~/.pi/agent/extensions/ by
-// lib/installer/core.py, beside the hooks extension (scripts/agent_hooks.ts); the two never import
+// lib/installer/core.py, beside the hooks extension (extensions/hooks.ts); the two never import
 // each other.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -228,7 +228,7 @@ function shownPlace(place: Place, worktreeStatus: string | undefined): { branch:
   return work ? { branch: work, worktree: "" } : { branch: place.branch, worktree: place.worktree };
 }
 
-const WORKTREE_STATUS = "worktree"; // the key scripts/agent_hooks.ts sets
+const WORKTREE_STATUS = "worktree"; // the key extensions/hooks.ts sets
 
 function otherStatuses(statuses: ReadonlyMap<string, string>): string[] {
   return [...statuses.entries()].filter(([key]) => key !== WORKTREE_STATUS).sort(([a], [b]) => a.localeCompare(b))

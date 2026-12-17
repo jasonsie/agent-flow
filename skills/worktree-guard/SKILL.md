@@ -8,7 +8,7 @@ description: Name work and edit in its own worktree, and clear linked worktrees.
 A repo that is off gets nothing from the guard: every edit passes, with no owner and no
 message. In a repo that is on (see Flow switch), each task has a worktree and each worktree
 one session, its owner; another session's edit there is refused. The hook in
-[scripts/worktree_guard.py](scripts/worktree_guard.py) does the gating, and its docstring
+[scripts/worktree_guard.py](../../features/worktree-guard/scripts/worktree_guard.py) does the gating, and its docstring
 defines the terms (main checkout, worktree, work name, flow switch, owner, first-edit gate,
 cap, leftover); this skill is what a session does.
 
@@ -91,7 +91,7 @@ Agents build faster than the person lands PRs, and a worktree not shipped has no
 no PR: once its session ends, only `list` knows it. So:
 
 - **Cap.** The guard enforces it: with three worktrees of this repo not yet shipped (the number
-  is in [limits.json](limits.json)), `new`, `pr` and Claude Code's own creation refuse another
+  is in [limits.json](../../features/worktree-guard/limits.json)), `new`, `pr` and Claude Code's own creation refuse another
   and list them, each with why it counts and what to do. Not shipped: nothing pushed yet,
   commits on no remote (also after a push), or uncommitted files; an untouched `worktree pr`
   checkout does not count. Ship your own; leave alone one

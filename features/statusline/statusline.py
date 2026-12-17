@@ -3,7 +3,7 @@
 
 Both CLIs run `ai-dotfiles statusline` (the `statusLine` key the statusline feature adds, lib/installer/apps/)
 whenever the session changes and show what it prints. Codex renders the same items itself from
-its `tui.status_line` list. Pi draws the same lines natively (features/statusline/statusline.ts), from the same
+its `tui.status_line` list. Pi draws the same lines natively (extensions/statusline.ts), from the same
 facts; both renderers pass the golden cases in features/statusline/tests/statusline_cases.json. Up to three lines:
 
   📁 ~/repo  🌿 main ⎇ agent-2  🤖 Fable 5.1 · max · ⚡fast  📟 v2.1.318

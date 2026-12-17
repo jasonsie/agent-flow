@@ -15,7 +15,7 @@ class WrapperTest(unittest.TestCase):
             home = Path(folder).resolve()
             command = home / '.local/bin/ai-dotfiles'
             command.parent.mkdir(parents=True)
-            command.symlink_to(ROOT / 'scripts/ai-dotfiles')
+            command.symlink_to(ROOT / 'bin/agent-flow')
             env = {**os.environ, 'HOME': str(home), 'PATH': '/usr/bin:/bin', 'PYTHON': sys.executable}
 
             def run(*words):

@@ -2,7 +2,6 @@
 
 Run: python3 -m unittest discover -s scripts/tests -p 'test_adapters.py' -v
 """
-import json
 import sys
 import unittest
 import unittest.mock
@@ -19,11 +18,8 @@ PATCH = '*** Begin Patch\n*** Update File: a/b.py\n@@\n-x\n+y\n*** Add File: c.p
 
 
 class RegistryTest(unittest.TestCase):
-    def test_every_app_with_hooks_or_extensions_has_its_adapter_and_each_adapter_an_app(self):
-        declared = [json.loads(path.read_text()) for path in (ROOT / 'lib/installer/apps').glob('*.json')]
-        listed = {app[kind]['cli'] for app in declared for kind in ('hooks', 'extensions')
-                  if isinstance(app.get(kind), dict)}
-        self.assertEqual(set(adapters.CLIS), listed)
+    def test_each_adapter_is_found_by_its_own_id(self):
+        self.assertEqual(adapters.CLIS, ('claude', 'codex', 'agy', 'pi'))
         for cli in adapters.CLIS:
             self.assertEqual(adapters.get(cli).cli, cli)
 
@@ -174,8 +170,8 @@ class InstallSideTest(unittest.TestCase):
     def test_only_pi_loads_extension_files_from_a_folder(self):
         self.assertEqual({cli: adapters.get(cli).extensions for cli in adapters.CLIS},
                          {'claude': (), 'codex': (), 'agy': (),
-                          'pi': (Extension('ai-dotfiles-hooks.ts', 'scripts/agent_hooks.ts'),
-                                 Extension('ai-dotfiles-statusline.ts', 'features/statusline/statusline.ts',
+                          'pi': (Extension('ai-dotfiles-hooks.ts', 'extensions/hooks.ts'),
+                                 Extension('ai-dotfiles-statusline.ts', 'extensions/statusline.ts',
                                            feature='statusline'))})
 
     def test_only_antigravity_keeps_its_hooks_as_named_entries(self):

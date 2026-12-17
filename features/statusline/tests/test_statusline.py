@@ -100,12 +100,12 @@ console.log(JSON.stringify(cases.map((c) => {
 
 @unittest.skipUnless(shutil.which('node'), "Node runs Pi's renderer here")
 class PiGoldenCasesTest(unittest.TestCase):
-    """features/statusline/statusline.ts, the renderer of Pi's footer, passes the same cases (and Pi's own)."""
+    """extensions/statusline.ts, the renderer of Pi's footer, passes the same cases (and Pi's own)."""
 
     def test_each_case_for_pi(self):
         with tempfile.TemporaryDirectory() as temp:
             driver = Path(temp) / 'driver.mjs'
-            driver.write_text(PI_DRIVER % (json.dumps(str(ROOT / 'features/statusline/statusline.ts')),
+            driver.write_text(PI_DRIVER % (json.dumps(str(ROOT / 'extensions/statusline.ts')),
                                            json.dumps(str(Path(__file__).parent / 'statusline_cases.json'))))
             done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)],
                                   capture_output=True, text=True, timeout=60)
@@ -144,14 +144,14 @@ process.exit(0);
 
 @unittest.skipUnless(shutil.which('node'), "Node runs Pi's footer here")
 class PiFooterExtensionTest(unittest.TestCase):
-    """features/statusline/statusline.ts as Pi loads it, with Pi's context faked: what it gathers reaches the lines."""
+    """extensions/statusline.ts as Pi loads it, with Pi's context faked: what it gathers reaches the lines."""
 
     def test_the_footer_gathers_pi_s_facts(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / 'work'
             folder.mkdir()
             driver = Path(temp) / 'driver.mjs'
-            driver.write_text(FOOTER_DRIVER % (json.dumps(str(ROOT / 'features/statusline/statusline.ts')), json.dumps(str(folder))))
+            driver.write_text(FOOTER_DRIVER % (json.dumps(str(ROOT / 'extensions/statusline.ts')), json.dumps(str(folder))))
             done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)], capture_output=True,
                                   text=True, timeout=60, env={**os.environ, 'HOME': temp})
         self.assertEqual(done.returncode, 0, done.stderr)

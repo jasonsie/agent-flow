@@ -7,7 +7,7 @@ description: "Make the commits a reviewer can read, the way this setup's hook ac
 
 A reviewer, human or agent, reads one commit at a time. Each commit is one concern, under
 300 changed lines, green on its own, and says why. The hook in
-[scripts/small_commits.py](scripts/small_commits.py) measures every `git commit` a session
+[scripts/small_commits.py](../../features/small-commits/scripts/small_commits.py) measures every `git commit` a session
 runs and blocks what breaks this; `ai-dotfiles commit check [git commit args]` says
 beforehand what it would say.
 

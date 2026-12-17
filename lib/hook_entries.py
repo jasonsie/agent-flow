@@ -14,7 +14,7 @@ Codex trusts a hook by the hash of its entry and runs no new or changed one unti
   Claude Code   ~/.claude/settings.json      "hooks": event -> [{matcher, hooks: [handler]}]
   Codex         ~/.codex/hooks.json          the same shape
   Antigravity   ~/.gemini/config/hooks.json  a named entry per event (ai-dotfiles-hook-pre)
-Pi has no hook file: the installer links scripts/agent_hooks.ts as its extension, which sends each event to the
+Pi has no hook file: the installer links extensions/hooks.ts as its extension, which sends each event to the
 door.
 
 An entry counts as ours when its command runs the door; anything else in its place is refused. An event no
@@ -32,7 +32,7 @@ import agent_hooks  # noqa: E402  (the CLIs' hook formats)
 import adapters  # noqa: E402  (what differs between the CLIs)
 
 TOOL_EVENTS = ('PreToolUse', 'PostToolUse')  # Antigravity: these take matcher groups, the rest bare handlers
-DOOR = '~/.local/bin/ai-dotfiles'  # where the installer links scripts/ai-dotfiles
+DOOR = '~/.local/bin/ai-dotfiles'  # where the installer links bin/agent-flow
 MARK = f'{DOOR} hook '  # how an entry of ours is known
 # Retired, wherever found: each feature's own entries from before the door (November 2026), and the
 # daily-log Stop nudge (PostToolUse + Stop in every CLI), replaced by the daily pass that month.

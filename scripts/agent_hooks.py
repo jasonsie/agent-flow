@@ -26,7 +26,7 @@ An Event names what the tool does (action: edit, shell, read, ask or other) and 
 input (command, command_folder and files read it back; adapter says what the CLI can do); a 'prompt' Event carries the prompt and the transcript's path, a 'stop' Event the
 agent's last message and its background work. Replies: Continue (a 'stop'), Note, Deny and
 Rewrite (a 'pre'), Shown around any of those.
-Pi has no hook file: its extension (agent_hooks.ts) sends the door {session_id, cwd, tool_name,
+Pi has no hook file: its extension (extensions/hooks.ts) sends the door {session_id, cwd, tool_name,
 tool_input, pid} (a prompt: {session_id, cwd, prompt, source, transcript_path}; a stop: {...,
 last_assistant_message, outcome}; an end: {..., reason}) and applies {continue}, {block,
 reason}, {input, note}, {note} or {status}. Features import this file from the repo's scripts/ folder.

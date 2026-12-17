@@ -28,12 +28,8 @@
     "ship it": "git"
   },
   "skills": {
-    "collect-docs": "study",
     "ship-pr": "execute",
     "worktree-flow": "execute",
-    "onboard": "explain",
-    "tutor": "explain",
-    "which-skill": "explain",
     "approve": "git",
     "push-branch": "git",
     "open-pr": "git",
@@ -43,6 +39,9 @@
     "prune-branch": "clean"
   },
   "outside": {
+    "onboard": "explain",
+    "tutor": "explain",
+    "which-skill": "explain",
     "plan": "plan",
     "affaan-m-onboard": "explain",
     "diagram-design": "explain",

@@ -1,4 +1,4 @@
-"""scripts/ai-dotfiles runs a feature's declared command wherever its folder sits, and prints --help from them.
+"""bin/agent-flow runs a feature's declared command wherever its folder sits, and prints --help from them.
 
 Run: python3 -m unittest discover -s scripts/tests -p 'test_wrapper_commands.py' -v
 """
@@ -20,13 +20,13 @@ SCRIPT = 'import sys\nprint("ran", *sys.argv[1:])\n'
 
 
 class WrapperTest(unittest.TestCase):
-    """scripts/ai-dotfiles on a working copy that holds one fixture feature."""
+    """bin/agent-flow on a working copy that holds one fixture feature."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='wrapper 空間 ')
         self.addCleanup(temp.cleanup)
         self.checkout = Path(temp.name) / 'checkout'
-        for folder in ('scripts', 'lib'):
+        for folder in ('bin', 'scripts', 'lib'):
             shutil.copytree(ROOT / folder, self.checkout / folder,
                             ignore=shutil.ignore_patterns('__pycache__', 'tests'))
         self.env = {**os.environ, 'HOME': temp.name, 'PATH': '/usr/bin:/bin', 'PYTHON': sys.executable}
@@ -40,7 +40,7 @@ class WrapperTest(unittest.TestCase):
         return folder
 
     def run_wrapper(self, *argv):
-        return subprocess.run([str(self.checkout / 'scripts/ai-dotfiles'), *argv], env=self.env,
+        return subprocess.run([str(self.checkout / 'bin/agent-flow'), *argv], env=self.env,
                               capture_output=True, text=True)
 
     def test_a_fixture_command_runs_and_runs_again_after_its_folder_moves(self):
@@ -53,7 +53,7 @@ class WrapperTest(unittest.TestCase):
         self.assertEqual((second.returncode, second.stdout), (0, 'ran x y\n'), second.stderr)
 
     def test_the_command_list_is_not_written_in_the_wrapper(self):
-        text = (self.checkout / 'scripts/ai-dotfiles').read_text()
+        text = (self.checkout / 'bin/agent-flow').read_text()
         for name in ('worktree', 'commit', 'ship-pr', 'approve'):
             self.assertNotIn(name, text)
 
@@ -65,7 +65,7 @@ class WrapperTest(unittest.TestCase):
     def test_help_prints_on_the_systems_older_python_too(self):
         if not Path('/usr/bin/python3').exists():
             self.skipTest('no /usr/bin/python3')
-        shown = subprocess.run([str(self.checkout / 'scripts/ai-dotfiles'), '--help'],
+        shown = subprocess.run([str(self.checkout / 'bin/agent-flow'), '--help'],
                                env={k: v for k, v in self.env.items() if k != 'PYTHON'},
                                capture_output=True, text=True)
         self.assertEqual(shown.returncode, 0, shown.stderr)

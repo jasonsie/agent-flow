@@ -111,7 +111,7 @@ class HelpTest(Fixture):
         return status, out.getvalue(), err.getvalue(), None
 
     def test_the_doors_own_commands_are_the_ones_the_wrapper_runs(self):
-        wrapper = (ROOT / 'scripts/ai-dotfiles').read_text()
+        wrapper = (ROOT / 'bin/agent-flow').read_text()
         runs = {word for line in wrapper.splitlines() if line.startswith('  ') and ')' in line
                 for word in line.split(')')[0].replace('|', ' ').split() if word.isalpha()}
         own = {name for name, _, _ in commands.OWN}

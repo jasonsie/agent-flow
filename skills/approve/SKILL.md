@@ -5,7 +5,7 @@ description: "Land a PR the user has reviewed and said 'approve 57' to, from any
 
 # Approve
 
-The user reviewed PR #n and said "approve <n>". [scripts/approve.py](scripts/approve.py) lands it
+The user reviewed PR #n and said "approve <n>". [scripts/approve.py](../../features/git/approve/scripts/approve.py) lands it
 as `ai-dotfiles approve <n>`, running the git step skills in order. The reviewer account approves,
 the archive tag is made at the PR's head, the PR is merged by merge commit, the remote branch is
 deleted, and the main checkout is fast-forwarded only when git can do it without touching

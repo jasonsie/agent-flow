@@ -7,10 +7,10 @@ description: "The label on an agent's row in Herdr's sidebar, such as `grill ›
 
 Inside a Herdr pane, a hook labels the agent's row in the sidebar with three layers,
 **type › status › result**: `execute › wait › ask`. The hook in
-[scripts/herdr_title.py](scripts/herdr_title.py) keeps one **mode** per session and reports one
+[scripts/herdr_title.py](../../features/herdr-title/scripts/herdr_title.py) keeps one **mode** per session and reports one
 label for each state Herdr detects; the session's agent does nothing for it. The types, the
 words, the rules that decide at once and both model instructions are
-[labels.json](labels.json), the single source for every answer below.
+[labels.json](../../features/herdr-title/labels.json), the single source for every answer below.
 
 ```text
 ◐ herdr-title-hooks               the tab's name

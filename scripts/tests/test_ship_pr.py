@@ -27,7 +27,7 @@ VERIFY = '''# Notes
 
 ```bash
 python3 -m unittest discover -s scripts/tests      # Python 3.11+
-shellcheck install.sh scripts/ai-dotfiles
+shellcheck install.sh bin/agent-flow
 # a comment line
 bash check.sh
 ```
@@ -37,7 +37,7 @@ bash check.sh
 echo not a check
 ```
 '''
-CHECKS = ['python3 -m unittest discover -s scripts/tests', 'shellcheck install.sh scripts/ai-dotfiles',
+CHECKS = ['python3 -m unittest discover -s scripts/tests', 'shellcheck install.sh bin/agent-flow',
           'bash check.sh']
 NEW_PR = 'https://github.com/o/r/pull/8'
 
@@ -111,7 +111,7 @@ class ShipTest(unittest.TestCase):
     def test_a_failing_check_stops_before_the_push_naming_the_command(self):
         code, output, err, fake = self.ship(**{'bash -c shellcheck': (2, 'SC1000', 'bad quoting')})
         self.assertEqual(code, 1)
-        self.assertIn('checks: `shellcheck install.sh scripts/ai-dotfiles` failed (exit 2)', err)
+        self.assertIn('checks: `shellcheck install.sh bin/agent-flow` failed (exit 2)', err)
         self.assertIn('bad quoting', err)
         self.assertEqual(fake.ran('bash -c'), ['bash -c ' + c for c in CHECKS[:2]], 'later checks do not run')
         for mutating in ('git push', 'gh pr create'):

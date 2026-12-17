@@ -28,7 +28,7 @@ import features  # noqa: E402
 
 SCRIPT = ROOT / 'features/herdr-title/scripts/herdr_title.py'
 FAKE_SESSIONS = Path(__file__).with_name('fake_agent_sessions.py')  # the plugin's interface, as herdr-title uses it
-DOOR = ROOT / 'scripts/ai-dotfiles'
+DOOR = ROOT / 'bin/agent-flow'
 TITLE = next(feature for feature in features.find() if feature.name == 'herdr-title')
 FAKE = f'''#!{sys.executable}
 import json, os, sys, time
@@ -625,11 +625,11 @@ await reported(5);
 
 @unittest.skipUnless(shutil.which('node'), 'Node runs Pi\'s extension here')
 class PiExtensionTest(Sandbox):
-    """scripts/agent_hooks.ts as Pi loads it: input, a settled run, a reload, a quit and a start."""
+    """extensions/hooks.ts as Pi loads it: input, a settled run, a reload, a quit and a start."""
 
     def test_pis_input_and_settled_run_label_the_pane_a_reload_keeps_it_and_a_restart_brings_it_back(self):
         driver = self.home / 'driver.mjs'
-        driver.write_text(DRIVER % json.dumps(str(ROOT / 'scripts/agent_hooks.ts')))
+        driver.write_text(DRIVER % json.dumps(str(ROOT / 'extensions/hooks.ts')))
         done = subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(driver)],
                               capture_output=True, text=True, env={**self.env, 'PATH': f'{self.bin}:{os.environ["PATH"]}'},
                               timeout=60)

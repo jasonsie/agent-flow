@@ -37,7 +37,7 @@ class Fixture(unittest.TestCase):
 class FindTest(Fixture):
     def test_this_repos_features_in_the_doors_order(self):
         found = features.find()
-        self.assertEqual([f.name for f in found], ['git', 'statusline', 'upstream-docs', 'worktree-guard', 'small-commits', 'herdr-title'])
+        self.assertEqual([f.name for f in found], ['git', 'worktree-guard', 'small-commits', 'herdr-title'])
         for feature in found:
             if feature.name not in ('git', 'statusline', 'upstream-docs'):  # these declare no hooks
                 assert feature.module is not None

@@ -3,7 +3,6 @@ import importlib.util
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SKILL_FOLDERS = ('skills', 'features')  # where the repo's skills are: a feature's own sit in its folder
 
 
 def load(script):
@@ -18,15 +17,5 @@ def load(script):
 
 
 def repo_skills(root):
-    """{name: folder} of every skill in the repo: a folder holding a SKILL.md, under SKILL_FOLDERS or one
-    level down, in a bundle (features/git/) or inside another skill's feature (worktree-guard/worktree-flow).
-    Each is linked by its own name, so a name twice is an error."""
-    found = {}
-    for top in SKILL_FOLDERS:
-        for outer in sorted(path for path in (Path(root) / top).glob('*') if path.is_dir()):
-            own = [outer] if (outer / 'SKILL.md').is_file() else []
-            for folder in own + sorted(path.parent for path in outer.glob('*/SKILL.md')):
-                if folder.name in found:
-                    raise ValueError(f'Two skills named {folder.name}: {found[folder.name]} and {folder}')
-                found[folder.name] = folder
-    return found
+    """{name: folder} of every skill in the repo: each skills/<name>/ that holds a SKILL.md."""
+    return {path.parent.name: path.parent for path in sorted(Path(root).glob('skills/*/SKILL.md'))}

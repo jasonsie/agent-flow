@@ -14,7 +14,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const door = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "ai-dotfiles");
+const door = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "../bin/agent-flow");
 // The door answers within its own time for each event (agent_hooks.py TIMEOUTS); this only ends one that hangs.
 const LIMIT = 65_000;
 

@@ -1,6 +1,6 @@
 """commands: `ai-dotfiles <command>` runs what a feature's declaration adds, and --help prints from them.
 
-The wrapper (scripts/ai-dotfiles) runs the door's own commands itself (OWN below, the one list of
+The wrapper (bin/agent-flow) runs the door's own commands itself (OWN below, the one list of
 them: the status line and the hook door) and hands every other word
 here. A feature adds a command in its feature.json (lib/features.py, "commands"): the script to run,
 its line in --help, and for a step of a group (`ai-dotfiles git push`) a name of two words. This module

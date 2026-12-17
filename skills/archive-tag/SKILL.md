@@ -10,5 +10,5 @@ Run `ai-dotfiles git tag` on the branch; `--unmerged` when it goes without being
 branch tip is reused, and a name taken by another commit gets the date.
 
 This is the one archive format: `approve` and `worktree-guard` import
-[scripts/archive_tag.py](scripts/archive_tag.py), and new code that archives a branch imports it
+[scripts/archive_tag.py](../../features/git/archive-tag/scripts/archive_tag.py), and new code that archives a branch imports it
 too.

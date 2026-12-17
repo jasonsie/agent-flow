@@ -2,7 +2,7 @@
 
 Every CLI reaches the features through this door. The hook files of Claude Code, Codex and
 Antigravity hold one entry per event that runs it (lib/hook_entries.py says how they look), Pi's
-extension (scripts/agent_hooks.ts) sends it each event, and a cloud session's project hooks
+extension (extensions/hooks.ts) sends it each event, and a cloud session's project hooks
 (.claude/settings.json) call it too. It reads the CLI's hook input once, then runs, in this one
 process and in the features' order (lib/features.py), every feature whose feature.json wants the
 event (for a tool event: the tool's action), calling its module's hook(event):
