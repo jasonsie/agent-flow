@@ -16,7 +16,7 @@ import write_hooks  # noqa: E402
 import features  # noqa: E402  (on the path once write_hooks is loaded)
 
 DOORS = {'claude': '"${CLAUDE_PLUGIN_ROOT}/bin/agent-flow"', 'codex': '~/.local/bin/agent-flow',
-         'agy': './bin/agent-flow'}
+         'agy': 'bash ./bin/agent-flow'}
 
 
 def door(kind, cli='claude', timeout=10):

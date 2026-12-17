@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "./bin/agent-flow hook pre --cli agy || true",
+            "command": "bash ./bin/agent-flow hook pre --cli agy || true",
             "timeout": 60
           }
         ]

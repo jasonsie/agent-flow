@@ -8,7 +8,7 @@ layout and the reasons.
 - A feature never asks which agent it runs in. What differs between agents is an adapter's (`lib/adapters/`), and
   `scripts/tests/test_cli_rule.py` fails when a feature names one.
 - Never edit `hooks.json` or `hooks/*.json`. Change a `feature.json`, then run `scripts/write_hooks.py`.
-- Never add `hooks/hooks.json`: Codex loads it, and every hook would run twice.
+- Never add `hooks/hooks.json`: Claude Code loads it beside `hooks/claude.json`, and every hook would run twice.
 - A changed entry in `hooks/codex.json` makes every user approve the hooks again. Say so in the PR.
 - A hook never blocks a call because it failed.
 - Python 3.11+, standard library only. `lib/python_link.py`, `lib/commands.py` and `lib/features.py` also load on 3.9.

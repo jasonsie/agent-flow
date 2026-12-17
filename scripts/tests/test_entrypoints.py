@@ -1,10 +1,12 @@
 """bin/agent-flow, run through a link such as ~/.local/bin/agent-flow, and the Python it runs the hooks with."""
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from support import ROOT
 
@@ -95,6 +97,45 @@ class PythonLinkTest(unittest.TestCase):
         self.python('python3')
         self.assertEqual(self.run_command('--help').returncode, 0)
         self.assertFalse(self.link.exists())
+
+    def test_the_first_hook_still_reads_its_event(self):
+        self.python('python3')
+        env = {'HOME': str(self.home), 'PATH': f'{self.bin}:/usr/bin:/bin'}
+        subprocess.run(['git', 'init', '-q', str(self.home / 'repo')], check=True)
+        event = {'session_id': 's', 'cwd': str(self.home / 'repo'), 'tool_name': 'Bash',
+                 'tool_input': {'command': 'git commit --allow-empty -m bad'}}
+        done = subprocess.run([str(ROOT / 'bin/agent-flow'), 'hook', 'pre', '--cli', 'claude'], env=env,
+                              input=json.dumps(event), capture_output=True, text=True)
+        self.assertIn('small-commits blocked this commit', done.stdout, done.stderr)
+        self.assertTrue(self.link.is_symlink())
+
+    def test_a_state_folder_that_cannot_be_written_stops_no_hook(self):
+        self.python('python3')
+        (self.home / '.local').mkdir(mode=0o500)
+        self.addCleanup((self.home / '.local').chmod, 0o700)
+        self.hook()
+
+    def target(self, executable, prefix, base):
+        with patch.multiple(sys, executable=str(executable), prefix=str(prefix), base_prefix=str(base)):
+            return python_link.target()
+
+    def test_the_path_python_reports_is_linked_not_the_versioned_folder_behind_it(self):
+        cellar = self.home / 'Cellar/3.12.8/bin/python3.12'
+        cellar.parent.mkdir(parents=True)
+        cellar.touch()
+        stable = self.home / 'opt'
+        stable.symlink_to(self.home / 'Cellar/3.12.8')
+        self.assertEqual(self.target(stable / 'bin/python3.12', stable, stable), str(stable / 'bin/python3.12'))
+
+    def test_a_venv_links_its_base_python_else_the_resolved_one(self):
+        base, venv = self.home / 'base', self.home / 'venv'
+        real = base / 'bin' / ('python%d.%d' % sys.version_info[:2])
+        real.parent.mkdir(parents=True)
+        real.touch(mode=0o755)
+        (venv / 'bin').mkdir(parents=True)
+        (venv / 'bin/python3').symlink_to(real)
+        self.assertEqual(self.target(venv / 'bin/python3', venv, base), str(real))
+        self.assertEqual(self.target(venv / 'bin/python3', venv, self.home / 'gone'), str(real))
 
     def test_an_old_python_or_a_shim_will_not_do(self):
         self.assertFalse(python_link.usable('/usr/bin/python3', (3, 9, 6)))

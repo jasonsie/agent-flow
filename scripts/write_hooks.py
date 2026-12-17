@@ -17,7 +17,7 @@ every feature that wants the event. A hook file holds one entry per event some f
                       hooks to the plugin's version, so each update would switch them off until the person trusts them
                       again. A hook in its own file is trusted by the hash of its entry, so the entry names the fixed
                       link ~/.local/bin/agent-flow and changes only when the events or tools do.
-There is no hooks/hooks.json: Codex would load it from the plugin and run every hook twice.
+There is no hooks/hooks.json: Claude Code would load it beside its own file and run every hook twice.
 Pi has no hook file: extensions/hooks.ts sends each event to the door.
 Python 3.11+, stdlib only.
 """
@@ -38,7 +38,7 @@ NAME = 'agent-flow'  # Antigravity: the named entry that holds the events
 # {cli: (the file, the command that runs the door there)}
 FILES = {'claude': ('hooks/claude.json', '"${CLAUDE_PLUGIN_ROOT}/bin/agent-flow"'),
          'codex': ('hooks/codex.json', '~/.local/bin/agent-flow'),
-         'agy': ('hooks.json', './bin/agent-flow')}
+         'agy': ('hooks.json', 'bash ./bin/agent-flow')}  # its Marketplace bundles drop the run bit outside scripts/
 
 
 def entries(cli, features):
