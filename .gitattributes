@@ -1,2 +1,3 @@
-# Mirrors the weekly sync writes; reviewers and the small-commits hook leave them out.
-docs/upstream/** linguist-generated
+# Written by scripts/write_hooks.py from each feature.json.
+hooks.json linguist-generated
+hooks/*.json linguist-generated
