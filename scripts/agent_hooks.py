@@ -2,7 +2,7 @@
 
 A feature (worktree-guard, small-commits, herdr-title) sees a plain Event and answers with a plain
 reply; the door (lib/door.py) reads each CLI's hook input into that Event here, and writes the
-reply back in the CLI's own shape; the installer (lib/hook_entries.py) learns here which
+reply back in the CLI's own shape; scripts/write_hooks.py learns here which
 kinds each CLI hands over, their native names, the tools' matchers and the door's time per event.
 The hook formats are here; the rest that differs between the CLIs (tool names, where a call names its
 command, folder and files, patch headers, matchers, kinds, times, session stores) is each CLI's
@@ -51,7 +51,7 @@ CLIS = adapters.CLIS
 HOOK_FILE_CLIS = tuple(cli for cli in CLIS if adapters.get(cli).hook_file)
 # What each CLI's tools do; Codex reads through its shell; 'ask' tools open a dialog for the user.
 TOOLS = {cli: {action: set(names) for action, names in adapters.get(cli).tools.items()} for cli in CLIS}
-# The installer's matchers per action.
+# The hook files' matchers per action.
 MATCHERS = {cli: dict(adapters.get(cli).matchers) for cli in HOOK_FILE_CLIS}
 NATIVE = {'pre': 'PreToolUse', 'tool': 'PostToolUse', 'stop': 'Stop', 'end': 'SessionEnd',
           'prompt': 'UserPromptSubmit', 'create': 'WorktreeCreate', 'remove': 'WorktreeRemove',
@@ -63,7 +63,7 @@ TOOL_KINDS = ('pre', 'tool', 'permission')  # a tool call fires these: a feature
 # Claude Code's worktree events: it reads a WorktreeCreate hook's stdout as the new worktree's path,
 # not as JSON, and a hook that fails either event fails it.
 RAW = ('create', 'remove')
-# The time the door has for one call, in seconds: the installer writes it into the hook entry, and
+# The time the door has for one call, in seconds: scripts/write_hooks.py writes it into the hook entry, and
 # the door answers within it (lib/door.py). Per event, never a feature's budget, so a budget changes
 # no entry. Codex runs SessionEnd and Interrupt hooks 3 s at most; Claude Code gives SessionEnd
 # hooks 1.5 s unless an entry asks for more (up to 60 s); a worktree takes a while to make.

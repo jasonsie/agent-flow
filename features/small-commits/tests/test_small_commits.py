@@ -301,7 +301,7 @@ class HookTest(Repo):
         self.assertIn('the subject is not', reason)  # HEAD's message, "init", is what --no-edit keeps
         self.assertIsNone(self.hook('claude', f'git commit --amend -m {shlex.quote(GOOD)}'))
 
-    def test_a_heredoc_message_on_stdin_is_checked_whatever_its_apostrophes(self):  # #48
+    def test_a_heredoc_message_on_stdin_is_checked_whatever_its_apostrophes(self):
         self.write('b.py', lines=10)
         self.stage()
         good = GOOD.replace('add the thing', "add the step's thing")  # one apostrophe: a quote that never closes

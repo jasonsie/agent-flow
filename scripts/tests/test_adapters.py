@@ -1,4 +1,4 @@
-"""adapters: what differs between the CLIs on the hook side and the install side, one adapter per CLI (lib/adapters).
+"""adapters: what differs between the CLIs, one adapter per CLI (lib/adapters).
 
 Run: python3 -m unittest discover -s scripts/tests -p 'test_adapters.py' -v
 """
@@ -112,7 +112,7 @@ class EventTest(unittest.TestCase):
 
 
 class HookFileTest(unittest.TestCase):
-    """What the installer writes into each CLI's hook file: a change here is a new Codex /hooks approval."""
+    """What scripts/write_hooks.py writes into each CLI's hook file: a change here is a new Codex /hooks approval."""
 
     def test_the_matchers_the_kinds_and_the_times_are_the_ones_the_hook_files_hold(self):
         self.assertEqual(agent_hooks.MATCHERS, {

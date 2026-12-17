@@ -209,7 +209,7 @@ def run(args):
         if not repo.ahead:
             raise Stop(f'ship-pr: nothing to ship: no commits ahead of origin/{repo.base} and no PR for {work}')
         if not (args.title and args.body_file):
-            raise Stop(f'ship-pr: no PR for {work} yet; pass --title and --body-file (matt-pr skill; pr without agent-setup)')
+            raise Stop(f'ship-pr: no PR for {work} yet; pass --title and --body-file (matt-pr skill)')
         if not os.path.isfile(args.body_file):
             raise Stop(f'ship-pr: body file not found: {args.body_file}')
     step('checks', checks(top, dry, args.no_checks))
@@ -241,7 +241,7 @@ def configure(parser):
     parser.add_argument('--work', metavar='<type>/<slug>',
                         help='the branch to ship as, when the worktree is named something else (made by claude -w or a subagent)')
     parser.add_argument('--title', help='the PR title, when no PR is open for the work (not for a PR fix)')
-    parser.add_argument('--body-file', help='the PR body (matt-pr skill; pr without agent-setup), when no PR is open for the work')
+    parser.add_argument('--body-file', help='the PR body (matt-pr skill), when no PR is open for the work')
 
 
 def main(argv=None):

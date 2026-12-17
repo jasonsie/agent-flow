@@ -22,9 +22,8 @@ sys.path.insert(0, str(ROOT / 'lib'))
 import adapters  # noqa: E402
 import features  # noqa: E402
 
-# Code outside a feature folder that is a feature,
-# and the installer, whose apps are declarations (spec #191).
-FEATURE_FILES = ('scripts/cloud_session.py', 'lib/installer')
+# Feature code no feature.json leads to: the status line has no hook and no command of its own.
+FEATURE_FILES = ('features/statusline',)
 # (file, the string) -> why it may stay. A reason says what the string is, in a sentence.
 ALLOWED = {
     ('features/herdr-title/scripts/herdr_title.py', 'claude'):

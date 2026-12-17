@@ -86,8 +86,7 @@ Known limits, not bugs:
 ## A label is missing
 
 Check in this order: the session runs outside a Herdr pane; the CLI is Antigravity, which has no hook for a submitted
-prompt; the hooks are not installed (`npx github:jasonsie/agent-flow#v<installer version in config.json> check`, in
-your config folder, lists what is pending; `herdr-title` has to be in its `features`) or Codex's are not approved in
+prompt; the plugin is not installed or is switched off (the agent's own plugin list says) or Codex's hooks are not approved in
 `/hooks` (until then a Codex stop reads a bare `› wait`); Herdr's sidebar rows lack `state_text` (set up below); the
 session has had no typed prompt since it started; the session is a tmux teammate or a headless run, which never label
 a pane. A label that shows but never gets its type, or whose turn end stays `› run`, may lack `claude`: every
@@ -123,8 +122,7 @@ spaces and agents for more.
 
 ## Change the types, the words or what decides them
 
-Edit `labels.json` in the agent-flow repo, in a worktree of its own;
-`tests/test_herdr_title.py` checks the file, every label within 22 columns included. The
+Edit `features/herdr-title/labels.json` in the agent-flow repo, in a worktree of its own;
+`tests/test_herdr_title.py` beside it checks the file, every label within 22 columns included. The
 color rules in the user's Herdr config (above) repeat the label's words (`› done`, `wait`, `run`...): a
-renamed word changes both places. The hook reads the config on every call, so a change is live once the main checkout
-has it.
+renamed word changes both places. The hook reads the file on every call, so a change is live once the plugin is updated.

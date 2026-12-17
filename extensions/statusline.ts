@@ -9,9 +9,8 @@
 // features/statusline/tests/statusline_cases.json, as statusline.py does, which keeps the two renderers in step.
 // The extension gathers the facts: what is slow (git, the worktree record) once per session and per
 // branch change, the rest from Pi's context per frame. Pi sends no rate-limit windows, so line 3
-// shows the cost alone. Linked into ~/.pi/agent/extensions/ by
-// lib/installer/core.py, beside the hooks extension (extensions/hooks.ts); the two never import
-// each other.
+// shows the cost alone. Pi loads it from the plugin, beside the hooks
+// extension (extensions/hooks.ts); the two never import each other.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -36,7 +35,7 @@ export type Paint = (role: string, text: string) => string;
 export type Options = { now: number; tzMinutes: number; width?: number; paint: Paint };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-// statusline.py's colour roles, in the theme's tokens (spec #164, decision 6).
+// statusline.py's colour roles, in the theme's tokens.
 const THEME_TOKENS: Record<string, string> = {
   dir: "mdLink", git: "success", model: "accent", detail: "muted", version: "dim",
   ctx: "success", ctx_warn: "warning", ctx_crit: "error", limits: "warning", cost: "warning",
@@ -134,7 +133,7 @@ function truncate(text: string, width: number): string {
 const plainPaint: Paint = (_role, text) => text;
 
 // Line 1, narrowed by dropping, in order: version, session name, route (and the routed model); then
-// the folder shortened from the left one segment at a time (spec #164, decision 7); then, when the
+// the folder shortened from the left one segment at a time; then, when the
 // folder's last part is the branch's work name, the folder alone (decision 11: named once).
 function placeFits(facts: Facts, width: number): Facts {
   let narrowed = { ...facts, version: "" };

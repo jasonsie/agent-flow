@@ -143,7 +143,7 @@ uncommitted`.
 
 ## Claude's own worktrees
 
-The installer adds Claude Code `WorktreeCreate` and `WorktreeRemove` hooks (Claude Code only;
+The plugin adds Claude Code `WorktreeCreate` and `WorktreeRemove` hooks (Claude Code only;
 no other CLI has them). `claude -w <name>`, `EnterWorktree` with a name and a subagent's
 `isolation: worktree` then ask the guard for the worktree:
 

@@ -17,7 +17,7 @@ in PR n's own worktree (below). Each step is skipped when done.
 
 A bare "approve" names no PR: take the one this conversation shipped, else ask which. In a repo
 whose flow is off, "approve" of uncommitted work on a branch is the review: commit it
-(`small-commits`), write the PR body (the `matt-pr` skill; `pr` in an install without agent-setup), run `agent-flow git push`, then `agent-flow git pr
+(`small-commits`), write the PR body (the `matt-pr` skill; `pr` in Matt Pocock's own plugin), run `agent-flow git push`, then `agent-flow git pr
 --title "<title>" --body-file <file>`, and land the PR it prints with `approve <n>`.
 
 Run in the linked worktree that holds the work, it leaves only the archive tag: the branch deleted

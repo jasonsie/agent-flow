@@ -1,12 +1,12 @@
 """features: the programs this repo runs, found by their folders, each described by its feature.json.
 
 A feature is a program this repo runs: in a session, beside one, on a schedule or in CI. Its folder
-holds its code, its tests, its skills and its declaration, feature.json; a folder that holds one is
-a feature, and it is on. Nothing lists the features anywhere else: the installer (lib/installer/
-core.py) and the door (lib/door.py) both find them here, in features/<name>/.
+holds its code, its tests and its declaration, feature.json; a folder that holds one is a feature, and
+it is on. Nothing lists the features anywhere else: the door (lib/door.py), the command table
+(lib/commands.py) and scripts/write_hooks.py find them here, in features/<name>/.
 
 The declaration, checked strictly: an unknown key, a CLI the hook formats do not know, or an event a
-CLI does not hand over stops the install and the door, and the error names the file.
+CLI does not hand over stops the door, and the error names the file.
 
   {"version": 1,
    "cloud": false,                          whether a cloud session runs the feature's hooks

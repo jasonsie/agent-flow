@@ -9,7 +9,7 @@ For the agent, once its task is done and committed in the worktree `agent-flow w
 <type>/<slug>` made. The person then reviews the PR and says "approve <n>" (`approve` skill).
 
 1. **Commit** per the `small-commits` skill. Nothing tracked may be left uncommitted.
-2. **Write the PR body** per the `matt-pr` skill (`pr` in an install without agent-setup) to a file in the scratchpad; pick a
+2. **Write the PR body** per the `matt-pr` skill (`pr` in Matt Pocock's own plugin) to a file in the scratchpad; pick a
    `type(scope): outcome` title.
 3. **Run, from inside the worktree**, `agent-flow ship-pr --dry-run --title "<title>" --body-file
    <file>`, read the plan, then the same without `--dry-run`.

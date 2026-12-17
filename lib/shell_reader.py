@@ -30,7 +30,7 @@ Not read: `<(...)`, `eval`, functions and aliases, and a script piped in
 (`cat <<EOF | bash`).
 
 A scanner of its own, not shlex: shlex has no heredocs and no newlines, and raises on a stray
-apostrophe, which is how a heredoc's text ended up read as commands (#82, #48).
+apostrophe, which is how a heredoc's text ended up read as commands.
 Python 3.11+, stdlib only.
 """
 from __future__ import annotations

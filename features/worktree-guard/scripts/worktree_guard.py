@@ -215,7 +215,7 @@ def alive(claim):
     if not claim.get('started'):
         return True
     # Only a start time ps reads and that differs proves the pid was reused; a failed read is no
-    # evidence of reuse, and treating it as one makes a running owner look dead (#340).
+    # evidence of reuse, and treating it as one makes a running owner look dead.
     now = started(pid)
     return not now or now == claim['started']
 

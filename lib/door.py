@@ -1,7 +1,7 @@
 """door: `agent-flow hook <kind> --cli <cli>`, the one hook call that serves every feature.
 
 Every CLI reaches the features through this door. The hook files of Claude Code, Codex and
-Antigravity hold one entry per event that runs it (lib/hook_entries.py says how they look), Pi's
+Antigravity hold one entry per event that runs it (scripts/write_hooks.py writes them), Pi's
 extension (extensions/hooks.ts) sends it each event, and a cloud session's project hooks
 (.claude/settings.json) call it too. It reads the CLI's hook input once, then runs, in this one
 process and in the features' order (lib/features.py), every feature whose feature.json wants the
@@ -19,7 +19,7 @@ entry: Codex trusts each entry by its hash and asks for an approval whenever one
 is rendered in the CLI's own shape (scripts/agent_hooks.py). In a cloud session only the features
 whose declaration says cloud run.
 
-Time: each CLI gives a call so long (agent_hooks.TIMEOUTS, which the installer writes into the entry;
+Time: each CLI gives a call so long (agent_hooks.TIMEOUTS, which stands in the hook entry;
 Codex allows SessionEnd and Interrupt 3 s at most), and the door answers within it. A feature gets its
 budget or what is left of the call's time less MARGIN (for starting, answering and exiting), whichever
 is less. An alarm (SIGALRM) keeps it: Overrun is raised inside the feature, so a blocking wait (a git

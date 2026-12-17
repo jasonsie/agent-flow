@@ -97,7 +97,7 @@ class GitChangesTest(unittest.TestCase):
         self.assertEqual(guard.git_changes('cd a; cd b && git add .'), ['a/b'])
         self.assertEqual(guard.git_changes('cd a | git commit'), [''])  # a pipe forgets the cd
 
-    def test_a_heredocs_text_is_no_git_command_and_its_pipes_forget_no_cd(self):  # #82
+    def test_a_heredocs_text_is_no_git_command_and_its_pipes_forget_no_cd(self):
         text = "| a | b |\n8. git commit --allow-empty -m probe\n"
         self.assertEqual(guard.git_changes(f"cd /elsewhere && cat > f <<'EOF'\n{text}EOF"), [])
         self.assertEqual(guard.git_changes(f"cd sub && cat <<'EOF'\n{text}EOF\ngit commit -m x"), ['sub'])
@@ -148,7 +148,7 @@ class GuardCallsTest(unittest.TestCase):
 
 
 class AliveTest(unittest.TestCase):
-    """Whether a recorded owner still runs: its pid, and its start time when ps can tell (#340)."""
+    """Whether a recorded owner still runs: its pid, and its start time when ps can tell."""
 
     def owner(self, pid, started):
         return {'session': 's', 'cli': 'claude', 'pid': pid, 'started': started}
@@ -217,7 +217,7 @@ class Repo(unittest.TestCase):
 
 
 class HeredocTextTest(Repo):
-    """#82: a shell call that writes a file whose heredoc text mentions the git commit command,
+    """A shell call that writes a file whose heredoc text mentions the git commit command,
     sent through the door to the guard and the commit gate both."""
     TEXT = "| a | b |\n8. git commit --allow-empty -m probe\n"
 
@@ -831,7 +831,7 @@ class StackedTest(OriginRepo):
 
 
 class CapTest(OriginRepo):
-    """No new worktree while the repo holds the limit of ones not shipped (#249)."""
+    """No new worktree while the repo holds the limit of ones not shipped."""
 
     def setUp(self):
         super().setUp()
@@ -1058,7 +1058,7 @@ CLIS = ('claude', 'codex', 'pi', 'agy')
 
 
 class HomeTargetTest(Repo):
-    """A `-C` or `cd` target named with ~ or $HOME is judged where it is, not as a folder of this repo (#284)."""
+    """A `-C` or `cd` target named with ~ or $HOME is judged where it is, not as a folder of this repo."""
 
     def setUp(self):
         super().setUp()
@@ -1130,7 +1130,7 @@ class LiveWorktrees(OriginRepo):
 
 class ForcedRemovalTest(LiveWorktrees):
     """`worktree rm --force` on another live session's worktree, or one holding uncommitted
-    files, is the person's (#283); an agent's own and an unowned one with only commits stay its."""
+    files, is the person's; an agent's own and an unowned one with only commits stay its."""
 
     def test_another_live_sessions_worktree_is_refused_in_every_cli(self):
         for cli in CLIS:
@@ -1223,7 +1223,7 @@ class ForcedRemovalTest(LiveWorktrees):
 
 
 class UnreadWrappersTest(LiveWorktrees):
-    """`env -C`, `eval`, `xargs` and backticks hide a worktree command or a git write from the guard (#288)."""
+    """`env -C`, `eval`, `xargs` and backticks hide a worktree command or a git write from the guard."""
 
     def refused(self, reply, *words):
         text = json.dumps(reply)
@@ -1268,7 +1268,7 @@ class UnreadWrappersTest(LiveWorktrees):
 
 class RawRemovalTest(LiveWorktrees):
     """`git worktree remove` and a recursive `rm` of a linked worktree skip
-    `worktree rm`'s checks, so an agent gets a line naming the command instead (#288)."""
+    `worktree rm`'s checks, so an agent gets a line naming the command instead."""
 
     def refused(self, command, cli='claude', cwd=None):
         reply = self.say(cli, command, cwd=cwd)
@@ -1314,7 +1314,7 @@ class RawRemovalTest(LiveWorktrees):
 
 class ZshTildeTest(LiveWorktrees):
     """zsh expands `~\\/x`, `~"/x"` and `~$USER`, bash and the reader do not: next to a worktree
-    command, a git write or an rm, such a `~` is refused rather than guessed (#288)."""
+    command, a git write or an rm, such a `~` is refused rather than guessed."""
 
     def test_a_tilde_zsh_expands_is_refused_beside_a_command_the_guard_judges(self):
         outside = self.repo.parent
@@ -1349,7 +1349,7 @@ class ZshTildeTest(LiveWorktrees):
 
 class ScopedRemovalTest(LiveWorktrees):
     """Only a worktree the guard made, or another session works in, is guarded from a raw removal;
-    Claude's own `.claude/worktrees/agent-x` and a folder named .claude elsewhere are not (#293)."""
+    Claude's own `.claude/worktrees/agent-x` and a folder named .claude elsewhere are not."""
 
     def make(self, name):
         git(self.repo, 'worktree', 'add', '-q', '-b', f'worktree-{name}', str(self.linked(name)))  # Claude's own shape: no sidecar
@@ -1430,7 +1430,7 @@ class ScopedRemovalTest(LiveWorktrees):
 
 
 class XargsRmTest(LiveWorktrees):
-    """A recursive rm fed by xargs is refused only where it can reach a guarded worktree (#293)."""
+    """A recursive rm fed by xargs is refused only where it can reach a guarded worktree."""
 
     def test_common_cleanups_pass_everywhere(self):
         for cwd in (self.repo, self.linked('fix-free'), self.repo.parent):
@@ -1451,7 +1451,7 @@ class XargsRmTest(LiveWorktrees):
 
 
 class WrapperOptionsTest(LiveWorktrees):
-    """`timeout 5 rm -rf ...` and `nice -n 5 ...` run the command after the wrapper's own options (#293)."""
+    """`timeout 5 rm -rf ...` and `nice -n 5 ...` run the command after the wrapper's own options."""
 
     def test_a_wrapper_with_options_does_not_hide_its_command(self):
         for wrapper in ('timeout 5', 'timeout -s KILL 5', 'timeout --signal=KILL -k 2 5', 'gtimeout 60', 'nice', 'nice -n 5',
@@ -1474,7 +1474,7 @@ class WrapperOptionsTest(LiveWorktrees):
 
 class BrokenWorktreeTest(LiveWorktrees):
     """git cannot read a worktree whose `.git` is gone: it answers for the main checkout, which hides the
-    worktree's files and commits. Only a person removes such a worktree, with --force (#293)."""
+    worktree's files and commits. Only a person removes such a worktree, with --force."""
 
     def broken(self, name='fix-free', file=True, commit=False):
         linked = self.linked(name)
@@ -1559,7 +1559,7 @@ class BrokenWorktreeTest(LiveWorktrees):
 
 
 class MoreSpellingsTest(LiveWorktrees):
-    """mv's later names, globs and braces, and more wrappers do not slip a raw removal past (#303)."""
+    """mv's later names, globs and braces, and more wrappers do not slip a raw removal past."""
 
     def refused(self, *commands):
         for command in commands:
@@ -2259,7 +2259,7 @@ class PrTest(OriginRepo):
 
     def test_the_session_keeps_the_worktree_when_ps_cannot_read_its_start_time_then(self):
         self.announce('claude', 'sess')
-        with patch.object(guard, 'started', return_value=''):  # ps failing under load, as in #340
+        with patch.object(guard, 'started', return_value=''):  # ps failing under load
             self.assertEqual(self.pr()[0], 0)
         claim = guard.read_claim(guard.claim_file(self.linked('feat-thing')))
         self.assertEqual((claim or {}).get('session'), 'sess')
