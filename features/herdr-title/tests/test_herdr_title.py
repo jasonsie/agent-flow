@@ -150,6 +150,12 @@ class CertainTest(Sandbox):
             self.hook('prompt', session=f's{session}', prompt=prompt)
         self.assertEqual([self.labels(call) for call in self.calls('herdr')], [GRILL, GRILL])
 
+    def test_onboard_gets_the_same_type_under_its_agent_setup_name(self):
+        # agent-setup installs it as affaan-m-onboard; this repo's installer as onboard
+        for session, prompt in enumerate(('/onboard', '/affaan-m-onboard')):
+            self.hook('prompt', session=f's{session}', prompt=prompt)
+        self.assertEqual([self.labels(call)['working'] for call in self.calls('herdr')], ['explain › run'] * 2)
+
     def test_approve_alone_or_with_a_pr_number_is_a_command(self):
         for session, prompt in enumerate(('approve', 'Approve 57', 'approve #57.', ' ship it ')):
             self.hook('prompt', session=f's{session}', prompt=prompt)
