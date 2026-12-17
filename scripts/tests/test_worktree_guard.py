@@ -985,8 +985,10 @@ class CapTest(OriginRepo):
     def test_an_agent_cannot_pass_the_cap_in_any_cli(self):
         refused = ('agent-flow worktree new fix/d --over-cap', 'agent-flow worktree new --over-cap fix/d',
                    'cd /x && agent-flow worktree pr 7 --over-cap', "bash -c 'agent-flow worktree new a/b --over-cap'",
-                   'python3 features/worktree-guard/scripts/worktree_guard.py new a/b --over-cap')
-        allowed = ('agent-flow worktree new fix/d', 'agent-flow worktree new fix/d && echo --over-cap',
+                   'python3 features/worktree-guard/scripts/worktree_guard.py new a/b --over-cap',
+                   'bash ~/.local/bin/agent-flow worktree new a/b --over-cap',
+                   'python3 lib/commands.py worktree new a/b --over-cap')
+        allowed = ('agent-flow worktree new fix/d', 'bash ~/.local/bin/agent-flow worktree new fix/d', 'agent-flow worktree new fix/d && echo --over-cap',
                    'echo agent-flow worktree new fix/d --over-cap')
         for command in refused:
             self.assertTrue(guard.person_only(command), command)

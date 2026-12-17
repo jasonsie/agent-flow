@@ -151,6 +151,8 @@ UNREADABLE = "xargs would give rm --force names the guard cannot read: run it di
 OVER_CAP = '--over-cap'  # the option of `new` and `pr` that only a person gives
 SEPARATORS = frozenset(';&|()\n')
 GUARD_NAMES = frozenset(('worktree-guard', 'worktree_guard', 'worktree-guard.py', 'worktree_guard.py'))
+COMMAND_NAMES = frozenset(('agent-flow', 'commands.py'))  # bin/agent-flow, and what it starts
+SHELLS = frozenset(('bash', 'sh', 'zsh', 'dash'))
 GIT_VALUED = frozenset(('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env'))  # git options with a value
 CONFIG_READS = frozenset(('--get', '--get-all', '--get-regexp', '--get-urlmatch', '--get-color', '--get-colorbool',
                           '-l', '--list', 'get', 'list'))  # a `git config` that only reads
@@ -474,8 +476,9 @@ def commands_in(command):
 
 def program_runs(argv, tail, folder):
     """[(name, arguments, folder)] for one command: itself, or what `eval` or `xargs` runs."""
-    while argv and Path(argv[0]).name.startswith('python'):
-        argv = argv[1:]  # python3 script.py: the command is the script
+    while argv and (Path(argv[0]).name.startswith('python')
+                    or Path(argv[0]).name in SHELLS and argv[1:2] and not argv[1].startswith('-')):
+        argv = argv[1:]  # python3 script.py, bash script: the command is the script
     if not argv:
         return []
     name = Path(argv[0]).name
@@ -499,7 +502,7 @@ def guard_runs(command):
     """`guard_calls`, each with the folder it runs in (see `commands_in`)."""
     found = []
     for name, rest, folder in commands_in(command):
-        if name == 'agent-flow':
+        if name in COMMAND_NAMES:
             if rest[:1] == ['worktree'] and rest[1:2]:
                 found.append((rest[1], rest[2:], folder))
         elif name in GUARD_NAMES and rest[:1]:
