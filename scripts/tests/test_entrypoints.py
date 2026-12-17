@@ -81,7 +81,8 @@ class PythonLinkTest(unittest.TestCase):
         self.assertTrue(os.path.samefile(self.link, sys.executable))
 
     def test_an_unfit_python3_is_passed_over_for_a_named_version(self):
-        self.python('python3', 'exit 1')
+        for name in ('python3', 'python3.14', 'python3.13'):  # the newer ones too: /usr/bin may hold a fit one
+            self.python(name, 'exit 1')
         self.python('python3.12')
         self.hook()
         self.assertTrue(os.path.samefile(self.link, sys.executable))
