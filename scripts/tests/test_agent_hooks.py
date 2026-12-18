@@ -27,7 +27,7 @@ def raw(cli, session='s1', tool='', **extra):
 class ReadTest(unittest.TestCase):
     def test_each_cli_input_becomes_one_event(self):
         for cli, edit, other in (('claude', 'Edit', 'Read'), ('codex', 'apply_patch', 'Bash'),
-                                 ('agy', 'write_to_file', 'view_file'), ('pi', 'edit', 'read')):
+                                 ('agy', 'write_file', 'read_file'), ('pi', 'edit', 'read')):
             event = agent_hooks.read(cli, 'tool', raw(cli, tool=edit))
             self.assertEqual((event.cli, event.kind, event.session, event.folder, event.tool, event.edit),
                              (cli, 'tool', 's1', '/w', edit, True), cli)
@@ -122,8 +122,8 @@ class PreReplyTest(unittest.TestCase):
             self.assertIsNone(agent_hooks.render(cli, 'pre', None))
         self.assertEqual(agent_hooks.render('agy', 'pre', None), {'decision': 'allow'})
         self.assertEqual(agent_hooks.render('agy', 'pre', Deny('busy')), {'decision': 'deny', 'reason': 'busy'})
-        self.assertEqual(agent_hooks.render('agy', 'pre', Rewrite({'Cwd': '/l'}, 'moved')),
-                         {'decision': 'allow', 'overwrite': {'Cwd': '/l'}, 'reason': 'moved'})
+        self.assertEqual(agent_hooks.render('agy', 'pre', Rewrite({'Path': '/l'}, 'moved')),
+                         {'decision': 'allow', 'overwrite': {'Path': '/l'}, 'reason': 'moved'})
         self.assertEqual(agent_hooks.render('pi', 'pre', Deny('busy')), {'block': True, 'reason': 'busy'})
         self.assertEqual(agent_hooks.render('pi', 'pre', Rewrite({'path': '/l/a'})), {'input': {'path': '/l/a'}})
         self.assertEqual(agent_hooks.render('pi', 'pre', Note('n')), {'note': 'n'})
@@ -166,9 +166,10 @@ class PreReplyTest(unittest.TestCase):
         event = agent_hooks.read('claude', 'pre', {'session_id': 's', 'tool_name': 'Bash',
                                                     'tool_input': {'command': 'ls'}})
         self.assertEqual((event.action, event.tool_input, event.pid), ('shell', {'command': 'ls'}, None))
-        event = agent_hooks.read('agy', 'pre', {'conversationId': 'a', 'toolCall': {'name': 'view_file',
-                                                'args': {'AbsolutePath': '/w/x'}}})
-        self.assertEqual((event.action, event.tool_input), ('read', {'AbsolutePath': '/w/x'}))
+        event = agent_hooks.read('agy', 'pre', {'conversationId': 'a', 'toolCall': {'name': 'read_file',
+                                                'args': {'Path': '/w/x'}}})
+        self.assertEqual((event.action, event.tool_input), ('read', {'Path': '/w/x'}))
+        self.assertEqual(agent_hooks.read('agy', 'pre', {'cwd': '/w/sub', 'workspacePaths': ['/w']}).folder, '/w/sub')
         self.assertEqual(agent_hooks.read('pi', 'pre', {'session_id': 'p', 'tool_name': 'write', 'pid': 42}).pid, 42)
         self.assertIsNone(agent_hooks.read('pi', 'pre', {'pid': True}).pid)
 

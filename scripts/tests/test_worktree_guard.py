@@ -200,7 +200,7 @@ class Repo(unittest.TestCase):
             data = {'tool_name': 'edit', 'tool_input': {'path': path}}
         else:
             return self.run_hook('agy', {'conversationId': session, 'workspacePaths': [str(self.repo)], 'pid': pid,
-                                         'toolCall': {'name': 'replace_file_content', 'args': {'TargetFile': absolute}}})
+                                         'toolCall': {'name': 'edit_file', 'args': {'Path': absolute}}})
         return self.run_hook(cli, {'session_id': session, 'cwd': str(self.repo), 'pid': pid, **data})
 
     def shell(self, cli, session, pid, command):
@@ -1000,7 +1000,7 @@ class CapTest(OriginRepo):
             self.assertIn('for a person', json.dumps(reply), cli)
         reply = self.run_hook('agy', {'conversationId': 's', 'workspacePaths': [str(self.repo)], 'pid': ME,
                                      'toolCall': {'name': 'run_command',
-                                                  'args': {'CommandLine': refused[0], 'Cwd': str(self.repo)}}})
+                                                  'args': {'CommandLine': refused[0]}}})
         self.assertIn('for a person', json.dumps(reply))
 
     def test_claudes_own_worktree_is_refused_too_but_one_already_there_is_given_again(self):
@@ -1124,7 +1124,7 @@ class LiveWorktrees(OriginRepo):
         cwd = str(cwd or self.repo)
         if cli == 'agy':
             return self.run_hook('agy', {'conversationId': session, 'workspacePaths': [cwd], 'pid': PARENT,
-                                         'toolCall': {'name': 'run_command', 'args': {'CommandLine': command, 'Cwd': cwd}}})
+                                         'toolCall': {'name': 'run_command', 'args': {'CommandLine': command}}})
         return self.run_hook(cli, {'session_id': session, 'cwd': cwd, 'pid': PARENT,
                                    'tool_name': 'Bash' if cli in ('claude', 'codex') else 'bash',
                                    'tool_input': {'command': command}})
@@ -1139,7 +1139,7 @@ class ForcedRemovalTest(LiveWorktrees):
             reply = self.rm(cli, 'fix-live') if cli != 'agy' else self.run_hook('agy', {
                 'conversationId': 'mine', 'workspacePaths': [str(self.repo)], 'pid': PARENT,
                 'toolCall': {'name': 'run_command', 'args': {
-                    'CommandLine': f'agent-flow worktree rm fix-live --force --repo {self.repo_q}', 'Cwd': str(self.repo)}}})
+                    'CommandLine': f'agent-flow worktree rm fix-live --force --repo {self.repo_q}'}}})
             self.assertIn('fix-live belongs to claude session other', json.dumps(reply), cli)
             self.assertIn('for a person', json.dumps(reply), cli)
         self.assertTrue(self.linked('fix-live').is_dir())
@@ -1636,7 +1636,7 @@ class BoundTest(OriginRepo):
         if cli == 'agy':
             return self.run_hook('agy', {'conversationId': session, 'workspacePaths': [str(self.repo)], 'pid': pid,
                                          'toolCall': {'name': 'run_command',
-                                                      'args': {'CommandLine': command, 'Cwd': str(self.repo)}}})
+                                                      'args': {'CommandLine': command}}})
         return self.shell(cli, session, pid, command)
 
     def new(self, cli, session, pid, name):
@@ -1680,7 +1680,7 @@ class BoundTest(OriginRepo):
             elif cli == 'pi':
                 self.assertEqual(aimed['input']['path'], str(linked / 'a.txt'))
             else:
-                self.assertEqual(aimed['overwrite']['TargetFile'], str(linked / 'a.txt'))
+                self.assertEqual(aimed['overwrite']['Path'], str(linked / 'a.txt'))
             inside = self.edit(cli, session, ME, path=f'.claude/worktrees/fix-{cli}/a.txt')
             self.assertTrue(self.plain(cli, inside), (cli, inside))
         self.assertEqual(git(self.repo, 'status', '--porcelain'), '')
@@ -1709,8 +1709,8 @@ class BoundTest(OriginRepo):
         self.new('agy', 'eeee5555', PARENT, 'fix/a')
         view = self.run_hook('agy', {'conversationId': 'eeee5555', 'workspacePaths': [str(self.repo)], 'pid': PARENT,
                                      'toolCall': {'name': 'run_command',
-                                                  'args': {'CommandLine': 'ls', 'Cwd': str(self.repo)}}})
-        self.assertEqual(view['overwrite']['Cwd'], str(self.linked('fix-a')))
+                                                  'args': {'CommandLine': 'ls'}}})
+        self.assertEqual(view['overwrite']['CommandLine'], f"cd '{self.linked('fix-a')}' && ls")
 
     def test_a_session_that_names_the_repo_through_a_symlink_is_steered_too(self):
         alias = self.repo.parent / 'alias'
@@ -1813,7 +1813,7 @@ class FlowTest(Repo):
         if cli == 'agy':
             return self.run_hook('agy', {'conversationId': 'ee', 'workspacePaths': [str(self.repo)], 'pid': ME,
                                          'toolCall': {'name': 'run_command',
-                                                      'args': {'CommandLine': command, 'Cwd': str(self.repo)}}})
+                                                      'args': {'CommandLine': command}}})
         return self.shell(cli, 'ee', ME, command)
 
     def second_repo(self):
@@ -1934,8 +1934,8 @@ class FlowTest(Repo):
         self.assertIsNone(self.run_hook('pi', {'session_id': 'dddd4444', 'cwd': str(self.repo), 'pid': ME,
                                                'tool_name': 'read', 'tool_input': {'path': 'a.txt'}}))
         view = self.run_hook('agy', {'conversationId': 'eeee5555', 'workspacePaths': [str(self.repo)], 'pid': ME,
-                                     'toolCall': {'name': 'view_file',
-                                                  'args': {'AbsolutePath': str(self.repo / 'a.txt')}}})
+                                     'toolCall': {'name': 'read_file',
+                                                  'args': {'Path': str(self.repo / 'a.txt')}}})
         self.assertEqual(view, {'decision': 'allow'})
 
     def test_a_repo_that_is_switched_off_again_claims_and_says_nothing(self):
@@ -2223,7 +2223,7 @@ class PrTest(OriginRepo):
         if cli == 'agy':
             return self.run_hook('agy', {'conversationId': session, 'workspacePaths': [str(self.repo)], 'pid': ME,
                                          'toolCall': {'name': 'run_command',
-                                                      'args': {'CommandLine': command, 'Cwd': str(self.repo)}}})
+                                                      'args': {'CommandLine': command}}})
         return self.shell(cli, session, ME, command)
 
     def test_it_fetches_and_makes_a_worktree_on_the_branch_tip_named_after_it(self):

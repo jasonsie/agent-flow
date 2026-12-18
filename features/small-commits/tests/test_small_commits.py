@@ -141,7 +141,7 @@ class Repo(unittest.TestCase):
         cwd = str(cwd or self.repo)
         if cli == 'agy':
             data = {'conversationId': session, 'workspacePaths': [cwd],
-                    'toolCall': {'name': 'run_command', 'args': {'CommandLine': command, 'Cwd': cwd}}}
+                    'toolCall': {'name': 'run_command', 'args': {'CommandLine': command}}}
         else:
             tool = 'Bash' if cli in ('claude', 'codex') else 'bash'
             data = {'session_id': session, 'cwd': cwd, 'tool_name': tool, 'tool_input': {'command': command}}

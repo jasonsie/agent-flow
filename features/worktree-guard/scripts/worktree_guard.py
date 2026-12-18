@@ -1158,7 +1158,7 @@ def route(event, state, table=None):
         steered = steer(event, moved)
         if steered is not None:
             folder = event.folder
-            if event.action == 'shell' and not event.adapter.takes_folder:  # it now starts with `cd <linked>`
+            if event.action == 'shell':  # it now starts with `cd <linked>`
                 here = into(os.path.normpath(event.command_folder), moved)
                 folder = str(here) if here else folder
             event = replace(event, tool_input=steered, folder=folder)
