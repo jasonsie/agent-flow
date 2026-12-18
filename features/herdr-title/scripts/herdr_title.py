@@ -52,8 +52,8 @@ When the session ends the labels and the need token come off. The types, the wor
 words, the skills and the model's instruction are labels.json's, read on every call;
 tests/test_herdr_title.py checks the file. The CLIs' hook formats live in the repo's
 scripts/agent_hooks.py. Their transcripts are read by the daily-log plugin's agent_sessions, from
-the checkout the plugins step keeps; without it a stop sees no usage-limit note and the model no
-last reply, and the labels work with less.
+the plugin that the ~/.local/bin/daily-log link leads to; without it a stop sees no usage-limit note
+and the model no last reply, and the labels work with less.
 
 Rows that need the user go on top. A row that waits for an answer, failed, or got no verdict
 from the model (a bare wait) carries the pane token `need` until a report or the session's end
