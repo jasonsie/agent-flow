@@ -1,6 +1,6 @@
 {
   "name": "agent-flow",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0",
   "description": "Working rules for coding agents, enforced by hooks: each task in its own git worktree, small explained commits, and commands that ship and land a pull request. Also Herdr labels and a status line.",
   "private": true,
   "license": "MIT",
