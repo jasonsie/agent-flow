@@ -61,7 +61,8 @@ or claimed; a linked worktree elsewhere (Codex's or Antigravity's app makes them
 files that a file-edit tool writes without a worktree (`worktree-guard.inPlace`; `*` crosses `/`; never
 `.git` or `.claude`). Such an edit passes the first-edit gate, claims nothing and is never steered into
 the session's worktree. Git commands that change the main checkout stay gated: a tool built for in-place
-work commits from its own script. An agent never sets the paths.
+work lands those files from its own script, through `agent-flow land`, once the person has approved them.
+An agent never sets the paths.
 
 ## Name the work (first edit, repo on)
 

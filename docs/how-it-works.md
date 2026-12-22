@@ -107,6 +107,7 @@ features/git/                          the code; each step's skill is skills/<na
   prune-branch/  base pulled; branch deleted here and on origin; then its worktree
   approve/       PR n landed: approve-pr, archive-tag, merge-pr, prune-branch, in that order
   ship-pr/       an agent's finish: checks, push as <type>/<slug>, PR, worktree deleted
+  land/          in-place files: committed on the base, then pushed to it or through a merged PR
 ```
 
 - **Steps:** from any session, with no local branch or worktree: reviewer approval, archive tag
@@ -128,6 +129,14 @@ features/git/                          the code; each step's skill is skills/<na
   `<type>/<slug>` (made by `claude -w` or a subagent), unless `--work <type>/<slug>` names the
   branch. In a worktree `worktree pr <n>` made it pushes to that PR's own branch, fast-forward
   only, and opens no PR. It makes no archive tag: `approve <n>` tags the PR's head.
+- **`land`:** for the scripts of tools that edit the main checkout in place, such as a note tool whose
+  user reads the note in an editor before anything is committed. `land commit` makes one commit of
+  exactly the approved files on the base branch; `land push --direct` sends it to origin's base, and
+  `land push --pr <type>/<slug>` pushes it as a new branch, opens the PR and runs `approve`. Nothing
+  leaves the machine before `push`. In a repo whose flow is on it takes only the in-place paths. It has
+  no skill: a tool calls it, reads its JSON, and owns the review. `agent-flow land plan` tells
+  that tool what would stop a landing while the person is still reading. The rules are in the docstring of
+  `features/git/land/scripts/land.py`.
 - **Stacked:** `worktree new <type>/<slug> --on <type>/<slug>` starts from another work's pushed
   branch and records it; `ship-pr` opens the PR against it. `approve` refuses any PR whose base
   is not the default branch; after a merge it points the PRs above at the merged branch's base.

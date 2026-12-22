@@ -20,12 +20,12 @@ The flow, in a repo that is on: a session's first edit stops at the first-edit g
 makes its worktree; it edits, tests and commits there only; ship-pr pushes it as the branch
 <type>/<slug>, opens the PR and deletes the worktree; a change to an open PR starts with `pr <n>`;
 the person lands it with `approve <n>`. Why: sessions working at once never touch each other's
-files, and finished work always ends as a PR. No local branch exists while working, so one piece
+files, and finished work ends as a PR (in-place files excepted, below). No local branch exists while working, so one piece
 of work never has a worktree and a branch at once.
 
 Terms (ship is ship-pr's: features/git/ship-pr/scripts/ship_pr.py):
   main checkout   the repo's own folder, the one the person's editor opens; in a repo that is
-                  on, no agent edits it
+                  on, no agent edits it outside its in-place paths
   worktree        a linked working folder of the repo (git worktree add); the guard's are
                   .claude/worktrees/<type>-<slug>, detached, with no local branch
   work name       <type>/<slug> (fix/prune-worktrees), picked by the agent at its first edit:
@@ -40,8 +40,9 @@ Terms (ship is ship-pr's: features/git/ship-pr/scripts/ship_pr.py):
                   are gated or claimed
   in-place paths  git config --local worktree-guard.inPlace: globs (`*` crosses `/`) of main-
                   checkout files a file-edit tool may write without a worktree, never under .git
-                  or .claude; git commands there are still gated. Only /worktree-flow --in-place
-                  sets them, after the person's yes
+                  or .claude; git commands there are still gated: a tool built for in-place work
+                  lands those files, and no others, with `agent-flow land` once the person has
+                  approved them. Only /worktree-flow --in-place sets them, after the person's yes
   cap             at most ../limits.json's count of worktrees not shipped (nothing pushed,
                   commits on no remote, or uncommitted files; an untouched `pr` checkout does
                   not count): at it `new`, `pr` and Claude Code's WorktreeCreate refuse another.
