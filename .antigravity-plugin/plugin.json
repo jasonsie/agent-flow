@@ -1,7 +1,7 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agent-flow",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Working rules for coding agents, enforced by hooks: each task in its own git worktree, small explained commits, and commands that ship and land a pull request. Also Herdr labels and a status line.",
   "author": {
     "name": "jasonsie"
