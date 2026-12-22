@@ -1,5 +1,5 @@
 """`agent-flow land` through its command line, against real repositories: a main checkout with a space and
-CJK in its path and other people's uncommitted files in it, and a local bare origin.
+CJK in its path and other people's uncommitted files in it, a local bare origin, and fake_gh.py for GitHub.
 Its base branch tracks a remote that does not exist, so a step that forgets to name origin fails.
 Run: python3 scripts/run_tests.py -p test_land.py -v"""
 import fcntl
@@ -25,13 +25,18 @@ class LandCase(unittest.TestCase):
         temp = tempfile.TemporaryDirectory(prefix='land 筆記 ')
         self.addCleanup(temp.cleanup)
         self.root = root = Path(temp.name).resolve()
-        self.repo, self.origin = root / 'main co', root / 'origin.git'
-        self.env = {**os.environ,
+        self.repo, self.origin, self.log = root / 'main co', root / 'origin.git', root / 'calls.log'
+        (root / 'bin').mkdir()
+        gh = root / 'bin/gh'
+        gh.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{ROOT / "scripts/tests/fake_gh.py"}" "$@"\n')
+        gh.chmod(0o755)
+        (root / 'token').touch()
+        self.env = {**os.environ, 'PATH': f'{root / "bin"}{os.pathsep}{os.environ["PATH"]}', 'FAKE_GH': str(root),
                     'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_SYSTEM': '/dev/null',
                     'WORKTREE_GUARD_STATE': str(root / 'state')}
         self.git(root, 'init', '-q', '--bare', '-b', BASE, str(self.origin))
         self.git(root, 'init', '-q', '-b', BASE, str(self.repo))
-        for key, value in (('user.email', 't@example.com'), ('user.name', 'T'),
+        for key, value in (('user.email', 't@example.com'), ('user.name', 'T'), ('approve.reviewer', 'second'),
                            (f'branch.{BASE}.remote', 'upstream'), (f'branch.{BASE}.merge', f'refs/heads/{BASE}')):
             self.git(self.repo, 'config', key, value)
         for name in ('notes/a.md', 'notes/b.md', 'notes/old.md', 'app.json'):
@@ -96,6 +101,9 @@ class LandCase(unittest.TestCase):
 
     def staged(self):
         return self.git(self.repo, 'diff', '--cached', '--name-only')
+
+    def calls(self, prefix=''):
+        return [c for c in self.log.read_text().splitlines() if c.startswith(prefix)] if self.log.exists() else []
 
     def origin_moves(self, name='elsewhere.md', text='from another machine\n'):
         other = self.root / 'other'
@@ -238,10 +246,10 @@ class PushDirectTest(LandCase):
     def test_the_commits_go_straight_to_the_base(self):
         commit = self.commit()
         done = self.ok('push', '--direct', commit)
-        self.assertEqual(done, {'base': BASE, 'commits': [commit], 'rebased': False, 'level': True})
+        self.assertEqual(done, {'base': BASE, 'commits': [commit], 'branch': None, 'pr': None, 'rebased': False, 'level': True})
         self.assertEqual((self.origin_base(), self.head()), (commit, commit))
         self.assertEqual(self.git(self.origin, 'for-each-ref', '--format=%(refname)'), f'refs/heads/{BASE}')
-        self.assertEqual(self.dirty(), self.OTHERS)
+        self.assertEqual((self.calls(), self.dirty()), ([], self.OTHERS))
         self.assertEqual(self.ok('push', '--direct', commit)['commits'], [commit], 'landed already: nothing to do')
 
     def test_a_refused_push_keeps_the_commit_for_the_next_try(self):
@@ -303,9 +311,105 @@ class PushDirectTest(LandCase):
         self.assertEqual((self.head(), self.origin_base()), (commit, self.start))
 
 
+class PushPrTest(LandCase):
+    def with_text(self, *args):
+        body = self.root / 'body.md'
+        body.write_text('What changed.\n')
+        return ('--title', 'docs(notes): add a note', '--body-file', str(body), *args)
+
+    def prs(self):
+        return json.loads((self.root / 'prs.json').read_text())
+
+    def test_it_lands_through_a_reviewed_pull_request_and_leaves_only_the_tag(self):
+        commit = self.commit('notes/new.md', 'new\n')
+        done = self.ok('push', '--pr', 'docs/note-new', *self.with_text(), commit)
+        self.assertEqual(done, {'base': BASE, 'commits': [commit], 'branch': 'docs/note-new',
+                                'pr': 'https://github.com/o/r/pull/7', 'rebased': False, 'level': True})
+        (pr,) = self.prs()
+        self.assertEqual((pr['state'], pr['approved'], pr['title'], pr['body'], pr['headRefOid']),
+                         ('MERGED', ['second'], 'docs(notes): add a note', 'What changed.\n', commit))
+        self.assertEqual(self.git(self.origin, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/tags').split(),
+                         [f'refs/heads/{BASE}', 'refs/tags/archive/note-new'])
+        self.assertEqual(self.head('archive/note-new^{commit}', self.origin), commit)
+        self.assertEqual(self.git(self.repo, 'rev-list', '--parents', '-1', 'HEAD').split()[1:], [self.start, commit])
+        self.assertEqual(self.git(self.repo, 'branch', '--format=%(refname:short)'), BASE)
+        self.assertEqual(self.dirty(), self.OTHERS)
+
+    def test_a_stopped_landing_is_finished_by_the_same_command(self):
+        commit = self.commit('notes/new.md', 'new\n')
+        push = ('push', '--pr', 'docs/note-new', *self.with_text(), commit)
+        for stage in ('review', 'merge'):
+            (self.root / f'fail-{stage}').touch()
+            result = self.refused(*push, why=f'^{stage}: ')
+            self.assertEqual((result['branch'], result['pr']), ('docs/note-new', 'https://github.com/o/r/pull/7'))
+            (self.root / f'fail-{stage}').unlink()
+        self.origin_moves()   # someone else lands meanwhile: the pull request is left as it was reviewed
+        done = self.ok(*push)
+        self.assertEqual((done['commits'], done['rebased'], done['level']), ([commit], False, True))
+        self.assertEqual((len(self.calls('pr create')), self.prs()[0]['approved']), (1, ['second']))
+
+    def test_one_merged_by_hand_is_tidied_up(self):
+        commit = self.commit('notes/new.md', 'new\n')
+        push = ('push', '--pr', 'docs/note-new', *self.with_text(), commit)
+        (self.root / 'fail-review').touch()
+        self.refused(*push, why='^review: ')
+        subprocess.run([str(self.root / 'bin/gh'), 'pr', 'merge', '7', '--merge'], env=self.env, check=True, capture_output=True)
+        self.assertTrue(self.ok(*push)['level'])
+        self.assertEqual(self.git(self.origin, 'for-each-ref', '--format=%(refname)', 'refs/heads'), f'refs/heads/{BASE}')
+        self.assertTrue(self.ok(*push)['level'], 'and once more finds nothing left to do')
+
+    def test_a_closed_pull_request_is_replaced_by_one_from_the_moved_base(self):
+        commit = self.commit('notes/new.md', 'new\n')
+        push = ('push', '--pr', 'docs/note-new', *self.with_text(), commit)
+        self.origin_moves('notes/list.md', 'old list\n')
+        (self.root / 'fail-merge').touch()
+        commit = self.refused(*push, why='^merge: ')['commits'][0]
+        (self.root / 'fail-merge').unlink()
+        self.origin_moves()
+        prs = self.prs()
+        prs[0]['state'] = 'CLOSED'   # what the person does when the pull request can no longer merge
+        (self.root / 'prs.json').write_text(json.dumps(prs))
+        self.git(self.origin, 'update-ref', '-d', 'refs/heads/docs/note-new')
+        done = self.ok(*push[:-1], commit)
+        self.assertEqual((done['rebased'], done['level'], done['pr'][-1]), (True, True, '8'))
+        tags = self.git(self.origin, 'for-each-ref', '--format=%(*objectname)', 'refs/tags/archive').split()
+        self.assertEqual(sorted(tags), sorted([commit, *done['commits']]), 'the first try keeps its tag')
+
+    def test_a_name_used_before_is_dated(self):
+        self.ok('push', '--pr', 'docs/note-new', *self.with_text(), self.commit('notes/new.md', 'new\n'))
+        self.git(self.repo, 'tag', '-d', 'archive/note-new')   # another machine made it
+        second = self.commit('notes/new.md', 'new again\n')
+        self.assertRegex(self.ok('plan', '--own', second, '--pr', 'docs/note-new')['branch'], r'^docs/note-new-\d{8}$')
+        done = self.ok('push', '--pr', 'docs/note-new', *self.with_text(), second)
+        self.assertRegex(done['branch'], r'^docs/note-new-\d{8}$')
+        self.assertEqual((done['pr'], done['level']), ('https://github.com/o/r/pull/8', True))
+        self.assertEqual(self.git(self.origin, 'show', f'{BASE}:notes/new.md'), 'new again')
+
+    def test_what_would_stop_it_later_stops_it_before_the_push(self):
+        commit = self.commit('notes/new.md', 'new\n')
+        self.refused('push', '--pr', 'docs/note-new', commit, why='--title and --body-file')
+        self.refused('push', '--pr', 'note new', *self.with_text(), commit, why='<type>/<slug>')
+        (self.root / 'token').unlink()
+        self.refused('push', '--pr', 'docs/note-new', *self.with_text(), commit, why='^reviewer: no gh token')
+        self.git(self.repo, 'config', '--unset', 'approve.reviewer')
+        self.refused('push', '--pr', 'docs/note-new', *self.with_text(), commit, why='^reviewer: none cached', code=3)
+        self.assertEqual(self.git(self.origin, 'for-each-ref', '--format=%(refname)'), f'refs/heads/{BASE}')
+        (self.root / 'token').touch()
+        self.ok('push', '--pr', 'docs/note-new', *self.with_text('--reviewer', 'second'), commit)
+
+    def test_when_origin_moved_before_the_push_the_pull_request_starts_from_there(self):
+        commit = self.commit('notes/new.md', 'new\n')
+        self.origin_moves()
+        moved = self.origin_base()
+        seen = self.root / 'checked.log'
+        done = self.ok('push', '--pr', 'docs/note-new', '--check', f'git rev-parse HEAD > "{seen}"', *self.with_text(), commit)
+        self.assertEqual((done['rebased'], done['level'], seen.read_text().split()), (True, True, done['commits']))
+        self.assertEqual(self.head(f'{done["commits"][0]}^'), moved)
+
+
 class PlanTest(LandCase):
     def test_it_says_what_a_landing_would_meet_and_changes_nothing(self):
-        clean = {'base': BASE, 'on': BASE, 'ahead': 0, 'behind': 0, 'fetched': True, 'problems': []}
+        clean = {'base': BASE, 'on': BASE, 'ahead': 0, 'behind': 0, 'fetched': True, 'branch': None, 'problems': []}
         self.assertEqual(self.ok('plan', 'notes/a.md'), clean)
         self.git(self.repo, 'config', 'worktree-guard.flow', 'true')
         self.git(self.repo, 'config', '--add', 'worktree-guard.inPlace', 'notes/*')
@@ -313,8 +417,8 @@ class PlanTest(LandCase):
         self.origin_moves()
         self.put('raw/source.md', 'a source\n')
         self.git(self.repo, 'add', 'draft.md')
-        plan = self.ok('plan', 'notes/b.md', 'raw/source.md')
-        self.assertEqual((plan['ahead'], plan['behind']), (1, 1))
+        plan = self.ok('plan', '--pr', 'docs/note-new', 'notes/b.md', 'raw/source.md')
+        self.assertEqual((plan['ahead'], plan['behind'], plan['branch']), (1, 1, 'docs/note-new'))
         for problem in ('origin lacks', 'already staged', r'in-place.*raw/source\.md'):
             self.assertTrue(any(re.search(problem, p) for p in plan['problems']), (problem, plan['problems']))
         self.assertEqual((self.head(), self.staged()), (first, 'draft.md'))

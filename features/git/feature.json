@@ -33,8 +33,8 @@
     "land push": {
       "run": "land/scripts/land.py",
       "args": ["push"],
-      "usage": "--direct SHA...",
-      "help": "for tools: those commits straight to origin's base branch"
+      "usage": "--direct|--pr NAME SHA...",
+      "help": "for tools: those commits to origin, straight or through a merged PR"
     },
     "git push": {
       "run": "push-branch/scripts/push_branch.py",

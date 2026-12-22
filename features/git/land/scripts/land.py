@@ -2,17 +2,22 @@
 """land: put approved, uncommitted files of the main checkout on origin's base branch. For the scripts of
 tools that work in place, where the person reads the files before anything is committed.
 
-  agent-flow land plan   [--own SHA]... [PATH...]
-        what a landing would meet: the base branch, commits ahead and behind, and `problems`, the reasons it would stop. Changes nothing but what a fetch does
+  agent-flow land plan   [--own SHA]... [--pr <type>/<slug>] [PATH...]
+        what a landing would meet: the base branch, commits ahead and behind, the branch it would push,
+        and `problems`, the reasons it would stop. Changes nothing but what a fetch does
   agent-flow land sync   [--own SHA]...
         the base branch fast-forwarded to origin's, for a tool that edits files at landing time
   agent-flow land commit [--own SHA]... -F FILE [--allow-large REASON] PATH...
         one commit of exactly these files (a deleted one is named too), after the small-commits check
   agent-flow land push   --direct [--check COMMAND] SHA...
         these commits onto origin's base branch: no branch, no pull request, no tag
+  agent-flow land push   --pr <type>/<slug> --title T --body-file F [--reviewer LOGIN] [--check COMMAND] SHA...
+        these commits pushed as a new branch, a pull request opened, and `approve` run on it: review,
+        archive tag, merge commit, branch deleted, base fast-forwarded
 
 Every step takes --repo DIR (default: the current folder), prints one JSON object on stdout and its progress
-on stderr. Exit 0; 1 stopped, with `error` and whatever exists by then (`commit`, `commits`). Nothing is undone after a commit: rerun `push`
+on stderr. Exit 0; 1 stopped, with `error` and whatever exists by then (`commit`, `commits`, `branch`, `pr`);
+3 no reviewer is known (ask the person, pass --reviewer). Nothing is undone after a commit: rerun `push`
 with the same commits and it goes on from where it stopped.
 
 The rules, whatever the caller:
@@ -24,12 +29,14 @@ The rules, whatever the caller:
   commits     only the landing's own reach origin: a commit there that is not named (--own, or push's SHAs)
               stops the step
   moved base  when origin's base moved, `push` puts the commits on top of it once, before the check, and
-              `commits` holds their new ids
+              `commits` holds their new ids. Commits already pushed for a pull request are left alone; when
+              it can no longer merge, close it and delete its branch, and `push` starts again from the
+              moved base
   --check     run on the commits about to be pushed; it must read HEAD, since the working tree also holds
               files that are not landing
   one at a time   a lock in the repo's git folder
 
-Python 3.11+, stdlib only; needs git.
+Python 3.11+, stdlib only; needs git, and an authenticated gh for --pr.
 """
 from __future__ import annotations
 
@@ -41,13 +48,18 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 BUNDLE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BUNDLE / 'scripts'))
 import git_run  # noqa: E402  (the bundle's runner, in features/git/scripts)
 from git_run import Stop, act, out, sh  # noqa: E402
 
-git_run.use('prune-branch', 'ship-pr')
+git_run.use('open-pr', 'approve-pr', 'archive-tag', 'prune-branch', 'ship-pr', 'approve')
+import approve  # noqa: E402
+import approve_pr  # noqa: E402
+import archive_tag  # noqa: E402
+import open_pr  # noqa: E402
 import prune_branch  # noqa: E402
 import ship_pr  # noqa: E402
 
@@ -63,7 +75,7 @@ STAY = 'The commits stay here, not pushed'
 # --- the place ---------------------------------------------------------------------------------------
 
 def main_checkout(folder):
-    """The repo's main checkout, made the current folder: git works where it is run."""
+    """The repo's main checkout, made the current folder: the git steps and gh work where they are run."""
     code, top, _ = sh(['git', '-C', folder, 'rev-parse', '--show-toplevel'])
     if code != 0:
         raise Stop(f'repo: {folder} is not in a git repository')
@@ -303,16 +315,59 @@ def send(ref, base, check, found):
     raise Stop(f'push: origin refused {ref}: {stderr or stdout}\n{STAY}')
 
 
+def branch_for(work, tip):
+    """The branch to push `tip` as: `work`, or dated when origin has that name for something else, as a
+    branch or as the archive tag an earlier landing left."""
+    day = time.strftime('%Y%m%d')
+    for name in (work, f'{work}-{day}', f'{work}-{day}-{time.strftime("%H%M%S")}'):
+        tag = f'refs/tags/{archive_tag.stem(name)}'
+        listing = out(['git', 'ls-remote', 'origin', f'refs/heads/{name}', tag, f'{tag}^{{}}'], what='git ls-remote')
+        held = [line.split()[0] for line in listing.splitlines()]
+        if not held or tip in held:
+            return name
+    raise Stop(f'branch: origin has {work} and its dated names; delete the stale branch or tag')
+
+
+def through_pull_request(args, base, found):
+    """The commits on origin's base through a pull request that `approve` lands."""
+    slug, author = git_run.github()
+
+    def state():
+        tip = found['commits'][-1]
+        return git_run.Repo(base, branch_for(args.pr, tip), tip, slug, author, len(ahead_of(base)))
+
+    repo = state()
+    pushed = git_run.on_origin(repo.branch) == repo.tip
+    if on_base(found['commits'], base) and not pushed:
+        found.update(branch=repo.branch, pr=(open_pr.find_pr(repo) or {}).get('url'))
+        return
+    if not pushed:   # what would stop it after the push stops it here, with nothing on origin
+        if not args.title or not args.body_file or not os.path.isfile(args.body_file):
+            raise Stop('pr: --title and --body-file are needed to open the pull request (matt-pr skill)')
+        approve_pr.reviewer(repo, args.reviewer, False)
+        send(repo.branch, base, args.check, found)
+        repo = state()
+    found['branch'] = repo.branch
+    pr, said = open_pr.pull_request(repo, args.title, args.body_file, False)
+    git_run.step('pr', said)
+    found['pr'] = pr['url']
+    approve.run(argparse.Namespace(pr=pr['number'], reviewer=args.reviewer, dry_run=False))
+
+
 def cmd_push(args, found):
+    if args.pr and not guard.WORK_NAME.fullmatch(args.pr):
+        raise Stop(f'push: --pr {args.pr} is not <type>/<slug> (lowercase letters, digits and hyphens)')
     main_checkout(args.repo)
     with landing_lock():
         base = base_branch()
-        found.update(base=base, commits=commit_ids(args.commits), rebased=False)
+        found.update(base=base, commits=commit_ids(args.commits), branch=None, pr=None, rebased=False)
         refuse_off_base(base)
         fetch(base)
         refuse_foreign(base, found['commits'], found)
         refuse_misnamed(base, found['commits'])
-        if not on_base(found['commits'], base):
+        if args.pr:
+            through_pull_request(args, base, found)
+        elif not on_base(found['commits'], base):
             send(base, base, args.check, found)
         fetch(base)
         if not on_base(found['commits'], base):
@@ -328,10 +383,14 @@ def cmd_plan(args, found):
     base, own = base_branch(), commit_ids(args.own)
     fetched = sh(['git', 'fetch', '-q', 'origin', base])[0] == 0
     found.update(base=base, on=out(['git', 'branch', '--show-current']), ahead=len(ahead_of(base)), behind=behind(base),
-                 fetched=fetched, problems=[])
+                 fetched=fetched, branch=None, problems=[])
+
+    def name_branch():
+        if args.pr:
+            found['branch'] = branch_for(args.pr, own[-1] if own else '')
 
     for check in (lambda: refuse_off_base(base), lambda: refuse_foreign(base, own, found), refuse_staged,
-                  lambda: refuse_not_in_place(top, named_files(top, args.paths), found)):
+                  lambda: refuse_not_in_place(top, named_files(top, args.paths), found), name_branch):
         try:
             check()
         except Stop as stop:
@@ -376,6 +435,7 @@ def parser():
         return command
 
     plan = step('plan', cmd_plan)
+    plan.add_argument('--pr', metavar='<type>/<slug>', help='the branch a pull request would come from')
     plan.add_argument('paths', nargs='*', metavar='PATH', help='files the commit would hold')
     step('sync', cmd_sync)
     commit = step('commit', cmd_commit)
@@ -385,6 +445,10 @@ def parser():
     push = step('push', cmd_push, own=False)
     ending = push.add_mutually_exclusive_group(required=True)
     ending.add_argument('--direct', action='store_true', help='straight to the base branch')
+    ending.add_argument('--pr', metavar='<type>/<slug>', help='through a pull request from this new branch')
+    push.add_argument('--title', help="the pull request's title")
+    push.add_argument('--body-file', type=file_path, metavar='FILE', help="the pull request's body (matt-pr skill)")
+    push.add_argument('--reviewer', metavar='LOGIN', help='the GitHub login that approves; verified, then cached')
     push.add_argument('--check', metavar='COMMAND', help='a shell command that must pass on HEAD before the push')
     push.add_argument('commits', nargs='+', metavar='SHA', help="the landing's commits, oldest first")
     return top
