@@ -2,6 +2,10 @@
 """land: commit approved, uncommitted files of the main checkout on its base branch. For the scripts of
 tools that work in place, where the person reads the files before anything is committed.
 
+  agent-flow land plan   [--own SHA]... [PATH...]
+        what a landing would meet: the base branch, commits ahead and behind, and `problems`, the reasons it would stop. Changes nothing but what a fetch does
+  agent-flow land sync   [--own SHA]...
+        the base branch fast-forwarded to origin's, for a tool that edits files at landing time
   agent-flow land commit [--own SHA]... -F FILE [--allow-large REASON] PATH...
         one commit of exactly these files (a deleted one is named too), after the small-commits check
 
@@ -34,6 +38,8 @@ sys.path.insert(0, str(BUNDLE / 'scripts'))
 import git_run  # noqa: E402  (the bundle's runner, in features/git/scripts)
 from git_run import Stop, act, out, sh  # noqa: E402
 
+git_run.use('prune-branch')
+import prune_branch  # noqa: E402
 
 for feature in ('worktree-guard', 'small-commits'):
     sys.path.insert(0, str(BUNDLE.parent / feature / 'scripts'))
@@ -110,6 +116,10 @@ def commit_ids(names):
 def ahead_of(base):
     """The commits origin's base lacks, oldest first."""
     return out(['git', 'rev-list', '--reverse', f'origin/{base}..HEAD']).split()
+
+
+def behind(base):
+    return int(out(['git', 'rev-list', '--count', f'HEAD..origin/{base}']))
 
 
 def refuse_foreign(base, own, found):
@@ -217,6 +227,40 @@ def cmd_commit(args, found):
             raise Stop(f'commit: {sha[:7]} lacks {", ".join(sorted(ours - held)[:3])}; look at it before it is pushed')
 
 
+# --- before the commit -------------------------------------------------------------------------------
+
+def cmd_plan(args, found):
+    top = main_checkout(args.repo)
+    base, own = base_branch(), commit_ids(args.own)
+    fetched = sh(['git', 'fetch', '-q', 'origin', base])[0] == 0
+    found.update(base=base, on=out(['git', 'branch', '--show-current']), ahead=len(ahead_of(base)), behind=behind(base),
+                 fetched=fetched, problems=[])
+
+    for check in (lambda: refuse_off_base(base), lambda: refuse_foreign(base, own, found), refuse_staged,
+                  lambda: refuse_not_in_place(top, named_files(top, args.paths), found)):
+        try:
+            check()
+        except Stop as stop:
+            found['problems'].append(str(stop))
+
+
+def cmd_sync(args, found):
+    main_checkout(args.repo)
+    with landing_lock():
+        base = base_branch()
+        refuse_off_base(base)
+        fetch(base)
+        refuse_foreign(base, commit_ids(args.own), found)
+        if behind(base):
+            if ahead_of(base):
+                raise Stop(f"sync: origin/{base} moved after this landing's commits were made; finish them first: "
+                           f'agent-flow land push puts them on top')
+            said = prune_branch.fast_forward(base, False)
+            if said.startswith('skipped: '):
+                raise Stop(f'sync: {base} stays behind origin/{base}: {said.removeprefix("skipped: ")}')
+        found.update(base=base, head=out(['git', 'rev-parse', 'HEAD']))
+
+
 # --- the command line --------------------------------------------------------------------------------
 
 def file_path(value):
@@ -236,6 +280,9 @@ def parser():
                              help='a commit this landing made earlier; repeatable')
         return command
 
+    plan = step('plan', cmd_plan)
+    plan.add_argument('paths', nargs='*', metavar='PATH', help='files the commit would hold')
+    step('sync', cmd_sync)
     commit = step('commit', cmd_commit)
     commit.add_argument('-F', dest='message_file', required=True, type=file_path, metavar='FILE', help='the commit message')
     commit.add_argument('--allow-large', metavar='REASON', help="the person's go for a commit over the size limit")

@@ -12,6 +12,18 @@
       "usage": "<n> [flags]",
       "help": "land PR n from any session"
     },
+    "land plan": {
+      "run": "land/scripts/land.py",
+      "args": ["plan"],
+      "usage": "[flags] [PATH...]",
+      "help": "for tools: what landing uncommitted main-checkout files would meet"
+    },
+    "land sync": {
+      "run": "land/scripts/land.py",
+      "args": ["sync"],
+      "usage": "[flags]",
+      "help": "for tools: the base branch fast-forwarded to origin's"
+    },
     "land commit": {
       "run": "land/scripts/land.py",
       "args": ["commit"],

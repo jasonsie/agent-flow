@@ -6,6 +6,8 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -94,6 +96,17 @@ class LandCase(unittest.TestCase):
 
     def staged(self):
         return self.git(self.repo, 'diff', '--cached', '--name-only')
+
+    def origin_moves(self, name='elsewhere.md', text='from another machine\n'):
+        other = self.root / 'other'
+        if not other.exists():
+            self.git(self.root, 'clone', '-q', str(self.origin), str(other))
+            self.git(other, 'config', 'user.email', 'o@example.com')
+            self.git(other, 'config', 'user.name', 'O')
+        self.put(name, text, other)
+        self.git(other, 'add', '.')
+        self.git(other, 'commit', '-qm', 'from another machine')
+        self.git(other, 'push', '-q', 'origin', BASE)
 
     def hook(self, name, body, where=None):
         path = (where or self.repo / '.git') / 'hooks' / name
@@ -199,6 +212,51 @@ class CommitTest(LandCase):
             fcntl.flock(held, fcntl.LOCK_EX)
             self.refused('commit', '-F', self.message(), 'notes/a.md', why='another landing')
         self.ok('commit', '-F', self.message(), 'notes/a.md')
+
+
+class SyncTest(LandCase):
+    def test_a_base_behind_origin_moves_and_uncommitted_files_stay(self):
+        self.assertEqual(self.ok('sync'), {'base': BASE, 'head': self.start})
+        self.origin_moves()
+        self.assertEqual(self.ok('sync')['head'], self.origin_base())
+        self.assertEqual((self.head(), self.dirty()), (self.origin_base(), self.OTHERS))
+
+    def test_a_base_that_cannot_move_is_left_alone(self):
+        self.origin_moves('draft.md')
+        self.refused('sync', why='^sync: .*draft.md')
+        self.assertEqual((self.head(), self.dirty()), (self.start, self.OTHERS))
+
+    def test_commits_origin_lacks(self):
+        first = self.commit()
+        self.assertEqual(self.refused('sync', why='1 commit.* origin lacks')['foreign'], [first])
+        self.assertEqual(self.ok('sync', '--own', first)['head'], first)
+        self.origin_moves()
+        self.refused('sync', '--own', first, why='moved.*land push')
+
+
+class PlanTest(LandCase):
+    def test_it_says_what_a_landing_would_meet_and_changes_nothing(self):
+        clean = {'base': BASE, 'on': BASE, 'ahead': 0, 'behind': 0, 'fetched': True, 'problems': []}
+        self.assertEqual(self.ok('plan', 'notes/a.md'), clean)
+        self.git(self.repo, 'config', 'worktree-guard.flow', 'true')
+        self.git(self.repo, 'config', '--add', 'worktree-guard.inPlace', 'notes/*')
+        first = self.commit()
+        self.origin_moves()
+        self.put('raw/source.md', 'a source\n')
+        self.git(self.repo, 'add', 'draft.md')
+        plan = self.ok('plan', 'notes/b.md', 'raw/source.md')
+        self.assertEqual((plan['ahead'], plan['behind']), (1, 1))
+        for problem in ('origin lacks', 'already staged', r'in-place.*raw/source\.md'):
+            self.assertTrue(any(re.search(problem, p) for p in plan['problems']), (problem, plan['problems']))
+        self.assertEqual((self.head(), self.staged()), (first, 'draft.md'))
+        self.git(self.repo, 'switch', '-qc', 'side')
+        self.assertIn(f'on side, not {BASE}', ' '.join(self.ok('plan')['problems']))
+
+    def test_it_still_answers_offline(self):
+        self.git(self.repo, 'remote', 'set-head', 'origin', BASE)
+        shutil.move(self.origin, self.root / 'gone.git')
+        plan = self.ok('plan')
+        self.assertEqual((plan['base'], plan['fetched']), (BASE, False))
 
 
 if __name__ == '__main__':
