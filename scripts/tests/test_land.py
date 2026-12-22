@@ -234,6 +234,75 @@ class SyncTest(LandCase):
         self.refused('sync', '--own', first, why='moved.*land push')
 
 
+class PushDirectTest(LandCase):
+    def test_the_commits_go_straight_to_the_base(self):
+        commit = self.commit()
+        done = self.ok('push', '--direct', commit)
+        self.assertEqual(done, {'base': BASE, 'commits': [commit], 'rebased': False, 'level': True})
+        self.assertEqual((self.origin_base(), self.head()), (commit, commit))
+        self.assertEqual(self.git(self.origin, 'for-each-ref', '--format=%(refname)'), f'refs/heads/{BASE}')
+        self.assertEqual(self.dirty(), self.OTHERS)
+        self.assertEqual(self.ok('push', '--direct', commit)['commits'], [commit], 'landed already: nothing to do')
+
+    def test_a_refused_push_keeps_the_commit_for_the_next_try(self):
+        commit = self.commit()
+        hook = self.hook('pre-receive', 'echo "protected branch" >&2\nexit 1\n', self.origin)
+        result = self.refused('push', '--direct', commit, why='^push: .*protected branch')
+        self.assertEqual((result['commits'], self.head(), self.origin_base()), ([commit], commit, self.start))
+        hook.unlink()
+        self.ok('push', '--direct', commit)
+        self.assertEqual(self.origin_base(), commit)
+
+    def test_only_the_named_commits_go(self):
+        first = self.commit()
+        self.git(self.repo, 'commit', '-qam', 'made by hand')
+        extra = self.head()
+        self.assertEqual(self.refused('push', '--direct', first, why='1 commit.* origin lacks')['foreign'], [extra])
+        self.refused('push', '--direct', first, extra, '0' * 40, why='0000000')
+        unsaid = subprocess.run([sys.executable, str(COMMANDS), 'land', 'push', '--repo', str(self.repo), first],
+                                capture_output=True, text=True, env=self.env)
+        self.assertEqual((unsaid.returncode, unsaid.stdout), (2, ''), 'the ending is always said')
+        self.assertEqual(self.origin_base(), self.start)
+
+    def test_commits_named_out_of_order_or_from_elsewhere_are_refused(self):
+        first = self.commit()
+        second = self.commit('notes/b.md', 'two\n', '--own', first)
+        self.git(self.repo, 'branch', 'side', first)
+        side = self.git(self.repo, 'commit-tree', f'{self.start}^{{tree}}', '-p', self.start, '-m', 'on no branch here')
+        self.refused('push', '--direct', second, first, why='oldest first')
+        self.refused('push', '--direct', first, second, side, why=f'{side[:7]} is not on {BASE}')
+        self.assertEqual(self.origin_base(), self.start)
+
+    def test_when_origin_moved_the_commits_are_put_on_top_and_checked_again(self):
+        first = self.commit()
+        second = self.commit('notes/b.md', 'two\n', '--own', first)
+        self.origin_moves()
+        moved, seen = self.origin_base(), self.root / 'checked.log'
+        done = self.ok('push', '--direct', '--check', f'git rev-parse HEAD >> "{seen}"', first, second)
+        self.assertTrue(done['rebased'])
+        self.assertNotIn(first, done['commits'])
+        self.assertEqual(self.git(self.repo, 'rev-list', '--reverse', f'{moved}..{BASE}').split(), done['commits'])
+        self.assertEqual(self.origin_base(), done['commits'][-1])
+        self.assertEqual(seen.read_text().split()[-1], done['commits'][-1], 'what was pushed is what was checked')
+        self.assertEqual((self.dirty(), self.git(self.repo, 'stash', 'list')), (self.OTHERS, ''))
+
+    def test_a_rebase_that_cannot_be_clean_is_not_started_or_is_undone(self):
+        commit = self.commit()
+        self.origin_moves('app.json', 'changed on origin\n')
+        self.refused('push', '--direct', commit, why='^rebase: .*app.json')
+        self.git(self.repo, 'restore', 'app.json')
+        self.origin_moves('notes/a.md', 'changed on origin too\n')
+        self.refused('push', '--direct', commit, why='^rebase: .*conflict')
+        self.assertEqual((self.head(), self.git(self.repo, 'branch', '--show-current')), (commit, BASE))
+        self.assertFalse((self.repo / '.git/rebase-merge').exists())
+
+    def test_a_failed_check_stops_before_the_push(self):
+        commit = self.commit()
+        result = self.refused('push', '--direct', '--check', 'echo "ERROR: catalog is stale"; exit 3', commit, why='^check')
+        self.assertIn('catalog is stale', result['error'])
+        self.assertEqual((self.head(), self.origin_base()), (commit, self.start))
+
+
 class PlanTest(LandCase):
     def test_it_says_what_a_landing_would_meet_and_changes_nothing(self):
         clean = {'base': BASE, 'on': BASE, 'ahead': 0, 'behind': 0, 'fetched': True, 'problems': []}

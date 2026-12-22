@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""land: commit approved, uncommitted files of the main checkout on its base branch. For the scripts of
+"""land: put approved, uncommitted files of the main checkout on origin's base branch. For the scripts of
 tools that work in place, where the person reads the files before anything is committed.
 
   agent-flow land plan   [--own SHA]... [PATH...]
@@ -8,16 +8,25 @@ tools that work in place, where the person reads the files before anything is co
         the base branch fast-forwarded to origin's, for a tool that edits files at landing time
   agent-flow land commit [--own SHA]... -F FILE [--allow-large REASON] PATH...
         one commit of exactly these files (a deleted one is named too), after the small-commits check
+  agent-flow land push   --direct [--check COMMAND] SHA...
+        these commits onto origin's base branch: no branch, no pull request, no tag
 
 Every step takes --repo DIR (default: the current folder), prints one JSON object on stdout and its progress
-on stderr. Exit 0; 1 stopped, with `error` and whatever exists by then (`commit`).
+on stderr. Exit 0; 1 stopped, with `error` and whatever exists by then (`commit`, `commits`). Nothing is undone after a commit: rerun `push`
+with the same commits and it goes on from where it stopped.
 
 The rules, whatever the caller:
-  approval    `commit` runs only after the person approved the files
+  approval    `commit` and `push` run only after the person approved the files; until `push`, nothing
+              leaves this machine
   place       the main checkout, on origin's default branch, with nothing in progress
   files       only named files, and in a repo whose worktree flow is on only its in-place paths, which
               the person sets with /worktree-flow --in-place. Other uncommitted files stay as they are
-  commits     a commit origin lacks that is not named by --own stops the step
+  commits     only the landing's own reach origin: a commit there that is not named (--own, or push's SHAs)
+              stops the step
+  moved base  when origin's base moved, `push` puts the commits on top of it once, before the check, and
+              `commits` holds their new ids
+  --check     run on the commits about to be pushed; it must read HEAD, since the working tree also holds
+              files that are not landing
   one at a time   a lock in the repo's git folder
 
 Python 3.11+, stdlib only; needs git.
@@ -38,8 +47,9 @@ sys.path.insert(0, str(BUNDLE / 'scripts'))
 import git_run  # noqa: E402  (the bundle's runner, in features/git/scripts)
 from git_run import Stop, act, out, sh  # noqa: E402
 
-git_run.use('prune-branch')
+git_run.use('prune-branch', 'ship-pr')
 import prune_branch  # noqa: E402
+import ship_pr  # noqa: E402
 
 for feature in ('worktree-guard', 'small-commits'):
     sys.path.insert(0, str(BUNDLE.parent / feature / 'scripts'))
@@ -47,6 +57,7 @@ import small_commits  # noqa: E402  (the rule its hook applies, which never sees
 import worktree_guard as guard  # noqa: E402  (the flow switch and the in-place paths)
 
 LOCK = 'agent-flow-land.lock'
+STAY = 'The commits stay here, not pushed'
 
 
 # --- the place ---------------------------------------------------------------------------------------
@@ -76,7 +87,7 @@ def landing_lock():
 
 def base_branch():
     """origin's default branch. Asked of origin when this clone does not know it, and kept: a guess
-    would commit on the wrong branch."""
+    would send --direct to the wrong branch."""
     code, head, _ = sh(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
     if code == 0 and '/' in head:
         return head.split('/', 1)[1]
@@ -122,12 +133,27 @@ def behind(base):
     return int(out(['git', 'rev-list', '--count', f'HEAD..origin/{base}']))
 
 
+def on_base(commits, base):
+    """Whether origin's base holds every commit."""
+    return all(sh(['git', 'merge-base', '--is-ancestor', commit, f'origin/{base}'])[0] == 0 for commit in commits)
+
+
 def refuse_foreign(base, own, found):
     foreign = [commit for commit in ahead_of(base) if commit not in own]
     if foreign:
         found['foreign'] = foreign
         raise Stop(f'base: {base} holds {len(foreign)} commit(s) origin lacks that are not this landing\'s '
                    f'({", ".join(commit[:7] for commit in foreign[:3])}); push or drop them first')
+
+
+def refuse_misnamed(base, commits):
+    """Stop unless the commits are those this branch adds to origin's base, in that order, or landed."""
+    ahead = ahead_of(base)
+    for commit in commits:
+        if commit not in ahead and not on_base([commit], base):
+            raise Stop(f'commits: {commit[:7]} is not on {base}')
+    if [commit for commit in commits if commit in ahead] != ahead:
+        raise Stop('commits: name them once each, oldest first')
 
 
 # --- files -------------------------------------------------------------------------------------------
@@ -227,6 +253,74 @@ def cmd_commit(args, found):
             raise Stop(f'commit: {sha[:7]} lacks {", ".join(sorted(ours - held)[:3])}; look at it before it is pushed')
 
 
+# --- the push ----------------------------------------------------------------------------------------
+
+def rebase(base, found):
+    """Put the landing's commits on top of origin's base. Not started when that would touch a file with
+    uncommitted changes; undone on a conflict."""
+    before = ahead_of(base)
+    incoming = listed('diff', '--name-only', '-z', '--no-renames', f'HEAD...origin/{base}')
+    clash = sorted(incoming & (listed('diff', '--name-only', '-z', '--no-renames', 'HEAD')
+                               | listed('ls-files', '-z', '--others', '--exclude-standard')))
+    if clash:
+        raise Stop(f'rebase: origin/{base} moved and changes {", ".join(clash[:3])}, which has uncommitted changes '
+                   f'here; save or restore it, then rerun. {STAY}')
+    stash = sh(['git', 'rev-parse', '-q', '--verify', 'refs/stash'])[1]
+    code, stdout, stderr = sh(['git', 'rebase', '-q', '--autostash', '--reapply-cherry-picks', '--empty=keep', f'origin/{base}'])
+    if code != 0:
+        sh(['git', 'rebase', '--abort'])
+        raise Stop(f'rebase: origin/{base} moved and conflicts with the commits. {STAY}\n{stderr or stdout}')
+    if sh(['git', 'rev-parse', '-q', '--verify', 'refs/stash'])[1] != stash:
+        raise Stop(f'rebase: uncommitted changes did not go back onto the moved {base}; they are safe in `git stash '
+                   f'list`: put them back, then rerun. {STAY}')
+    after = ahead_of(base)
+    if len(after) != len(before):   # a merge commit among them, which a rebase leaves out
+        raise Stop(f'rebase: {len(before)} commit(s) became {len(after)} on the moved {base}; look at git log. {STAY}')
+    moved = dict(zip(before, after))
+    found.update(commits=[moved.get(commit, commit) for commit in found['commits']], rebased=True)
+
+
+def run_check(command):
+    if command:
+        code, stdout, stderr = sh(['bash', '-c', command])
+        if code != 0:
+            raise ship_pr.failed(command, code, stdout, stderr)
+
+
+def send(ref, base, check, found):
+    """Push the commits to `ref` on origin, on top of its base and checked. Origin can move again between
+    the fetch and a push to the base, so a refused push looks once more."""
+    for _ in range(2):
+        if behind(base):
+            rebase(base, found)
+        run_check(check)
+        code, stdout, stderr = sh(['git', 'push', '-q', 'origin', f'HEAD:refs/heads/{ref}'])
+        if code == 0:
+            return
+        fetch(base)
+        if not behind(base):
+            break
+    raise Stop(f'push: origin refused {ref}: {stderr or stdout}\n{STAY}')
+
+
+def cmd_push(args, found):
+    main_checkout(args.repo)
+    with landing_lock():
+        base = base_branch()
+        found.update(base=base, commits=commit_ids(args.commits), rebased=False)
+        refuse_off_base(base)
+        fetch(base)
+        refuse_foreign(base, found['commits'], found)
+        refuse_misnamed(base, found['commits'])
+        if not on_base(found['commits'], base):
+            send(base, base, args.check, found)
+        fetch(base)
+        if not on_base(found['commits'], base):
+            raise Stop(f'push: origin/{base} does not hold the commits yet; rerun')
+        git_run.step('main', prune_branch.fast_forward(base, False))
+        found['level'] = out(['git', 'rev-parse', 'HEAD']) == out(['git', 'rev-parse', f'origin/{base}'])
+
+
 # --- before the commit -------------------------------------------------------------------------------
 
 def cmd_plan(args, found):
@@ -272,12 +366,13 @@ def parser():
                                   formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = top.add_subparsers(dest='step', required=True)
 
-    def step(name, run):
+    def step(name, run, own=True):
         command = steps.add_parser(name)
         command.set_defaults(run=run)
         command.add_argument('--repo', default='.', type=file_path, metavar='DIR', help='the main checkout')
-        command.add_argument('--own', action='append', metavar='SHA',
-                             help='a commit this landing made earlier; repeatable')
+        if own:
+            command.add_argument('--own', action='append', metavar='SHA',
+                                 help='a commit this landing made earlier; repeatable')
         return command
 
     plan = step('plan', cmd_plan)
@@ -287,6 +382,11 @@ def parser():
     commit.add_argument('-F', dest='message_file', required=True, type=file_path, metavar='FILE', help='the commit message')
     commit.add_argument('--allow-large', metavar='REASON', help="the person's go for a commit over the size limit")
     commit.add_argument('paths', nargs='+', metavar='PATH', help='a file, from the repo\'s top or absolute')
+    push = step('push', cmd_push, own=False)
+    ending = push.add_mutually_exclusive_group(required=True)
+    ending.add_argument('--direct', action='store_true', help='straight to the base branch')
+    push.add_argument('--check', metavar='COMMAND', help='a shell command that must pass on HEAD before the push')
+    push.add_argument('commits', nargs='+', metavar='SHA', help="the landing's commits, oldest first")
     return top
 
 

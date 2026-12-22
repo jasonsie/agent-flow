@@ -30,6 +30,12 @@
       "usage": "-F FILE PATH...",
       "help": "for tools: one commit of exactly the approved files, on the base branch"
     },
+    "land push": {
+      "run": "land/scripts/land.py",
+      "args": ["push"],
+      "usage": "--direct SHA...",
+      "help": "for tools: those commits straight to origin's base branch"
+    },
     "git push": {
       "run": "push-branch/scripts/push_branch.py",
       "usage": "[flags]",
