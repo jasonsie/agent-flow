@@ -7,7 +7,7 @@ in all four. Hooks enforce them: programs the agent runs before each tool call, 
 |---|---|
 | Worktree guard | In a repo you switch on, each task gets its own copy of the checkout (a git worktree), and each worktree belongs to one session. An edit in the main checkout is refused, with the command to run instead |
 | Small commits | A commit over 300 changed lines, or without a reason in its message, is refused. The agent splits it, or repeats the command to keep it whole. Over 600 lines, only you can let it through |
-| Git steps | `agent-flow ship-pr` checks the work, pushes it and opens the pull request. After your review, `agent-flow approve <n>` tags, merges and cleans up |
+| Git steps | `agent-flow ship-pr` checks the work, pushes it and opens the pull request. After your review, `agent-flow approve <n>` tags, merges and cleans up. `agent-flow land` does this for tools that edit your main checkout in place |
 | Herdr labels | In [Herdr](https://herdr.dev)'s sidebar, each agent's row says what it does and whether it waits for you, such as `execute › wait › ask` |
 | Status line | Folder, branch or work name, model, context left, usage limits and cost |
 
