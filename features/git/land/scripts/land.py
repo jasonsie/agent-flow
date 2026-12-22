@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""land: commit approved, uncommitted files of the main checkout on its base branch. For the scripts of
+tools that work in place, where the person reads the files before anything is committed.
+
+  agent-flow land commit [--own SHA]... -F FILE [--allow-large REASON] PATH...
+        one commit of exactly these files (a deleted one is named too), after the small-commits check
+
+Every step takes --repo DIR (default: the current folder), prints one JSON object on stdout and its progress
+on stderr. Exit 0; 1 stopped, with `error` and whatever exists by then (`commit`).
+
+The rules, whatever the caller:
+  approval    `commit` runs only after the person approved the files
+  place       the main checkout, on origin's default branch, with nothing in progress
+  files       only named files, and in a repo whose worktree flow is on only its in-place paths, which
+              the person sets with /worktree-flow --in-place. Other uncommitted files stay as they are
+  commits     a commit origin lacks that is not named by --own stops the step
+  one at a time   a lock in the repo's git folder
+
+Python 3.11+, stdlib only; needs git.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager, redirect_stdout
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+BUNDLE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(BUNDLE / 'scripts'))
+import git_run  # noqa: E402  (the bundle's runner, in features/git/scripts)
+from git_run import Stop, act, out, sh  # noqa: E402
+
+
+for feature in ('worktree-guard', 'small-commits'):
+    sys.path.insert(0, str(BUNDLE.parent / feature / 'scripts'))
+import small_commits  # noqa: E402  (the rule its hook applies, which never sees a script's commit)
+import worktree_guard as guard  # noqa: E402  (the flow switch and the in-place paths)
+
+LOCK = 'agent-flow-land.lock'
+
+
+# --- the place ---------------------------------------------------------------------------------------
+
+def main_checkout(folder):
+    """The repo's main checkout, made the current folder: git works where it is run."""
+    code, top, _ = sh(['git', '-C', folder, 'rev-parse', '--show-toplevel'])
+    if code != 0:
+        raise Stop(f'repo: {folder} is not in a git repository')
+    top = Path(top).resolve()
+    main = guard.main_of(top)
+    if top != main:
+        raise Stop(f'repo: {top} is a linked worktree, whose work ships with ship-pr; land works in {main}')
+    os.chdir(top)
+    return top
+
+
+@contextmanager
+def landing_lock():
+    with open(Path(out(['git', 'rev-parse', '--absolute-git-dir']), LOCK), 'w') as held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Stop('lock: another landing is running in this repo; try again when it ends') from None
+        yield
+
+
+def base_branch():
+    """origin's default branch. Asked of origin when this clone does not know it, and kept: a guess
+    would commit on the wrong branch."""
+    code, head, _ = sh(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
+    if code == 0 and '/' in head:
+        return head.split('/', 1)[1]
+    listing = out(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], what='base: git ls-remote')
+    named = re.search(r'^ref: refs/heads/(\S+)\tHEAD$', listing, re.M)
+    if not named:
+        raise Stop("base: origin's default branch is unknown; run git remote set-head origin <branch>")
+    fetch(named[1])
+    act(['git', 'remote', 'set-head', 'origin', named[1]], False)
+    return named[1]
+
+
+def refuse_off_base(base):
+    on = out(['git', 'branch', '--show-current'])
+    if on != base:
+        raise Stop(f'base: the main checkout is on {on or "a detached HEAD"}, not {base}; a landing starts from {base}')
+    if small_commits.in_progress('.'):
+        raise Stop('base: a merge, cherry-pick, revert or rebase is in progress; finish it first')
+
+
+# --- commits -----------------------------------------------------------------------------------------
+
+def fetch(base):
+    out(['git', 'fetch', '-q', 'origin', base], what='git fetch')
+
+
+def commit_ids(names):
+    found = []
+    for name in names or ():
+        code, sha, _ = sh(['git', 'rev-parse', '--verify', '-q', f'{name}^{{commit}}'])
+        if code != 0:
+            raise Stop(f'commits: this repo has no commit {name}')
+        found.append(sha)
+    return found
+
+
+def ahead_of(base):
+    """The commits origin's base lacks, oldest first."""
+    return out(['git', 'rev-list', '--reverse', f'origin/{base}..HEAD']).split()
+
+
+def refuse_foreign(base, own, found):
+    foreign = [commit for commit in ahead_of(base) if commit not in own]
+    if foreign:
+        found['foreign'] = foreign
+        raise Stop(f'base: {base} holds {len(foreign)} commit(s) origin lacks that are not this landing\'s '
+                   f'({", ".join(commit[:7] for commit in foreign[:3])}); push or drop them first')
+
+
+# --- files -------------------------------------------------------------------------------------------
+
+def listed(*args):
+    """The paths a `git ... -z` command lists."""
+    return {path for path in out(['git', *args]).split('\0') if path}
+
+
+def staged():
+    return listed('diff', '--cached', '--name-only', '-z', '--no-renames')
+
+
+def refuse_staged():
+    already = sorted(staged())
+    if already:
+        raise Stop(f'files: already staged: {", ".join(already[:3])}; unstage first, or the commit would carry them')
+
+
+def named_files(top, names):
+    """`names` as paths in the repo. Each is one file, there or deleted: a folder would take in files
+    nobody approved."""
+    files = []
+    for name in names:
+        path = Path(os.path.normpath(top / name))
+        path = Path(os.path.realpath(path.parent), path.name)
+        if not path.is_relative_to(top):
+            raise Stop(f'files: {name} is outside {top}')
+        file = path.relative_to(top).as_posix()
+        if file.split('/')[0] == '.git':
+            raise Stop(f"files: {file} is git's own")
+        if path.is_dir() and not path.is_symlink():
+            raise Stop(f'files: {file} is a folder; name its files')
+        if not os.path.lexists(path) and not listed('--literal-pathspecs', 'ls-files', '-z', '--', file):
+            raise Stop(f'files: no file {file}, here or in git')
+        files.append(file)
+    return files
+
+
+def refuse_not_in_place(top, files, found):
+    if not guard.flow_on(top):
+        return
+    barred = [file for file in files if not guard.in_place(top / file)]
+    if barred:
+        found['not_in_place'] = barred
+        raise Stop(f'files: not in this repo\'s in-place paths: {", ".join(barred[:3])}'
+                   f'{f" and {len(barred) - 3} more" if len(barred) > 3 else ""}. The person adds them with '
+                   f'/worktree-flow --in-place')
+
+
+# --- the commit --------------------------------------------------------------------------------------
+
+def check_size_and_message(message_file, large):
+    """Stop when small-commits would refuse what is staged. `large`, the person's reason, also stands for
+    the retry its hook allows over the first limit: only a session has one."""
+    commit = small_commits.Commit(file=message_file)
+    size = small_commits.measure(commit, '.')
+    warned = {small_commits.WARNED: [size.fingerprint]} if large else {}
+    verdict = small_commits.judge(commit, '.', bool(large), warned)
+    if verdict.denied:
+        go = '' if large or size.lines <= small_commits.WARN else "\nWith the person's go: --allow-large REASON."
+        raise Stop('small-commits: ' + ' Also, '.join(verdict.denied) + go)
+
+
+def unstage():
+    act(['git', '--literal-pathspecs', 'restore', '--staged', '--', *sorted(staged())], False)
+
+
+def cmd_commit(args, found):
+    top = main_checkout(args.repo)
+    with landing_lock():
+        base = base_branch()
+        refuse_off_base(base)
+        refuse_foreign(base, commit_ids(args.own), found)
+        refuse_staged()
+        files = named_files(top, args.paths)
+        refuse_not_in_place(top, files, found)
+        if not os.path.isfile(args.message_file):
+            raise Stop(f'message: no message file at {args.message_file}')
+        try:
+            act(['git', '--literal-pathspecs', 'add', '--', *files], False)
+            ours = staged()
+            if not ours:
+                raise Stop(f'files: nothing to commit: {", ".join(files[:3])} as HEAD has it')
+            check_size_and_message(args.message_file, args.allow_large)
+            code, stdout, stderr = sh(['git', 'commit', '-q', '-F', args.message_file])
+            if code != 0:
+                raise Stop(f'commit: git refused it: {stderr or stdout or f"exit {code}"}')
+        except BaseException:
+            if staged():
+                unstage()
+            raise
+        sha = found['commit'] = out(['git', 'rev-parse', 'HEAD'])
+        held = listed('diff-tree', '--no-commit-id', '--name-only', '-r', '-z', '--no-renames', sha)
+        found.update(files=sorted(ours & held), by_hooks=sorted(held - ours))
+        if ours - held:
+            raise Stop(f'commit: {sha[:7]} lacks {", ".join(sorted(ours - held)[:3])}; look at it before it is pushed')
+
+
+# --- the command line --------------------------------------------------------------------------------
+
+def file_path(value):
+    return str(Path(value).resolve())   # before the main checkout becomes the current folder
+
+
+def parser():
+    top = argparse.ArgumentParser(prog='agent-flow land', description=__doc__,
+                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    steps = top.add_subparsers(dest='step', required=True)
+
+    def step(name, run):
+        command = steps.add_parser(name)
+        command.set_defaults(run=run)
+        command.add_argument('--repo', default='.', type=file_path, metavar='DIR', help='the main checkout')
+        command.add_argument('--own', action='append', metavar='SHA',
+                             help='a commit this landing made earlier; repeatable')
+        return command
+
+    commit = step('commit', cmd_commit)
+    commit.add_argument('-F', dest='message_file', required=True, type=file_path, metavar='FILE', help='the commit message')
+    commit.add_argument('--allow-large', metavar='REASON', help="the person's go for a commit over the size limit")
+    commit.add_argument('paths', nargs='+', metavar='PATH', help='a file, from the repo\'s top or absolute')
+    return top
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    found, code = {}, 0
+    with redirect_stdout(sys.stderr):   # the git steps say what they do; stdout is the result alone
+        try:
+            args.run(args, found)
+        except (Stop, RuntimeError, OSError) as error:   # RuntimeError: git, from the guard or small-commits
+            found['error'], code = str(error), getattr(error, 'code', 1)
+            print(f'land {args.step} stopped at {error}')
+    print(json.dumps(found))
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())
