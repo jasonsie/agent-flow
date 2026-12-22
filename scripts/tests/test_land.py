@@ -272,6 +272,18 @@ class PushDirectTest(LandCase):
         self.assertEqual((unsaid.returncode, unsaid.stdout), (2, ''), 'the ending is always said')
         self.assertEqual(self.origin_base(), self.start)
 
+    def test_new_ids_are_reported_when_uncommitted_changes_do_not_come_back(self):
+        first = self.commit()
+        self.origin_moves()
+        hook = self.hook('post-rewrite', 'echo "the editor saved again" > app.json\n')   # mid-rebase
+        stopped = self.refused('push', '--direct', first, why='git stash')
+        hook.unlink()
+        moved = self.git(self.repo, 'rev-list', '--reverse', f'origin/{BASE}..HEAD').split()
+        self.assertEqual((stopped['commits'], stopped['rebased']), (moved, True))
+        self.assertNotEqual(moved, [first])
+        self.assertIn('the editor writes here', self.git(self.repo, 'stash', 'show', '-p'))
+        self.assertEqual(self.ok('push', '--direct', *moved)['level'], True)
+
     def test_commits_named_out_of_order_or_from_elsewhere_are_refused(self):
         first = self.commit()
         second = self.commit('notes/b.md', 'two\n', '--own', first)

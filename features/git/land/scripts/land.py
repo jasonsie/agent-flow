@@ -282,14 +282,14 @@ def rebase(base, found):
     if code != 0:
         sh(['git', 'rebase', '--abort'])
         raise Stop(f'rebase: origin/{base} moved and conflicts with the commits. {STAY}\n{stderr or stdout}')
-    if sh(['git', 'rev-parse', '-q', '--verify', 'refs/stash'])[1] != stash:
-        raise Stop(f'rebase: uncommitted changes did not go back onto the moved {base}; they are safe in `git stash '
-                   f'list`: put them back, then rerun. {STAY}')
     after = ahead_of(base)
     if len(after) != len(before):   # a merge commit among them, which a rebase leaves out
         raise Stop(f'rebase: {len(before)} commit(s) became {len(after)} on the moved {base}; look at git log. {STAY}')
     moved = dict(zip(before, after))
     found.update(commits=[moved.get(commit, commit) for commit in found['commits']], rebased=True)
+    if sh(['git', 'rev-parse', '-q', '--verify', 'refs/stash'])[1] != stash:   # after the ids: a rerun needs them
+        raise Stop(f'rebase: uncommitted changes did not go back onto the moved {base}; they are safe in `git stash '
+                   f'list`: put them back, then rerun. {STAY}')
 
 
 def run_check(command):
