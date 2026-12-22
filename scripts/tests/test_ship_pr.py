@@ -427,7 +427,7 @@ class FixShipTest(unittest.TestCase):
 
     def test_a_pr_that_is_no_longer_open_stops_before_the_checks(self):
         self.set_meta(pr=7, base=OLD)
-        for listing in ('[]', json.dumps([dict(PR, state='MERGED')]), json.dumps([dict(PR, number=9)])):
+        for listing in ('[]', json.dumps([dict(PR, state='MERGED', headRefOid=TIP)]), json.dumps([dict(PR, number=9)])):
             code, _, err, fake = self.ship(**{'gh pr list': listing})
             self.assertEqual(code, 1, listing)
             self.assertIn('ship-pr: PR #7 is not open', err)

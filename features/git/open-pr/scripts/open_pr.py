@@ -3,8 +3,8 @@
 
   agent-flow git pr [--title T --body-file F] [--dry-run]
 
-An open or merged PR for the branch is reused; otherwise one is opened against the base from
---title and --body-file (the body written per the matt-pr skill). Prints the PR's URL.
+The branch's open PR, or one merged at this commit, is reused; otherwise one is opened against the
+base from --title and --body-file (the body written per the matt-pr skill). Prints the PR's URL.
 """
 from __future__ import annotations
 
@@ -19,11 +19,14 @@ from git_run import Stop  # noqa: E402
 
 
 def find_pr(repo):
-    """The branch's open or merged PR as {number, url, state, title, baseRefName}; None when there is none."""
+    """The branch's PR as {number, url, state, title, baseRefName, headRefOid}: the open one, else one
+    merged at this commit; None when there is none. One merged at another commit belonged to an
+    earlier branch of this name: taken for this one, its work would count as landed and never land."""
     text = git_run.out(['gh', 'pr', 'list', '--head', repo.branch, '--state', 'all', '--limit', '5',
-                        '--json', 'number,url,state,title,baseRefName'], what='gh pr list')
-    prs = [pr for pr in json.loads(text or '[]') if pr['state'] != 'CLOSED']
-    return prs[0] if prs else None
+                        '--json', 'number,url,state,title,baseRefName,headRefOid'], what='gh pr list')
+    prs = json.loads(text or '[]')
+    return next((pr for pr in prs if pr['state'] == 'OPEN'), None) or next(
+        (pr for pr in prs if pr['state'] == 'MERGED' and pr['headRefOid'] == repo.tip), None)
 
 
 def pull_request(repo, title, body_file, dry):

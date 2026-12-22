@@ -212,10 +212,18 @@ class StepTest(unittest.TestCase):
             self.assertEqual(code, 0, err)
             self.assertIn('pr         #8 opened', output)
             self.assertTrue(fake.ran('gh pr create --base main --head feat/x --title feat(x): the thing --body-file ' + body.name))
-        code, output, err, fake = land([], open_pr.main, **{'gh pr list': json.dumps([dict(PR, state='MERGED')])})
+        code, output, err, fake = land([], open_pr.main, **{'gh pr list': json.dumps([dict(PR, state='MERGED', headRefOid=TIP)])})
         self.assertEqual(code, 0, err)
         self.assertIn('pr         #7 exists (merged)', output)
         self.assertEqual(fake.ran('gh pr create'), [])
+
+    def test_pr_of_an_earlier_branch_with_this_name_is_not_this_ones(self):
+        earlier = dict(PR, state='MERGED', headRefOid=OLD)
+        opened = {'gh pr list': json.dumps([earlier]), 'gh pr create': 'https://github.com/o/r/pull/8'}
+        code, output, err, fake = land(['--title', 't', '--body-file', __file__], open_pr.main, **opened)
+        self.assertEqual(code, 0, err)
+        self.assertIn('#8 opened', output)
+        self.assertTrue(fake.ran('gh pr create'))
 
     def test_pr_alone_stops_without_a_title_or_without_commits(self):
         code, _, err, _ = land([], open_pr.main, **{'gh pr list': (0, '[]', '')})
