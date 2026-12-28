@@ -173,12 +173,20 @@ class CertainTest(Sandbox):
         self.assertEqual(len(self.calls('claude', wait=1)), 1)
 
     def test_a_plugins_skill_and_a_dollar_skill_count_and_the_first_one_wins(self):
-        prompts = ('take /zkfy:zk-note on each page', '$tutor based on this session',
+        prompts = ('take /zkfy:zkfy on each page', '$tutor based on this session',
                    '/web-clipper:web-clipper, https://example.com/llm', '"/grill-me" first, then /plan.')
         for session, prompt in enumerate(prompts):
             self.hook('prompt', cli='codex', session=f's{session}', prompt=prompt)
         self.assertEqual([self.labels(call)['working'] for call in self.calls('herdr')],
                          ['note › run', 'explain › run', 'note › run', 'grill › run'])
+
+    def test_each_zkfy_command_that_writes_a_note_is_note_work(self):
+        names = ('clip', 'zkfy', 'land', 'mv', 'rm')
+        for name in names:
+            self.hook('prompt', session=name, prompt=f'/zkfy:{name} React')
+        self.hook('prompt', session='other', prompt='/other:rm React')
+        self.assertEqual([self.labels(call)['working'] for call in self.calls('herdr')],
+                         ['note › run'] * len(names) + ['run'])
 
     def test_a_path_or_an_unknown_name_is_not_a_skill(self):
         for session, prompt in enumerate(('read /Users/me/research/x.md and docs/grilling.md',

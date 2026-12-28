@@ -35,7 +35,7 @@ A subagent's permission dialog opens in the user's pane, so it counts.
 
 Who picks the type:
 - A prompt that is a command word (`approve`, `approve 57`) or names a skill (`/grilling`,
-  `$tutor`, `/zkfy:zk-note`) is typed at once, by the hook.
+  `$tutor`, `/zkfy:zkfy`) is typed at once, by the hook.
 - Any other prompt goes to a small model, in a process the hook starts and does not wait for
   (`classify`): a headless `claude -p` that gets the session's current type, the end of the
   agent's last message and the prompt, and answers with one type or keep. The type lands about
